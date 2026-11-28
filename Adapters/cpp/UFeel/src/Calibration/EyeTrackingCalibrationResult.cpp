@@ -1,6 +1,7 @@
-#include "ufeel/Calibration/CalibrationResult.hpp"
+#include "ufeel/Calibration/EyeTrackingCalibrationResult.hpp"
 
-#include "ufeel/Model/Calibration.hpp"
+#include "ufeel/Calibration/CalibrationOutcome.hpp"
+#include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Text/Text.hpp"
 
 #include <optional>
@@ -30,9 +31,9 @@ auto successMessage(
 
 } // namespace
 
-auto CalibrationResult::success(
+auto EyeTrackingCalibrationResult::success(
     bool profileSaved, bool hasProfileStore
-) -> CalibrationResult
+) -> EyeTrackingCalibrationResult
 {
     return {
         .outcome = CalibrationOutcome::Succeeded,
@@ -42,19 +43,19 @@ auto CalibrationResult::success(
     };
 }
 
-auto CalibrationResult::failure(
-    const CalibrationDiagnostics& diagnostics
-) -> CalibrationResult
+auto EyeTrackingCalibrationResult::failure(
+    const EyeTrackingCalibrationDiagnostics& diagnostics
+) -> EyeTrackingCalibrationResult
 {
     return {
         .outcome = CalibrationOutcome::Failed,
         .profileSaved = false,
         .diagnostics = diagnostics,
-        .message = text::calibrationFailure(diagnostics),
+        .message = text::eyeTrackingCalibrationFailure(diagnostics),
     };
 }
 
-auto CalibrationResult::cancelled() -> CalibrationResult
+auto EyeTrackingCalibrationResult::cancelled() -> EyeTrackingCalibrationResult
 {
     return {
         .outcome = CalibrationOutcome::Cancelled,

@@ -1,12 +1,12 @@
-#ifndef UFEEL_MODEL_CALIBRATION_HPP
-#define UFEEL_MODEL_CALIBRATION_HPP
+#ifndef UFEEL_MODEL_EYETRACKINGCALIBRATION_HPP
+#define UFEEL_MODEL_EYETRACKINGCALIBRATION_HPP
 
 #include <cstdint>
 
 namespace ufeel
 {
 
-enum class CalibrationFailureReason : std::uint8_t
+enum class EyeTrackingCalibrationFailureReason : std::uint8_t
 {
     None,
     NotCalibrating,
@@ -21,7 +21,7 @@ enum class CalibrationFailureReason : std::uint8_t
     InvalidCrossValidationResult,
 };
 
-struct CalibrationProgress
+struct EyeTrackingCalibrationProgress
 {
     int targetsWithEnoughSamples = 0;
     int targetCount = 0;
@@ -34,9 +34,9 @@ struct CalibrationProgress
     }
 };
 
-struct CalibrationDiagnostics
+struct EyeTrackingCalibrationDiagnostics
 {
-    CalibrationFailureReason failureReason = CalibrationFailureReason::None;
+    EyeTrackingCalibrationFailureReason failureReason = EyeTrackingCalibrationFailureReason::None;
     int inputTargetCount = 0;
     int targetsWithEnoughRawSamples = 0;
     int targetsWithEnoughRetainedSamples = 0;
@@ -58,4 +58,4 @@ struct CalibrationDiagnostics
 
 } // namespace ufeel
 
-#endif // UFEEL_MODEL_CALIBRATION_HPP
+#endif // UFEEL_MODEL_EYETRACKINGCALIBRATION_HPP

@@ -9,6 +9,8 @@ TEST(
     EXPECT_EQ(ufeel::toString(ufeel::Status::Ok), "Ok");
     EXPECT_EQ(ufeel::toString(ufeel::Status::InvalidFrame), "InvalidFrame");
     EXPECT_EQ(ufeel::toString(ufeel::Status::UnsupportedFeature), "UnsupportedFeature");
+    EXPECT_EQ(ufeel::toString(ufeel::Status::EmotionCalibrationFailed), "EmotionCalibrationFailed");
+    EXPECT_EQ(ufeel::toString(ufeel::Status::EmotionProfileFailed), "EmotionProfileFailed");
 }
 
 TEST(
@@ -19,6 +21,13 @@ TEST(
     EXPECT_EQ(
         ufeel::describe(ufeel::Status::UnsupportedFeature),
         "The feature is not built into this library."
+    );
+    EXPECT_EQ(
+        ufeel::describe(ufeel::Status::EmotionCalibrationFailed), "Emotion calibration failed."
+    );
+    EXPECT_EQ(
+        ufeel::describe(ufeel::Status::EmotionProfileFailed),
+        "The emotion calibration profile operation failed."
     );
 }
 

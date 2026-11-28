@@ -33,8 +33,11 @@ namespace
 {
 
 constexpr std::array kExportedFunctions{
+    "ufeel_begin_emotion_calibration",
     "ufeel_begin_eye_tracking_calibration",
+    "ufeel_cancel_emotion_calibration",
     "ufeel_cancel_eye_tracking_calibration",
+    "ufeel_clear_emotion_calibration",
     "ufeel_copy_frame",
     "ufeel_copy_frame_bgra",
     "ufeel_create",
@@ -44,6 +47,7 @@ constexpr std::array kExportedFunctions{
     "ufeel_create_microphones_result",
     "ufeel_create_speech_to_text_result",
     "ufeel_destroy",
+    "ufeel_finish_emotion_calibration",
     "ufeel_finish_eye_tracking_calibration",
     "ufeel_free_emotions_result",
     "ufeel_free_eye_tracking_result",
@@ -51,6 +55,8 @@ constexpr std::array kExportedFunctions{
     "ufeel_free_heart_rate_result",
     "ufeel_free_microphones_result",
     "ufeel_free_speech_to_text_result",
+    "ufeel_get_emotion_calibration_diagnostics",
+    "ufeel_get_emotion_calibration_progress",
     "ufeel_get_emotions_result",
     "ufeel_get_emotions_result_from_frame",
     "ufeel_get_eye_tracking_calibration_diagnostics",
@@ -63,8 +69,11 @@ constexpr std::array kExportedFunctions{
     "ufeel_get_microphones_changed",
     "ufeel_get_microphones_result",
     "ufeel_get_speech_to_text_result",
+    "ufeel_load_emotion_calibration_profile",
     "ufeel_load_eye_tracking_calibration_profile",
+    "ufeel_save_emotion_calibration_profile",
     "ufeel_save_eye_tracking_calibration_profile",
+    "ufeel_set_emotion_calibration_target",
     "ufeel_set_eye_tracking_calibration_target",
     "ufeel_set_eye_tracking_head_weight",
     "ufeel_set_frame",
@@ -111,7 +120,8 @@ using Library = std::unique_ptr<void, LibraryCloser>;
 
 auto openLibrary() -> Library
 {
-    return Library(dlopen(UFEEL_TEST_WRAPPER_PATH, RTLD_NOW | RTLD_LOCAL));
+    // OpenCV worker threads outlive ufeel_destroy: unloading would unmap the code they run.
+    return Library(dlopen(UFEEL_TEST_WRAPPER_PATH, RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE));
 }
 
 auto loadError() -> const char*
@@ -208,4 +218,38 @@ TEST(
     EXPECT_EQ(setMicrophone(processor.get(), nullptr), expected);
     int32_t changed = 0;
     EXPECT_EQ(getMicrophonesChanged(processor.get(), &changed), expected);
+}
+
+TEST(
+    FeatureLoadingTest, ReportsBothCalibrationsAsUnsupportedOnlyWhenTheirFeatureIsDisabled
+)
+{
+    const auto library = openLibrary();
+    ASSERT_NE(library, nullptr) << loadError();
+    const auto create = resolve<decltype(&ufeel_create)>(library, "ufeel_create");
+    const auto destroy = resolve<decltype(&ufeel_destroy)>(library, "ufeel_destroy");
+    const auto cancelEmotions = resolve<decltype(&ufeel_cancel_emotion_calibration)>(
+        library, "ufeel_cancel_emotion_calibration"
+    );
+    const auto cancelEyeTracking = resolve<decltype(&ufeel_cancel_eye_tracking_calibration)>(
+        library, "ufeel_cancel_eye_tracking_calibration"
+    );
+    ASSERT_NE(create, nullptr);
+    ASSERT_NE(destroy, nullptr);
+    ASSERT_NE(cancelEmotions, nullptr);
+    ASSERT_NE(cancelEyeTracking, nullptr);
+
+    const std::unique_ptr<UFeelProcessor, decltype(destroy)> processor(
+        create(UFEEL_TEST_MODEL_DIR, UFEEL_TEST_SPEECH_MODEL_DIR), destroy
+    );
+    ASSERT_NE(processor, nullptr);
+
+    EXPECT_EQ(
+        cancelEmotions(processor.get()),
+        UFEEL_ENABLE_EMOTIONS != 0 ? UFEEL_STATUS_OK : UFEEL_STATUS_UNSUPPORTED_FEATURE
+    );
+    EXPECT_EQ(
+        cancelEyeTracking(processor.get()),
+        UFEEL_ENABLE_EYE_TRACKING != 0 ? UFEEL_STATUS_OK : UFEEL_STATUS_UNSUPPORTED_FEATURE
+    );
 }

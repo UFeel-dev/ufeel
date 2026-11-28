@@ -2,6 +2,7 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     x:Class="UFeelTest.MainWindow"
+    x:ClassModifier="internal"
     Width="1280"
     Height="850"
     MinWidth="900"
@@ -77,9 +78,39 @@
                             Background="#0E1116"
                             CornerRadius="6"
                             ClipToBounds="True">
-                            <Image
-                                x:Name="FrameImage"
-                                Stretch="Uniform" />
+                            <Grid>
+                                <Image
+                                    x:Name="FrameImage"
+                                    Stretch="Uniform" />
+                                <Border
+                                    x:Name="EmotionCalibrationBanner"
+                                    IsVisible="False"
+                                    IsHitTestVisible="False"
+                                    VerticalAlignment="Top"
+                                    Margin="16"
+                                    Padding="16"
+                                    CornerRadius="8"
+                                    Background="#E6171B22">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock
+                                            x:Name="EmotionCalibrationEmotion"
+                                            HorizontalAlignment="Center"
+                                            Foreground="#FFFFFF"
+                                            FontSize="32"
+                                            FontWeight="SemiBold" />
+                                        <TextBlock
+                                            x:Name="EmotionCalibrationInstruction"
+                                            Foreground="#FFFFFF"
+                                            TextWrapping="Wrap" />
+                                        <ProgressBar
+                                            x:Name="EmotionCalibrationProgress"
+                                            Minimum="0"
+                                            Maximum="1"
+                                            Height="8"
+                                            Foreground="#35D07F" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
                         </Border>
                     </Grid>
                 </Border>
@@ -102,6 +133,11 @@
                                     Text="Waiting for data..."
                                     TextWrapping="Wrap"
                                     FontFamily="Monospace" />
+                                <TextBlock
+                                    x:Name="EmotionCalibrationStateText"
+                                    Text="Using the general model, calibrate emotions to adapt it to you."
+                                    Foreground="#687785"
+                                    TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
 
@@ -125,7 +161,7 @@
                                     TextWrapping="Wrap"
                                     FontFamily="Monospace" />
                                 <TextBlock
-                                    Text="Position is relative to this window. Maximize before calibration for a larger area."
+                                    Text="Position is relative to this window. Maximize before eye-tracking calibration for a larger area."
                                     TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
@@ -136,12 +172,29 @@
                             Padding="16">
                             <StackPanel Spacing="10">
                                 <TextBlock
-                                    Text="Calibration diagnostics"
+                                    Text="Eye-tracking calibration"
                                     FontSize="20"
                                     FontWeight="SemiBold" />
                                 <TextBlock
-                                    x:Name="CalibrationDiagnosticsText"
-                                    Text="No calibration diagnostics yet."
+                                    x:Name="EyeTrackingCalibrationDiagnosticsText"
+                                    Text="No eye-tracking calibration yet."
+                                    TextWrapping="Wrap"
+                                    FontFamily="Monospace" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border
+                            Background="#FFFFFF"
+                            CornerRadius="10"
+                            Padding="16">
+                            <StackPanel Spacing="10">
+                                <TextBlock
+                                    Text="Emotion calibration"
+                                    FontSize="20"
+                                    FontWeight="SemiBold" />
+                                <TextBlock
+                                    x:Name="EmotionCalibrationDiagnosticsText"
+                                    Text="No emotion calibration yet."
                                     TextWrapping="Wrap"
                                     FontFamily="Monospace" />
                             </StackPanel>
@@ -204,7 +257,7 @@
                 CornerRadius="10"
                 Padding="12"
                 Margin="0,16,0,0">
-                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
                     <TextBlock
                         x:Name="StatusText"
                         Text="Ready"
@@ -219,10 +272,25 @@
                         Padding="16,8" />
                     <Button
                         Grid.Column="2"
-                        x:Name="CalibrateButton"
+                        x:Name="ResetEmotionsButton"
                         Theme="{StaticResource IntegrationButtonTheme}"
-                        Content="Calibrate / recalibrate"
-                        Click="CalibrateButton_OnClick"
+                        Content="Reset emotions"
+                        IsEnabled="False"
+                        Click="ResetEmotionsButton_OnClick"
+                        Padding="16,8" />
+                    <Button
+                        Grid.Column="3"
+                        x:Name="CalibrateEmotionsButton"
+                        Theme="{StaticResource IntegrationButtonTheme}"
+                        Content="Calibrate emotions"
+                        Click="CalibrateEmotionsButton_OnClick"
+                        Padding="16,8" />
+                    <Button
+                        Grid.Column="4"
+                        x:Name="CalibrateEyeTrackingButton"
+                        Theme="{StaticResource IntegrationButtonTheme}"
+                        Content="Calibrate eye tracking"
+                        Click="CalibrateEyeTrackingButton_OnClick"
                         Padding="16,8" />
                 </Grid>
             </Border>
@@ -244,14 +312,14 @@
         </Grid>
 
         <Grid
-            x:Name="CalibrationOverlay"
+            x:Name="EyeTrackingCalibrationOverlay"
             IsVisible="False"
             Background="#E6171B22">
             <Canvas
-                x:Name="CalibrationCanvas"
+                x:Name="EyeTrackingCalibrationCanvas"
                 Background="Transparent">
                 <Ellipse
-                    x:Name="CalibrationMarker"
+                    x:Name="EyeTrackingCalibrationMarker"
                     Width="28"
                     Height="28"
                     Fill="#35D07F"
@@ -259,7 +327,7 @@
                     StrokeThickness="3" />
             </Canvas>
             <TextBlock
-                x:Name="CalibrationInstruction"
+                x:Name="EyeTrackingCalibrationInstruction"
                 Text="Look at the target, keep your face steady and eyes open"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Top"

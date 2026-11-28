@@ -25,10 +25,14 @@ endif()
 find_package(Threads REQUIRED)
 
 add_library(ufeel_cpp STATIC
-    src/Calibration/CalibrationResult.cpp
+    src/Calibration/EmotionCalibration.cpp
+    src/Calibration/EmotionCalibrationResult.cpp
     src/Calibration/EyeTrackingCalibration.cpp
-    src/Configuration/CalibrationProfileStore.cpp
+    src/Calibration/EyeTrackingCalibrationResult.cpp
+    src/Configuration/EmotionCalibrationProfileStore.cpp
+    src/Configuration/EyeTrackingCalibrationProfileStore.cpp
     src/Configuration/PackageLayout.cpp
+    src/Configuration/ProfileStorage.cpp
     src/Model/Detection.cpp
     src/Model/EmotionResult.cpp
     src/Model/Status.cpp

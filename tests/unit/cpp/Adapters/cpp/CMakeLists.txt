@@ -5,9 +5,12 @@ endif()
 add_executable(
     run_cpp_adapter_unit_tests
 
-    Calibration/TestCalibrationResult.cpp
+    Calibration/TestEmotionCalibration.cpp
+    Calibration/TestEmotionCalibrationResult.cpp
     Calibration/TestEyeTrackingCalibration.cpp
-    Configuration/TestCalibrationProfileStore.cpp
+    Calibration/TestEyeTrackingCalibrationResult.cpp
+    Configuration/TestEmotionCalibrationProfileStore.cpp
+    Configuration/TestEyeTrackingCalibrationProfileStore.cpp
     Configuration/TestPackageLayout.cpp
     Model/TestDetection.cpp
     Model/TestEmotionResult.cpp

@@ -14,7 +14,22 @@ TEST(
     };
 
     EXPECT_TRUE(result.isValid());
+    EXPECT_TRUE(result.facePresent());
     EXPECT_EQ(result.dominant(), ufeel::Emotion::Happy);
+}
+
+TEST(
+    EmotionResultTest, ReportsAFaceForValidNoEmotionAndCalibratingResults
+)
+{
+    EXPECT_TRUE(ufeel::EmotionResult{.status = ufeel::EmotionStatus::NoEmotion}.facePresent());
+    EXPECT_TRUE(ufeel::EmotionResult{.status = ufeel::EmotionStatus::Calibrating}.facePresent());
+    EXPECT_FALSE(
+        ufeel::EmotionResult{.status = ufeel::EmotionStatus::FaceUnavailable}.facePresent()
+    );
+    EXPECT_FALSE(
+        ufeel::EmotionResult{.status = ufeel::EmotionStatus::FrameUnavailable}.facePresent()
+    );
 }
 
 TEST(

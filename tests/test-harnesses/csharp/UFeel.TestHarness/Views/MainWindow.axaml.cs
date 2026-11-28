@@ -1,4 +1,3 @@
-using System;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -6,9 +5,10 @@ using UFeel;
 
 namespace UFeelTest;
 
-public partial class MainWindow : Window
+internal sealed partial class MainWindow : Window
 {
-    private readonly CalibrationProfileStore profiles = CalibrationProfileStore.CreateDefault();
+    private readonly EyeTrackingCalibrationProfileStore eyeTrackingProfiles = EyeTrackingCalibrationProfileStore.CreateDefault();
+    private readonly EmotionCalibrationProfileStore emotionProfiles = EmotionCalibrationProfileStore.CreateDefault();
     private readonly FrameBitmapBuffer frameBitmaps;
     private readonly UFeelSession session;
 
@@ -22,10 +22,10 @@ public partial class MainWindow : Window
         HarnessPaths paths = HarnessPaths.FromEnvironment();
         NativeLibraryLoader.Use(paths.LibraryPath);
 
-        var processor = new UFeelProcessor(paths.Layout);
-        ShowIdleStatus(LoadProfile(processor));
+        UFeelProcessor processor = new(paths.Layout);
+        ShowIdleStatus(LoadProfiles(processor));
 
-        var demand = FeatureDemand.CreateDefault();
+        FeatureDemand demand = FeatureDemand.CreateDefault();
         demand.Pin(DetectionTypes.All & ~DetectionType.SpeechToText);
 
         frameBitmaps = new FrameBitmapBuffer(bitmap =>
@@ -38,7 +38,7 @@ public partial class MainWindow : Window
         session.SnapshotPublished += snapshot => Dispatcher.UIThread.Post(() => ShowSnapshot(snapshot));
         session.MicrophonesChanged += () => Dispatcher.UIThread.Post(RefreshMicrophones);
 
-        CalibrationCanvas.SizeChanged += (_, _) => UpdateCalibrationMarker();
+        EyeTrackingCalibrationCanvas.SizeChanged += (_, _) => UpdateEyeTrackingCalibrationMarker();
         EyeTrackingCanvas.SizeChanged += (_, _) => UpdateEyeTrackingMarker();
         KeyDown += MainWindow_OnKeyDown;
         Closed += OnClosed;
@@ -47,20 +47,32 @@ public partial class MainWindow : Window
         RefreshMicrophones();
     }
 
-    private string LoadProfile(UFeelProcessor processor)
+    private string LoadProfiles(UFeelProcessor processor)
     {
+        string eyeTracking = LoadProfile(() => eyeTrackingProfiles.Load(processor), "eye-tracking", out _);
+        string emotions = LoadProfile(() => emotionProfiles.Load(processor), "emotion", out bool emotionsLoaded);
+        ShowEmotionCalibrationState(emotionsLoaded);
+
+        return eyeTracking.Length > 0 && emotions.Length > 0 ? $"{eyeTracking}. {emotions}" : eyeTracking + emotions;
+    }
+
+    private static string LoadProfile(Func<ProfileLoadResult> load, string kind, out bool loaded)
+    {
+        loaded = false;
         try
         {
-            return profiles.Load(processor) switch
+            ProfileLoadResult result = load();
+            loaded = result == ProfileLoadResult.Loaded;
+            return result switch
             {
-                ProfileLoadResult.Loaded => "Loaded saved eye-tracking calibration",
-                ProfileLoadResult.Invalid => "Saved eye-tracking calibration is invalid, recalibrate to replace it",
+                ProfileLoadResult.Loaded => $"Loaded saved {kind} calibration",
+                ProfileLoadResult.Invalid => $"Saved {kind} calibration is invalid, recalibrate to replace it",
                 _ => string.Empty,
             };
         }
         catch (Exception exception)
         {
-            return $"Could not load eye-tracking calibration: {exception.Message}";
+            return $"Could not load {kind} calibration: {exception.Message}";
         }
     }
 
@@ -91,7 +103,8 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         closing = true;
-        calibrationCancellation?.Cancel();
+        eyeTrackingCalibrationCancellation?.Cancel();
+        emotionCalibrationCancellation?.Cancel();
 
         session.Dispose();
 

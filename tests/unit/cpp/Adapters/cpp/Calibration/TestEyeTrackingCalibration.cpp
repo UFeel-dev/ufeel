@@ -6,12 +6,12 @@
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
-#include "ufeel/Calibration/CalibrationPresenter.hpp"
-#include "ufeel/Calibration/CalibrationResult.hpp"
 #include "ufeel/Calibration/EyeTrackingCalibration.hpp"
-#include "ufeel/Configuration/CalibrationProfileStore.hpp"
-#include "ufeel/Model/Calibration.hpp"
+#include "ufeel/Calibration/EyeTrackingCalibrationPresenter.hpp"
+#include "ufeel/Calibration/EyeTrackingCalibrationResult.hpp"
+#include "ufeel/Configuration/EyeTrackingCalibrationProfileStore.hpp"
 #include "ufeel/Model/Detection.hpp"
+#include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Pipeline/Clock.hpp"
 #include "ufeel/Pipeline/Session.hpp"
@@ -29,20 +29,20 @@
 namespace
 {
 
-constexpr ufeel::CalibrationTiming fastTiming{
+constexpr ufeel::EyeTrackingCalibrationTiming fastTiming{
     .steadyFace = ufeel::Clock::duration::zero(),
     .readinessPoll = ufeel::Clock::duration::zero(),
     .maxPerTarget = std::chrono::seconds(5),
     .progressPoll = ufeel::Clock::duration::zero(),
 };
 
-class RecordingPresenter final : public ufeel::CalibrationPresenter
+class RecordingPresenter final : public ufeel::EyeTrackingCalibrationPresenter
 {
 public:
 
     bool visible = false;
     int hides = 0;
-    std::vector<ufeel::CalibrationTarget> targets;
+    std::vector<ufeel::EyeTrackingCalibrationTarget> targets;
     std::string instruction;
     std::string status;
 
@@ -88,7 +88,7 @@ protected:
         auto [fake, processor] = makeFakeProcessor();
         fake->frame = cv::Mat(4, 4, CV_8UC3, cv::Scalar::all(10));
         fake->eyeTracking.status = EyeTrackingStatus::Calibrating;
-        fake->calibrationProgress.samplesForCurrentTarget = 5;
+        fake->eyeTrackingCalibrationProgress.samplesForCurrentTarget = 5;
         backend_ = fake;
         session_ = std::make_unique<ufeel::Session>(std::move(processor));
     }
@@ -105,9 +105,9 @@ protected:
 
     static auto runToEnd(
         ufeel::EyeTrackingCalibration& calibration
-    ) -> ufeel::CalibrationResult
+    ) -> ufeel::EyeTrackingCalibrationResult
     {
-        std::optional<ufeel::CalibrationResult> result;
+        std::optional<ufeel::EyeTrackingCalibrationResult> result;
         static_cast<void>(eventually([&calibration, &result] -> bool {
             result = calibration.update();
             return result.has_value();
@@ -137,7 +137,9 @@ TEST_F(
 )
 {
     const TemporaryDirectory directory;
-    const ufeel::CalibrationProfileStore profiles(directory.path() / "nested" / "profile.txt");
+    const ufeel::EyeTrackingCalibrationProfileStore profiles(
+        directory.path() / "nested" / "profile.txt"
+    );
     RecordingPresenter presenter;
     ufeel::EyeTrackingCalibration calibration(session(), presenter, &profiles, fastTiming);
     session().start();
@@ -145,7 +147,7 @@ TEST_F(
     calibration.start();
     EXPECT_TRUE(calibration.isRunning());
     EXPECT_TRUE(eyeTrackingPinned());
-    const ufeel::CalibrationResult result = runToEnd(calibration);
+    const ufeel::EyeTrackingCalibrationResult result = runToEnd(calibration);
 
     EXPECT_EQ(result.outcome, ufeel::CalibrationOutcome::Succeeded);
     EXPECT_TRUE(result.profileSaved);
@@ -163,13 +165,13 @@ TEST_F(
     EyeTrackingCalibrationTest, ReportsDiagnosticsWhenTheFitFails
 )
 {
-    backend().calibrationFinished = false;
+    backend().eyeTrackingCalibrationFinished = false;
     RecordingPresenter presenter;
     ufeel::EyeTrackingCalibration calibration(session(), presenter, nullptr, fastTiming);
     session().start();
 
     calibration.start();
-    const ufeel::CalibrationResult result = runToEnd(calibration);
+    const ufeel::EyeTrackingCalibrationResult result = runToEnd(calibration);
 
     EXPECT_EQ(result.outcome, ufeel::CalibrationOutcome::Failed);
     if (!result.diagnostics.has_value())
@@ -177,7 +179,8 @@ TEST_F(
         FAIL() << "a failed calibration keeps its diagnostics";
     }
     EXPECT_EQ(
-        result.diagnostics->failureReason, ufeel::CalibrationFailureReason::InsufficientSamples
+        result.diagnostics->failureReason,
+        ufeel::EyeTrackingCalibrationFailureReason::InsufficientSamples
     );
     EXPECT_FALSE(presenter.visible);
 }
@@ -216,7 +219,7 @@ TEST_F(
     }));
 
     calibration.cancel();
-    const ufeel::CalibrationResult result = runToEnd(calibration);
+    const ufeel::EyeTrackingCalibrationResult result = runToEnd(calibration);
 
     EXPECT_EQ(result.outcome, ufeel::CalibrationOutcome::Cancelled);
     EXPECT_FALSE(calibration.isRunning());

@@ -1,7 +1,7 @@
-#include "ufeel/Configuration/CalibrationProfileStore.hpp"
+#include "ufeel/Configuration/ProfileStorage.hpp"
 
-#include "ufeel/Native/Processor.hpp"
-
+#include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
@@ -13,6 +13,17 @@ namespace ufeel
 
 namespace
 {
+
+constexpr std::array<const char*, 3> profileFileSuffixes{"", ".tmp", ".bak"};
+
+auto profileFile(
+    const std::filesystem::path& path, const char* suffix
+) -> std::filesystem::path
+{
+    auto file = path;
+    file += suffix;
+    return file;
+}
 
 auto environmentPath(
     const char* name
@@ -26,6 +37,8 @@ auto environmentPath(
     }
     return std::filesystem::path(value);
 }
+
+} // namespace
 
 auto userDataDirectory() -> std::filesystem::path
 {
@@ -66,46 +79,28 @@ auto absoluteProfilePath(
     return std::filesystem::absolute(path).lexically_normal();
 }
 
-} // namespace
-
-CalibrationProfileStore::CalibrationProfileStore(
+auto hasProfileFiles(
     const std::filesystem::path& path
-)
-    : path_(absoluteProfilePath(path))
+) -> bool
 {
+    return std::ranges::any_of(profileFileSuffixes, [&path](const char* suffix) -> bool {
+        std::error_code error;
+        return std::filesystem::is_regular_file(profileFile(path, suffix), error);
+    });
 }
 
-auto CalibrationProfileStore::createDefault() -> CalibrationProfileStore
+auto removeProfileFiles(
+    const std::filesystem::path& path
+) -> bool
 {
-    return CalibrationProfileStore(userDataDirectory() / "UFeel" / fileName);
-}
-
-auto CalibrationProfileStore::path() const -> const std::filesystem::path&
-{
-    return path_;
-}
-
-auto CalibrationProfileStore::load(
-    Processor& processor
-) const -> ProfileLoadResult
-{
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(path_, error))
+    bool removed = true;
+    for (const char* suffix : profileFileSuffixes)
     {
-        return ProfileLoadResult::Missing;
+        std::error_code error;
+        std::filesystem::remove(profileFile(path, suffix), error);
+        removed = removed && !error;
     }
-
-    return processor.loadEyeTrackingCalibrationProfile(path_) ? ProfileLoadResult::Loaded
-                                                              : ProfileLoadResult::Invalid;
-}
-
-auto CalibrationProfileStore::save(
-    Processor& processor
-) const -> bool
-{
-    std::error_code error;
-    std::filesystem::create_directories(path_.parent_path(), error);
-    return !error && processor.saveEyeTrackingCalibrationProfile(path_);
+    return removed;
 }
 
 } // namespace ufeel

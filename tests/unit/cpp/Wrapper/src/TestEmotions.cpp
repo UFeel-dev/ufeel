@@ -99,3 +99,54 @@ TEST(
     EXPECT_NO_THROW(ufeel_free_emotions_result(nullptr));
     EXPECT_NO_THROW(ufeel_get_emotions_result_from_frame(nullptr, nullptr, nullptr));
 }
+
+TEST(
+    EmotionsApiTest, CalibrationRejectsNullProcessors
+)
+{
+    EXPECT_EQ(ufeel_begin_emotion_calibration(nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_EQ(
+        ufeel_set_emotion_calibration_target(nullptr, "happy"), UFEEL_STATUS_INVALID_PROCESSOR
+    );
+    EXPECT_EQ(ufeel_finish_emotion_calibration(nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_EQ(ufeel_cancel_emotion_calibration(nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_EQ(ufeel_clear_emotion_calibration(nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_EQ(
+        ufeel_get_emotion_calibration_progress(nullptr, nullptr), UFEEL_STATUS_INVALID_PROCESSOR
+    );
+    EXPECT_EQ(
+        ufeel_get_emotion_calibration_diagnostics(nullptr, nullptr), UFEEL_STATUS_INVALID_PROCESSOR
+    );
+    EXPECT_EQ(
+        ufeel_save_emotion_calibration_profile(nullptr, "profile"), UFEEL_STATUS_INVALID_PROCESSOR
+    );
+    EXPECT_EQ(
+        ufeel_load_emotion_calibration_profile(nullptr, "profile"), UFEEL_STATUS_INVALID_PROCESSOR
+    );
+}
+
+TEST(
+    EmotionsApiTest, CalibrationRejectsInvalidArgumentsBeforeUsingTheProcessor
+)
+{
+    auto* processor = reinterpret_cast<UFeelProcessor*>(1);
+
+    EXPECT_EQ(
+        ufeel_set_emotion_calibration_target(processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_EQ(ufeel_set_emotion_calibration_target(processor, ""), UFEEL_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(
+        ufeel_get_emotion_calibration_progress(processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_EQ(
+        ufeel_get_emotion_calibration_diagnostics(processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_EQ(
+        ufeel_save_emotion_calibration_profile(processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_EQ(ufeel_save_emotion_calibration_profile(processor, ""), UFEEL_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(
+        ufeel_load_emotion_calibration_profile(processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_EQ(ufeel_load_emotion_calibration_profile(processor, ""), UFEEL_STATUS_INVALID_ARGUMENT);
+}

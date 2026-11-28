@@ -1,31 +1,24 @@
-#ifndef UFEEL_CONFIGURATION_CALIBRATIONPROFILESTORE_HPP
-#define UFEEL_CONFIGURATION_CALIBRATIONPROFILESTORE_HPP
+#ifndef UFEEL_CONFIGURATION_EYETRACKINGCALIBRATIONPROFILESTORE_HPP
+#define UFEEL_CONFIGURATION_EYETRACKINGCALIBRATIONPROFILESTORE_HPP
 
+#include "ufeel/Configuration/ProfileStorage.hpp"
 #include "ufeel/Native/Processor.hpp"
 
-#include <cstdint>
 #include <filesystem>
 #include <string_view>
 
 namespace ufeel
 {
 
-enum class ProfileLoadResult : std::uint8_t
-{
-    Missing,
-    Loaded,
-    Invalid,
-};
-
-class CalibrationProfileStore
+class EyeTrackingCalibrationProfileStore
 {
 public:
 
     static constexpr std::string_view fileName = "eyeTracking-profile-v4.txt";
 
-    explicit CalibrationProfileStore(const std::filesystem::path& path);
+    explicit EyeTrackingCalibrationProfileStore(const std::filesystem::path& path);
 
-    [[nodiscard]] static auto createDefault() -> CalibrationProfileStore;
+    [[nodiscard]] static auto createDefault() -> EyeTrackingCalibrationProfileStore;
 
     [[nodiscard]] auto path() const -> const std::filesystem::path&;
 
@@ -39,4 +32,4 @@ private:
 
 } // namespace ufeel
 
-#endif // UFEEL_CONFIGURATION_CALIBRATIONPROFILESTORE_HPP
+#endif // UFEEL_CONFIGURATION_EYETRACKINGCALIBRATIONPROFILESTORE_HPP

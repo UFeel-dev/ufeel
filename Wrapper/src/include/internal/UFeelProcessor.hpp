@@ -2,6 +2,8 @@
 #define INTERNAL_UFEELPROCESSOR_HPP
 
 #include "DataProcessor.hpp"
+#include "Emotions/EmotionCalibrationModel.hpp"
+#include "ErrorHandling.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
@@ -30,6 +32,7 @@ public:
     ProcessorBackend(ProcessorBackend&&) = delete;
     auto operator=(ProcessorBackend&&) -> ProcessorBackend& = delete;
 
+    [[nodiscard]] virtual auto isSupported(std::uint32_t detectionType) const -> bool = 0;
     virtual auto update(std::uint32_t detectionType) -> DataProcessorStatus = 0;
     virtual auto updateFromFrame(std::uint32_t detectionType, const cv::Mat& frame)
         -> DataProcessorStatus = 0;
@@ -66,13 +69,27 @@ public:
     [[nodiscard]] virtual auto finishEyeTrackingCalibration() -> bool = 0;
     virtual void cancelEyeTrackingCalibration() = 0;
     virtual void setEyeTrackingHeadWeight(float weight) = 0;
-    [[nodiscard]] virtual auto getEyeTrackingCalibrationProgress() const -> CalibrationProgress = 0;
+    [[nodiscard]] virtual auto getEyeTrackingCalibrationProgress() const
+        -> EyeTrackingCalibrationProgress = 0;
     [[nodiscard]] virtual auto getEyeTrackingCalibrationDiagnostics() const
-        -> CalibrationDiagnostics = 0;
+        -> EyeTrackingCalibrationDiagnostics = 0;
     [[nodiscard]] virtual auto saveEyeTrackingCalibrationProfile(const std::string& path) const
         -> bool = 0;
     [[nodiscard]] virtual auto loadEyeTrackingCalibrationProfile(const std::string& path)
         -> bool = 0;
+
+    [[nodiscard]] virtual auto beginEmotionCalibration() -> bool = 0;
+    [[nodiscard]] virtual auto setEmotionCalibrationTarget(const std::string& emotion) -> bool = 0;
+    [[nodiscard]] virtual auto finishEmotionCalibration() -> bool = 0;
+    virtual void cancelEmotionCalibration() = 0;
+    virtual void clearEmotionCalibration() = 0;
+    [[nodiscard]] virtual auto getEmotionCalibrationProgress() const
+        -> EmotionCalibrationProgress = 0;
+    [[nodiscard]] virtual auto getEmotionCalibrationDiagnostics() const
+        -> EmotionCalibrationDiagnostics = 0;
+    [[nodiscard]] virtual auto saveEmotionCalibrationProfile(const std::string& path) const
+        -> bool = 0;
+    [[nodiscard]] virtual auto loadEmotionCalibrationProfile(const std::string& path) -> bool = 0;
 };
 
 constexpr auto toUFeelStatus(
@@ -114,5 +131,51 @@ struct UFeelProcessor
     {
     }
 };
+
+namespace ufeel::internal
+{
+
+constexpr auto isNonEmpty(
+    const char* text
+) noexcept -> bool
+{
+    return text != nullptr && *text != '\0';
+}
+
+template <DetectionType Feature, typename Operation>
+auto guardedFeature(
+    const char* name, UFeelProcessor* processor, bool validArguments, Operation&& operation
+) noexcept -> int32_t
+{
+    return guarded(
+        name,
+        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
+        [processor, validArguments, &operation] -> int32_t {
+            if (processor == nullptr)
+            {
+                return UFEEL_STATUS_INVALID_PROCESSOR;
+            }
+            if (!validArguments)
+            {
+                return UFEEL_STATUS_INVALID_ARGUMENT;
+            }
+            if (!processor->processor->isSupported(Feature))
+            {
+                return UFEEL_STATUS_UNSUPPORTED_FEATURE;
+            }
+            return std::forward<Operation>(operation)(*processor->processor);
+        }
+    );
+}
+
+template <DetectionType Feature, typename Operation>
+auto guardedFeature(
+    const char* name, UFeelProcessor* processor, Operation&& operation
+) noexcept -> int32_t
+{
+    return guardedFeature<Feature>(name, processor, true, std::forward<Operation>(operation));
+}
+
+} // namespace ufeel::internal
 
 #endif // INTERNAL_UFEELPROCESSOR_HPP

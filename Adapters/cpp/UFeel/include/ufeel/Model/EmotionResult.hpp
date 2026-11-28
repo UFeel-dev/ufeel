@@ -21,6 +21,8 @@ enum class EmotionStatus : std::uint8_t
     InvalidProcessor = UFEEL_EMOTIONS_STATUS_INVALID_PROCESSOR,
     InternalError = UFEEL_EMOTIONS_STATUS_INTERNAL_ERROR,
     UnsupportedFeature = UFEEL_EMOTIONS_STATUS_UNSUPPORTED_FEATURE,
+    NoEmotion = UFEEL_EMOTIONS_STATUS_NO_EMOTION,
+    Calibrating = UFEEL_EMOTIONS_STATUS_CALIBRATING,
 };
 
 enum class Emotion : std::uint8_t
@@ -43,6 +45,12 @@ struct EmotionResult
     [[nodiscard]] auto isValid() const -> bool
     {
         return status == EmotionStatus::Valid;
+    }
+
+    [[nodiscard]] auto facePresent() const -> bool
+    {
+        return status == EmotionStatus::Valid || status == EmotionStatus::NoEmotion ||
+               status == EmotionStatus::Calibrating;
     }
 
     [[nodiscard]] auto dominant() const -> std::optional<Emotion>;

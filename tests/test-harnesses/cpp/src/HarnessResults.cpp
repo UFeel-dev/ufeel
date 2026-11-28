@@ -60,7 +60,15 @@ void Harness::drawResults(
     next(
         ui::textCard(
             "Emotions",
-            std::array{ui::Paragraph{.text = emotionsText(snapshot_->emotions)}},
+            std::array{
+                ui::Paragraph{.text = emotionsText(snapshot_->emotions)},
+                ui::Paragraph{
+                    .text = emotionCalibrated_
+                                ? "Using your emotion calibration."
+                                : "Using the general model, calibrate emotions to adapt it to you.",
+                    .color = ui::color::mutedText,
+                },
+            },
             {.x = bounds.x, .y = y},
             bounds.width
         )
@@ -72,9 +80,8 @@ void Harness::drawResults(
                 ui::Paragraph{.text = directionsText(snapshot_->eyeTracking)},
                 ui::Paragraph{.text = ufeel::text::eyeTracking(snapshot_->eyeTracking)},
                 ui::Paragraph{
-                    .text =
-                        "Position is relative to this window. Maximize before calibration for a "
-                        "larger area.",
+                    .text = "Position is relative to this window. Maximize before eye-tracking "
+                            "calibration for a larger area.",
                     .color = ui::color::mutedText,
                 },
             },
@@ -84,8 +91,16 @@ void Harness::drawResults(
     );
     next(
         ui::textCard(
-            "Calibration diagnostics",
-            std::array{ui::Paragraph{.text = diagnostics_}},
+            "Eye-tracking calibration",
+            std::array{ui::Paragraph{.text = eyeTrackingDiagnostics_}},
+            {.x = bounds.x, .y = y},
+            bounds.width
+        )
+    );
+    next(
+        ui::textCard(
+            "Emotion calibration",
+            std::array{ui::Paragraph{.text = emotionDiagnostics_}},
             {.x = bounds.x, .y = y},
             bounds.width
         )

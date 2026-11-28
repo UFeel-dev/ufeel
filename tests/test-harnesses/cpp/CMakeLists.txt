@@ -27,7 +27,10 @@ FetchContent_MakeAvailable(raylib)
 add_executable(ufeel_test_harness
     src/CameraFeed.cpp
     src/Harness.cpp
-    src/HarnessCalibration.cpp
+    src/EmotionCalibrationOverlay.cpp
+    src/EyeTrackingCalibrationOverlay.cpp
+    src/HarnessEmotionCalibration.cpp
+    src/HarnessEyeTrackingCalibration.cpp
     src/HarnessSpeech.cpp
     src/HarnessResults.cpp
     src/Ui.cpp

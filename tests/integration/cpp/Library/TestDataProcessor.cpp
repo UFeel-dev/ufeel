@@ -1,4 +1,5 @@
 #include "DataProcessor.hpp"
+#include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/SensorHeartRateSource.hpp"
@@ -112,6 +113,18 @@ TEST(
     EXPECT_EQ(processor.getEmotions().status, EmotionStatus::Valid);
     EXPECT_TRUE(processor.getEmotions().emotions.contains("happy"));
     EXPECT_EQ(processor.getEyeTracking().status, EyeTrackingStatus::NotCalibrated);
+}
+
+TEST(
+    DataProcessorFixtureTest, FaceFrameReportsThatAFaceIsPresent
+)
+{
+    auto processor = createProcessor({loadFaceFrame(), makeBlankFrame()});
+
+    ASSERT_EQ(processor.update(Emotions), DataProcessorStatus::Ok);
+    EXPECT_TRUE(processor.getEmotions().facePresent());
+    ASSERT_EQ(processor.update(Emotions), DataProcessorStatus::Ok);
+    EXPECT_FALSE(processor.getEmotions().facePresent());
 }
 
 TEST(

@@ -88,14 +88,6 @@ enum EyeStateFlags : std::uint8_t // NOLINT(cppcoreguidelines-use-enum-class): b
     EyeStateRightClosed = 1U << 2U,
 };
 
-struct CalibrationProgress
-{
-    std::uint32_t targetsWithEnoughSamples = 0;
-    std::uint32_t targetCount = 0;
-    std::uint32_t samplesForCurrentTarget = 0;
-    std::uint32_t requiredSamplesPerTarget = 0;
-};
-
 enum EyeTrackingDirectionFlags : std::uint8_t // NOLINT(cppcoreguidelines-use-enum-class): unscoped
                                               // bit flags are part of the existing public API.
 {
@@ -132,8 +124,8 @@ public:
         -> bool;
     [[nodiscard]] auto finishCalibration() -> bool;
     void cancelCalibration();
-    [[nodiscard]] auto calibrationProgress() const -> CalibrationProgress;
-    [[nodiscard]] auto calibrationDiagnostics() const -> const CalibrationDiagnostics&;
+    [[nodiscard]] auto calibrationProgress() const -> EyeTrackingCalibrationProgress;
+    [[nodiscard]] auto calibrationDiagnostics() const -> const EyeTrackingCalibrationDiagnostics&;
     [[nodiscard]] auto saveCalibrationProfile(const std::string& path) const -> bool;
     [[nodiscard]] auto loadCalibrationProfile(const std::string& path) -> bool;
 
@@ -166,7 +158,7 @@ private:
     std::optional<EyeTrackingResult> heldResult_;
     EyeTrackingResult result_;
 
-    CalibrationDiagnostics lastCalibrationDiagnostics_{};
+    EyeTrackingCalibrationDiagnostics lastCalibrationDiagnostics_{};
 
     std::unique_ptr<ufeel::internal::EyeTrackingLandmarkProvider> landmarkProvider_;
 

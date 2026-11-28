@@ -1,9 +1,12 @@
 #include "TestHarness/Harness.hpp"
 
 #include "TestHarness/Ui.hpp"
+#include "ufeel/Calibration/EmotionCalibration.hpp"
 #include "ufeel/Calibration/EyeTrackingCalibration.hpp"
-#include "ufeel/Configuration/CalibrationProfileStore.hpp"
+#include "ufeel/Configuration/EmotionCalibrationProfileStore.hpp"
+#include "ufeel/Configuration/EyeTrackingCalibrationProfileStore.hpp"
 #include "ufeel/Configuration/PackageLayout.hpp"
+#include "ufeel/Configuration/ProfileStorage.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Model/Microphone.hpp"
@@ -32,27 +35,60 @@ constexpr float buttonPadding = 32.0F;
 constexpr float minimumBarHeight = 72.0F;
 constexpr float loadingSize = 30.0F;
 
+constexpr std::string_view enableSpeechLabel = "Enable speech";
+constexpr std::string_view disableSpeechLabel = "Disable speech";
+constexpr std::string_view resetEmotionsLabel = "Reset emotions";
+constexpr std::string_view calibrateEmotionsLabel = "Calibrate emotions";
+constexpr std::string_view calibrateEyeTrackingLabel = "Calibrate eye tracking";
+constexpr std::string_view cancelCalibrationLabel = "Cancel calibration";
+
+struct ProfileLoad
+{
+    bool loaded = false;
+    std::optional<std::string> message;
+};
+
+template <typename Store>
 auto loadProfile(
-    const ufeel::CalibrationProfileStore& profiles, ufeel::Processor& processor
-) -> std::string
+    const Store& profiles, ufeel::Processor& processor, std::string_view kind
+) -> ProfileLoad
 {
     try
     {
         switch (profiles.load(processor))
         {
         case ufeel::ProfileLoadResult::Loaded:
-            return "Loaded saved eye-tracking calibration";
+            return {
+                .loaded = true, .message = "Loaded saved " + std::string(kind) + " calibration"};
         case ufeel::ProfileLoadResult::Invalid:
-            return "Saved eye-tracking calibration is invalid, recalibrate to replace it";
+            return {
+                .loaded = false,
+                .message = "Saved " + std::string(kind) +
+                           " calibration is invalid, recalibrate to replace it",
+            };
         case ufeel::ProfileLoadResult::Missing:
             break;
         }
     }
     catch (const std::exception& error)
     {
-        return std::string("Could not load eye-tracking calibration: ") + error.what();
+        return {
+            .loaded = false,
+            .message = "Could not load " + std::string(kind) + " calibration: " + error.what(),
+        };
     }
     return {};
+}
+
+auto joined(
+    const std::optional<std::string>& first, const std::optional<std::string>& second
+) -> std::string
+{
+    if (first && second)
+    {
+        return *first + ". " + *second;
+    }
+    return first.value_or(second.value_or(""));
 }
 
 auto widestLabel(
@@ -69,7 +105,8 @@ Harness::Harness(
 )
     : window_(initialWidth, initialHeight, "UFeel Integration Test (C++)")
     , packageDirectory_(std::move(packageDirectory))
-    , profiles_(ufeel::CalibrationProfileStore::createDefault())
+    , eyeTrackingProfiles_(ufeel::EyeTrackingCalibrationProfileStore::createDefault())
+    , emotionProfiles_(ufeel::EmotionCalibrationProfileStore::createDefault())
 {
     startSession(language_);
 }
@@ -80,7 +117,10 @@ void Harness::startSession(
 {
     showLoading(language);
     ufeel::Processor processor(ufeel::PackageLayout::fromRoot(packageDirectory_, language));
-    idleStatus_ = loadProfile(profiles_, processor);
+    const auto eyeTrackingProfile = loadProfile(eyeTrackingProfiles_, processor, "eye-tracking");
+    const auto emotionProfile = loadProfile(emotionProfiles_, processor, "emotion");
+    emotionCalibrated_ = emotionProfile.loaded;
+    idleStatus_ = joined(eyeTrackingProfile.message, emotionProfile.message);
 
     session_ = std::make_unique<ufeel::Session>(
         std::move(processor),
@@ -91,7 +131,11 @@ void Harness::startSession(
             .onMicrophonesChanged = [this]() -> void { microphonesChanged_ = true; },
         }
     );
-    calibration_ = std::make_unique<ufeel::EyeTrackingCalibration>(*session_, *this, &profiles_);
+    eyeTrackingCalibration_ = std::make_unique<ufeel::EyeTrackingCalibration>(
+        *session_, eyeTrackingOverlay_, &eyeTrackingProfiles_
+    );
+    emotionCalibration_ =
+        std::make_unique<ufeel::EmotionCalibration>(*session_, emotionOverlay_, &emotionProfiles_);
     snapshot_ = session_->latest();
     language_ = language;
 
@@ -140,7 +184,8 @@ void Harness::update()
     {
         if (key == KEY_ESCAPE)
         {
-            calibration_->cancel();
+            eyeTrackingCalibration_->cancel();
+            emotionCalibration_->cancel();
         }
     }
 
@@ -160,7 +205,15 @@ void Harness::update()
             refreshMicrophones();
         }
     });
-    updateCalibration();
+    poll(pendingEmotionReset_, [this](bool profileRemoved) -> void {
+        emotionCalibrated_ = false;
+        emotionDiagnostics_ = "No emotion calibration yet.";
+        idleStatus_ = profileRemoved
+                          ? "Emotion calibration reset: emotions come from the general model"
+                          : "Emotion calibration reset, but its profile could not be deleted";
+    });
+    updateEyeTrackingCalibration();
+    updateEmotionCalibration();
 }
 
 void Harness::draw()
@@ -169,11 +222,13 @@ void Harness::draw()
 
     const auto width = static_cast<float>(GetScreenWidth());
     const auto height = static_cast<float>(GetScreenHeight());
-    const bool interactive = !calibrationVisible_;
+    const bool interactive = !eyeTrackingOverlay_.isVisible();
 
-    const float buttonsWidth = widestLabel("Enable speech", "Disable speech") +
-                               widestLabel("Calibrate / recalibrate", "Cancel calibration") +
-                               ui::spacing;
+    const float buttonsWidth = widestLabel(enableSpeechLabel, disableSpeechLabel) +
+                               widestLabel(resetEmotionsLabel, resetEmotionsLabel) +
+                               widestLabel(calibrateEmotionsLabel, cancelCalibrationLabel) +
+                               widestLabel(calibrateEyeTrackingLabel, cancelCalibrationLabel) +
+                               (3.0F * ui::spacing);
     const float statusWidth = width - (4.0F * ui::padding) - buttonsWidth - ui::spacing;
     const float barHeight =
         std::max(minimumBarHeight, ui::textHeight(status(), statusWidth) + (2.0F * ui::padding));
@@ -201,10 +256,11 @@ void Harness::draw()
     drawCamera(camera);
     drawResults(results, interactive);
     drawBottomBar(bar, statusWidth, interactive);
+    emotionOverlay_.draw(camera);
 
-    if (calibrationVisible_)
+    if (eyeTrackingOverlay_.isVisible())
     {
-        drawCalibrationOverlay();
+        eyeTrackingOverlay_.draw();
     }
     else
     {
@@ -214,11 +270,20 @@ void Harness::draw()
 
 auto Harness::status() const -> std::string_view
 {
-    if (calibrationVisible_)
+    if (eyeTrackingOverlay_.isVisible())
     {
-        return calibrationStatus_;
+        return eyeTrackingOverlay_.status();
+    }
+    if (emotionOverlay_.isVisible())
+    {
+        return emotionOverlay_.status();
     }
     return snapshot_->message.empty() ? idleStatus_ : snapshot_->message;
+}
+
+auto Harness::calibrating() const -> bool
+{
+    return eyeTrackingCalibration_->isRunning() || emotionCalibration_->isRunning();
 }
 
 void Harness::drawCamera(
@@ -250,20 +315,19 @@ void Harness::drawBottomBar(
     ui::card(bounds);
 
     const float buttonY = bounds.y + ((bounds.height - buttonHeight) / 2.0F);
-    const float calibrateWidth = widestLabel("Calibrate / recalibrate", "Cancel calibration");
-    const float speechWidth = widestLabel("Enable speech", "Disable speech");
-    const Rectangle calibrate{
-        .x = bounds.x + bounds.width - ui::padding - calibrateWidth,
-        .y = buttonY,
-        .width = calibrateWidth,
-        .height = buttonHeight,
+    float right = bounds.x + bounds.width - ui::padding;
+    const auto nextButton = [&right, buttonY](float width) -> Rectangle {
+        const Rectangle button{
+            .x = right - width, .y = buttonY, .width = width, .height = buttonHeight};
+        right = button.x - ui::spacing;
+        return button;
     };
-    const Rectangle speech{
-        .x = calibrate.x - ui::spacing - speechWidth,
-        .y = buttonY,
-        .width = speechWidth,
-        .height = buttonHeight,
-    };
+    const Rectangle eyeTracking =
+        nextButton(widestLabel(calibrateEyeTrackingLabel, cancelCalibrationLabel));
+    const Rectangle emotions =
+        nextButton(widestLabel(calibrateEmotionsLabel, cancelCalibrationLabel));
+    const Rectangle reset = nextButton(widestLabel(resetEmotionsLabel, resetEmotionsLabel));
+    const Rectangle speech = nextButton(widestLabel(enableSpeechLabel, disableSpeechLabel));
 
     const std::string_view text = status();
     ui::text(
@@ -278,7 +342,7 @@ void Harness::drawBottomBar(
     const bool speechEnabled = session_->isSpeechToTextEnabled();
     if (ui::button(
             speech,
-            speechEnabled ? "Disable speech" : "Enable speech",
+            speechEnabled ? disableSpeechLabel : enableSpeechLabel,
             interactive && !pendingSpeech_.valid()
         ))
     {
@@ -286,11 +350,31 @@ void Harness::drawBottomBar(
     }
 
     if (ui::button(
-            calibrate,
-            calibration_->isRunning() ? "Cancel calibration" : "Calibrate / recalibrate",
-            interactive
+            reset,
+            resetEmotionsLabel,
+            interactive && emotionCalibrated_ && !calibrating() && !pendingEmotionReset_.valid()
         ))
     {
-        toggleCalibration();
+        resetEmotionCalibration();
+    }
+
+    const bool emotionRunning = emotionCalibration_->isRunning();
+    if (ui::button(
+            emotions,
+            emotionRunning ? cancelCalibrationLabel : calibrateEmotionsLabel,
+            interactive && !eyeTrackingCalibration_->isRunning()
+        ))
+    {
+        toggleEmotionCalibration();
+    }
+
+    if (ui::button(
+            eyeTracking,
+            eyeTrackingCalibration_->isRunning() ? cancelCalibrationLabel
+                                                 : calibrateEyeTrackingLabel,
+            interactive && !emotionRunning
+        ))
+    {
+        toggleEyeTrackingCalibration();
     }
 }

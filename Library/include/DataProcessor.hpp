@@ -1,6 +1,8 @@
 #ifndef DATAPROCESSOR_HPP
 #define DATAPROCESSOR_HPP
 
+#include "Emotions/EmotionCalibrationModel.hpp"
+#include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateDetector.hpp"
@@ -51,19 +53,6 @@ enum class DataProcessorStatus : std::uint8_t
     InvalidDetectionType,
     UnsupportedFeature,
     InvalidArgument,
-};
-
-enum class EmotionStatus : std::uint8_t
-{
-    FaceUnavailable,
-    Valid,
-    FrameUnavailable,
-};
-
-struct EmotionResult
-{
-    EmotionStatus status = EmotionStatus::FrameUnavailable;
-    std::map<std::string, float> emotions;
 };
 
 enum class SpeechToTextStatus : std::uint8_t
@@ -121,6 +110,8 @@ public:
     DataProcessor(DataProcessor&&) = delete;
     auto operator=(DataProcessor&&) -> DataProcessor& = delete;
 
+    [[nodiscard]] static auto isSupported(uint32_t detectionType) -> bool;
+
     auto updateFrame() -> DataProcessorStatus;
     auto setFrame(const cv::Mat& frame) -> DataProcessorStatus;
     [[nodiscard]] auto getFrame() const -> cv::Mat;
@@ -155,10 +146,21 @@ public:
     [[nodiscard]] auto finishEyeTrackingCalibration() -> bool;
     void cancelEyeTrackingCalibration();
     void setEyeTrackingHeadWeight(float weight);
-    [[nodiscard]] auto getEyeTrackingCalibrationProgress() const -> CalibrationProgress;
-    [[nodiscard]] auto getEyeTrackingCalibrationDiagnostics() const -> CalibrationDiagnostics;
+    [[nodiscard]] auto getEyeTrackingCalibrationProgress() const -> EyeTrackingCalibrationProgress;
+    [[nodiscard]] auto getEyeTrackingCalibrationDiagnostics() const
+        -> EyeTrackingCalibrationDiagnostics;
     [[nodiscard]] auto saveEyeTrackingCalibrationProfile(const std::string& path) const -> bool;
     [[nodiscard]] auto loadEyeTrackingCalibrationProfile(const std::string& path) -> bool;
+
+    [[nodiscard]] auto beginEmotionCalibration() -> bool;
+    [[nodiscard]] auto setEmotionCalibrationTarget(const std::string& emotion) -> bool;
+    [[nodiscard]] auto finishEmotionCalibration() -> bool;
+    void cancelEmotionCalibration();
+    void clearEmotionCalibration();
+    [[nodiscard]] auto getEmotionCalibrationProgress() const -> EmotionCalibrationProgress;
+    [[nodiscard]] auto getEmotionCalibrationDiagnostics() const -> EmotionCalibrationDiagnostics;
+    [[nodiscard]] auto saveEmotionCalibrationProfile(const std::string& path) const -> bool;
+    [[nodiscard]] auto loadEmotionCalibrationProfile(const std::string& path) -> bool;
 
     void toggleSpeechToText(bool state);
 
