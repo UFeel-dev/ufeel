@@ -2,13 +2,9 @@
 
 > [<- Back to README](../README.md)
 
-## Overview
+The container has every build dependency installed.
 
-You can run this project in a docker container so all dependencies are already installed.
-
-## Installation
-
-1. Build the Docker image (the build command should be ran in the same directory as the Dockerfile)
+1. Build the image from `docker/`:
 
 ```bash
 cd docker
@@ -22,40 +18,13 @@ The Dockerfile has two targets. The default one (`dev`, used above) contains eve
 docker build --target ci -t ufeeldocker:ci .
 ```
 
-2. Run the docker container from the root of the repository
+2. Run the container from the repository root:
 
 ```bash
-./docker/run.sh
+./docker/run.sh                                         # display and PulseAudio/PipeWire audio detected automatically
+AUDIO_BACKEND=alsa ./docker/run.sh                      # alsa, pulse, pipewire or none
+DISPLAY_MODE=wayland ./docker/run.sh                    # wayland, x11 or headless
+DISPLAY_MODE=headless ./docker/run.sh ./build.sh all    # headless build
+UFEEL_DOCKER_NETWORK=host ./docker/run.sh               # host networking
+UFEEL_DOCKER_GPUS=all ./docker/run.sh                   # NVIDIA GPUs (needs the NVIDIA Container Toolkit)
 ```
-
-## Running Script
-
-Here are some options for the `run.sh` script:
-
-### Automatic display detection, PulseAudio/PipeWire audio
-
-./docker/run.sh
-
-### Force the audio backend (`alsa`, `pulse`, `pipewire`, `none`)
-
-AUDIO_BACKEND=alsa ./docker/run.sh
-
-### Force Wayland
-
-DISPLAY_MODE=wayland ./docker/run.sh
-
-### Force X11
-
-DISPLAY_MODE=x11 ./docker/run.sh
-
-### Headless build
-
-DISPLAY_MODE=headless ./docker/run.sh ./build.sh all
-
-### Use host networking
-
-UFEEL_DOCKER_NETWORK=host ./docker/run.sh
-
-### Expose NVIDIA GPUs (requires NVIDIA Container Toolkit)
-
-UFEEL_DOCKER_GPUS=all ./docker/run.sh

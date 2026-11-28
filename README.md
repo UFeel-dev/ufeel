@@ -1,7 +1,5 @@
 # UFeel Library
 
-[![Discord](https://dcbadge.limes.pink/api/server/https://discord.gg/TxYTDXMJkM)](https://discord.gg/TxYTDXMJkM)
-
 [![Discord](https://img.shields.io/discord/1461581735631523900.svg)](https://discord.gg/TxYTDXMJkM)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
 ![Unity](https://img.shields.io/badge/Unity-%23000000.svg?logo=unity&logoColor=white)
@@ -11,15 +9,11 @@
 ![C#](https://img.shields.io/badge/c%23-%23239120.svg?style=for-the-badge&logo=csharp&logoColor=white)
 ![Espressif](https://img.shields.io/badge/espressif-E7352C.svg?style=for-the-badge&logo=espressif&logoColor=white)
 
-This project provides the **UFeel native library**, a tool to handle emotion recognition, eye tracking, speech to text and heart rate sensing.
+The **UFeel native library** provides emotion recognition, eye tracking, speech to text and heart rate sensing through a C ABI.
 
 ## Quick Start
 
-1. Install and configure Git LFS. See [Third-Party Libraries](#third-party-libraries).
-2. Clone the repository.
-3. Initialize the third-party submodules and download Git LFS files.
-4. Set up Docker using the [Docker documentation](docker/README.md).
-5. Build and run the project:
+Large prebuilt libraries in `3rdparty/` are stored with Git LFS, and cpr and PortAudio are submodules built from source. Build inside [Docker](docker/README.md):
 
 ```bash
 git clone https://github.com/UFeel-dev/ufeel
@@ -38,21 +32,9 @@ cd ..
 ./build.sh test
 ```
 
-Docker is the recommended build environment. It provides a reproducible toolchain and avoids requiring the native build dependencies on the host.
+`./build.sh test` needs no devices. The hardware tests (`./build.sh test-e2e`) and live use need a camera and a microphone.
 
-Note: `./build.sh test` needs no devices. You need a camera and a microphone for the hardware tests (`./build.sh test-e2e`) and to try features live.
-
-To use clang-related tools (e.g. linting, formatting, or IDE features), set up the compilation database:
-
-- Install `bear`.
-- Remove the `build` directory if it exists.
-- Run:
-
-```bash
-bear -- ./build.sh all
-```
-
-The generated compilation database from CMake is not always directly usable by all tooling.
+For clang tooling (clangd, clang-tidy), generate the compilation database with `bear` from a clean `build/`: `bear -- ./build.sh all`.
 
 ## Requirements
 
@@ -84,18 +66,7 @@ Manual builds are supported but require compatible versions of all third-party d
 
 The native package still relies on some operating-system libraries, including glibc, libstdc++, the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server) and other system dependencies.
 
-If some dependencies are missing for your system, please open an issue. The [Dockerfile](docker/Dockerfile) documents the build environment.
-
-## Third-Party Libraries
-
-This project uses Git LFS to store large third-party libraries in `3rdparty/`, including prebuilt `.so` and `.a` files. cpr and PortAudio are Git submodules built from source.
-After cloning, initialize all submodules and download the Git LFS files:
-
-```bash
-git lfs install
-git submodule update --init --recursive
-git lfs pull
-```
+The [Dockerfile](docker/Dockerfile) documents the build environment.
 
 ## Project Structure
 
