@@ -88,7 +88,7 @@ If some dependencies are missing for your system, please open an issue. The [Doc
 
 ## Third-Party Libraries
 
-This project uses Git LFS to store large third-party libraries in `3rdparty/`, including prebuilt `.so` and `.a` files. yaml-cpp, cpr and PortAudio are Git submodules built from source.
+This project uses Git LFS to store large third-party libraries in `3rdparty/`, including prebuilt `.so` and `.a` files. cpr and PortAudio are Git submodules built from source.
 After cloning, initialize all submodules and download the Git LFS files:
 
 ```bash
@@ -164,6 +164,7 @@ Language adapters are packaged only on request:
 | [Disclaimer](DISCLAIMER.md) | Limitations and prohibited use |
 | [Architecture](docs/architecture.md) | Layers, feature flags, adapters, packaging |
 | [Docker](docker/README.md) | Docker setup instructions |
+| [Emotions](docs/emotions.md) | Emotion pipeline, per-player emotion calibration, model files and how to update the model |
 | [Heart rate](docs/heart-rate.md) | Heart-rate sources: sensor and smartwatch |
 | [Testing](docs/testing.md) | Test levels, layout and rules |
 | [Versioning](VERSIONING.md) | Semantic Versioning policy |

@@ -24,7 +24,7 @@ Every other test must pass without devices or network. Build `DataProcessor` wit
 | Camera | `frameReader`, for example `frameSequence()` from [Fixtures.hpp](../tests/unit/cpp/include/Library/TestSupport/Fixtures.hpp) |
 | Microphone | `audioSource`, for example [WavAudioSource](../tests/unit/cpp/include/Library/SpeechToText/TestSupport/WavAudioSource.hpp) |
 | Heart rate | `heartRateSources`, for example [HeartRateSourceFake](../tests/unit/cpp/include/Library/HeartRate/TestSupport/HeartRateSourceFake.hpp), or real sources on ephemeral ports (`WatchHeartRateSource(0)`, [LocalHttpServer](../tests/unit/cpp/include/Library/HeartRate/TestSupport/LocalHttpServer.hpp)) |
-| Clock | Pass a time point to `LatestReading`, `SpeechToTextDetector::process`, `EyeTrackingDetector::process` and `setCalibrationTarget` instead of sleeping |
+| Clock | Pass a time point to `LatestReading`, `SpeechToTextDetector::process`, `EyeTrackingDetector::process`, `EmotionDetector::process` and both detectors' `setCalibrationTarget` instead of sleeping |
 
 ## Rules
 
