@@ -1,5 +1,3 @@
-using System;
-using System.Threading;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
@@ -23,7 +21,7 @@ internal sealed class FrameBitmapBuffer(Action<Bitmap> show) : IFrameObserver, I
         if (Volatile.Read(ref pending) != 0 || !processor.TryGetFrameSize(out int width, out int height))
             return;
 
-        var size = new PixelSize(width, height);
+        PixelSize size = new(width, height);
         WriteableBitmap? bitmap = bitmaps[next];
 
         if (bitmap is null || bitmap.PixelSize != size)

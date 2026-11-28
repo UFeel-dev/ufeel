@@ -4,7 +4,7 @@ using Avalonia.Markup.Xaml;
 
 namespace UFeelTest;
 
-public partial class App : Application
+internal sealed class App : Application
 {
     public override void Initialize()
     {

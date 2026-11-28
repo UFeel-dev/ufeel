@@ -1,0 +1,6 @@
+[*.cs]
+
+csharp_style_namespace_declarations = file_scoped:warning
+
+dotnet_diagnostic.CA1031.severity = none
+dotnet_diagnostic.EPC12.severity = none
