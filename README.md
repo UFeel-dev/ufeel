@@ -20,7 +20,7 @@ Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Dock
    ```bash
    sudo apt install git git-lfs docker.io            # Ubuntu, Debian
    sudo dnf install git git-lfs moby-engine          # Fedora
-   sudo pacman -S --needed git git-lfs docker        # Arch, CachyOS
+   sudo pacman -S --needed git git-lfs docker        # Arch
 
    sudo systemctl enable --now docker
    sudo usermod -aG docker "$USER"
