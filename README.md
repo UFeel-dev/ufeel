@@ -1,6 +1,6 @@
 # UFeel Library
 
-[![Discord](https://img.shields.io/discord/1461581735631523900.svg)](https://discord.gg/TxYTDXMJkM)
+[![Discord](https://dcbadge.limes.pink/api/server/https://discord.gg/TxYTDXMJkM)](https://discord.gg/TxYTDXMJkM) [![Discord](https://img.shields.io/discord/1461581735631523900.svg)](https://discord.gg/TxYTDXMJkM)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
 ![Unity](https://img.shields.io/badge/Unity-%23000000.svg?logo=unity&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)
@@ -13,26 +13,52 @@ The **UFeel native library** provides emotion recognition, eye tracking, speech 
 
 ## Quick Start
 
-Large prebuilt libraries in `3rdparty/` are stored with Git LFS, and cpr and PortAudio are submodules built from source. Build inside [Docker](docker/README.md):
+Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Docker, so the host only needs Git, Git LFS and Docker.
 
-```bash
-git clone https://github.com/UFeel-dev/ufeel
-cd ufeel
+1. Install the host tools, then log out and back in so the `docker` group applies:
 
-git lfs install
-git submodule update --init --recursive
-git lfs pull
+   ```bash
+   sudo apt install git git-lfs docker.io            # Ubuntu, Debian
+   sudo dnf install git git-lfs moby-engine          # Fedora
+   sudo pacman -S --needed git git-lfs docker        # Arch, CachyOS
 
-cd docker
-docker build --pull --no-cache -t ufeeldocker:latest .
-cd ..
-./docker/run.sh
+   sudo systemctl enable --now docker
+   sudo usermod -aG docker "$USER"
+   ```
 
-./build.sh all
-./build.sh test
-```
+   On an X11 desktop, also install `xhost` (`x11-xserver-utils` on Ubuntu, `xorg-xhost` on Fedora and Arch), which lets the container open windows.
 
-`./build.sh test` needs no devices. The hardware tests (`./build.sh test-e2e`) and live use need a camera and a microphone.
+2. Clone the repository with its submodules and Git LFS files (about 1.6 GB):
+
+   ```bash
+   git lfs install
+   git clone https://github.com/UFeel-dev/ufeel
+   cd ufeel
+   git submodule update --init --recursive
+   git lfs pull
+   ```
+
+3. Build the Docker image, once:
+
+   ```bash
+   docker build --pull -t ufeeldocker:latest docker
+   ```
+
+4. Open a shell in the container (the repository is mounted at `/mnt`), then build and test:
+
+   ```bash
+   ./docker/run.sh
+   ./build.sh all    # in the container: builds the library into package/release
+   ./build.sh test   # in the container: every test that needs no camera or microphone
+   ```
+
+5. Try every feature live with the camera and microphone, still in the container:
+
+   ```bash
+   ./build.sh test-harness
+   ```
+
+`package/release` then holds `libufeel_wrapper.so`, `include/ufeel.h`, `models/` and `dependencies/`. The container runs as root, so clean `build/`, `package/` and `.cache/` with `./build.sh clean` from inside it. Display, audio and GPU options are in the [Docker documentation](docker/README.md).
 
 For clang tooling (clangd, clang-tidy), generate the compilation database with `bear` from a clean `build/`: `bear -- ./build.sh all`.
 
