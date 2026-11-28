@@ -7,7 +7,6 @@ readonly SCRIPT_PATH="${ROOT_DIR}/$(basename -- "${BASH_SOURCE[0]}")"
 readonly CACHE_ROOT="${ROOT_DIR}/.cache"
 readonly DEPS_ROOT="${CACHE_ROOT}/deps"
 readonly DOWNLOAD_ROOT="${CACHE_ROOT}/downloads"
-readonly YAML_CPP_SOURCE="${ROOT_DIR}/3rdparty/yaml-cpp"
 readonly CPR_SOURCE="${ROOT_DIR}/3rdparty/cpr"
 readonly PORTAUDIO_SOURCE="${ROOT_DIR}/3rdparty/portaudio"
 readonly GENERATOR="${UFEEL_GENERATOR:-Ninja}"
@@ -21,7 +20,7 @@ usage()
     cat <<'EOF'
 Usage: ./build-deps.sh [--print-prefix]
 
-Builds the 3rdparty submodules (yaml-cpp, cpr with its built-in curl, PortAudio with ALSA and PulseAudio) once into .cache/deps/<key> and prints that prefix. The key covers the submodule sources, the compilers and this script, so nothing is rebuilt while they are unchanged.
+Builds the 3rdparty submodules (cpr with its built-in curl, PortAudio with ALSA and PulseAudio) once into .cache/deps/<key> and prints that prefix. The key covers the submodule sources, the compilers and this script, so nothing is rebuilt while they are unchanged.
 
 Options:
   --print-prefix   Print the prefix without building
@@ -110,7 +109,6 @@ dependencies_prefix()
     local key
     key="$(
         {
-            source_state "$YAML_CPP_SOURCE"
             source_state "$CPR_SOURCE"
             source_state "$PORTAUDIO_SOURCE"
             "$C_COMPILER" --version | head -n 1
@@ -120,21 +118,6 @@ dependencies_prefix()
         } | sha256sum | cut -c1-16
     )"
     printf '%s/%s' "$DEPS_ROOT" "$key"
-}
-
-build_yaml_cpp()
-{
-    local build_directory="$1"
-    local prefix="$2"
-    shift 2
-    run cmake -S "$YAML_CPP_SOURCE" -B "$build_directory/yaml-cpp" "$@" \
-        -DYAML_BUILD_SHARED_LIBS=ON \
-        -DYAML_CPP_BUILD_TESTS=OFF \
-        -DYAML_CPP_BUILD_TOOLS=OFF \
-        -DYAML_CPP_BUILD_CONTRIB=OFF \
-        -DYAML_CPP_FORMAT_SOURCE=OFF
-    run cmake --build "$build_directory/yaml-cpp" --parallel
-    run cmake --install "$build_directory/yaml-cpp" --prefix "$prefix"
 }
 
 build_cpr()
@@ -208,7 +191,6 @@ build_dependencies()
         -DCMAKE_POLICY_VERSION_MINIMUM=3.5
     )
     mapfile -t -O "${#options[@]}" options < <(compiler_launcher_options)
-    build_yaml_cpp "$build_directory" "$prefix" "${options[@]}"
     build_cpr "$build_directory" "$prefix" "${options[@]}"
     build_portaudio "$build_directory" "$prefix" "${options[@]}"
     touch "$prefix/.complete"

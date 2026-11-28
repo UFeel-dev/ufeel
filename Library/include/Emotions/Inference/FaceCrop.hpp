@@ -6,21 +6,30 @@
 
 #include <optional>
 
+struct FaceCropSettings
+{
+    float scale = 1.0F;
+    float shiftY = 0.0F;
+    bool alignEyes = true;
+};
+
+[[nodiscard]] auto cropFace(
+    const cv::Mat& image, const FaceDetection& face, int size, const FaceCropSettings& settings
+) -> std::optional<cv::Mat>;
+
 class FaceCrop
 {
 public:
 
-    FaceCrop(FaceDetector detector, int size, float margin = 0.1F);
+    FaceCrop(FaceDetector detector, int size, FaceCropSettings settings = {});
 
     [[nodiscard]] auto operator()(const cv::Mat& image) -> std::optional<cv::Mat>;
 
 private:
 
-    [[nodiscard]] auto resizeAndPad(const cv::Mat& image) const -> cv::Mat;
-
     FaceDetector detector_;
     int size_;
-    float margin_;
+    FaceCropSettings settings_;
 };
 
 #endif // EMOTIONS_INFERENCE_FACECROP_HPP

@@ -3,6 +3,7 @@ add_executable(
 
     Utils/TestFrameChecker.cpp
     Utils/TestFrameFormat.cpp
+    Utils/TestProfileFile.cpp
 )
 
 if(NOT UFEEL_ENABLE_EMOTIONS AND NOT UFEEL_ENABLE_EYE_TRACKING AND
@@ -17,11 +18,11 @@ endif()
 
 if(UFEEL_ENABLE_EMOTIONS)
     target_sources(run_library_unit_tests PRIVATE
-        Emotions/TestEmotionModel.cpp
+        Emotions/TestEmotionCalibrationModel.cpp
         Emotions/TestEmotionDetector.cpp
-        Emotions/TestHeadCalibration.cpp
-        Emotions/TestResNet.cpp
-        Emotions/TestCheckPointLoader.cpp
+        Emotions/TestEmotionModelSpec.cpp
+        Emotions/TestEmotionResult.cpp
+        Emotions/Inference/TestEmotionTracker.cpp
         Emotions/Inference/TestFaceCrop.cpp
         Emotions/Inference/TestFaceDetector.cpp
         Emotions/Inference/TestInferencePipeline.cpp

@@ -122,6 +122,28 @@ TEST(
 }
 
 TEST(
+    FaceDetectorTest, DetectsOnADownscaledFrameAndMapsTheFaceBack
+)
+{
+    auto stub = cv::makePtr<StubFaceDetectorYN>(
+        createFaceRow(10.0F, 20.0F, 30.0F, 40.0F, 15.0F, 30.0F, 25.0F, 30.0F)
+    );
+    auto detector = FaceDetector::fromDetector(stub, 640);
+
+    const auto detection = detector.detect(cv::Mat(960, 1280, CV_8UC3));
+
+    if (!detection)
+    {
+        FAIL() << "Expected the face detector to return a detection.";
+        return;
+    }
+    EXPECT_EQ(stub->getInputSize(), cv::Size(640, 480));
+    EXPECT_EQ(detection->box, cv::Rect2f(20.0F, 40.0F, 60.0F, 80.0F));
+    EXPECT_EQ(detection->leftEye, cv::Point2f(30.0F, 60.0F));
+    EXPECT_EQ(detection->rightEye, cv::Point2f(50.0F, 60.0F));
+}
+
+TEST(
     FaceDetectorTest, LoadsModelAndReturnsNoDetectionForBlankImage
 )
 {

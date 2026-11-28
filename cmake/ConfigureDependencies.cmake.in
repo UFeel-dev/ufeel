@@ -50,16 +50,6 @@ foreach(LIB IN LISTS BUNDLED_LIBS)
     endif()
 endforeach()
 
-if(@UFEEL_ENABLE_EMOTIONS@ AND
-   NOT EXISTS "${DEPENDENCIES_DIR}/libyaml-cpp.so.0.9")
-    message(FATAL_ERROR "Bundled yaml-cpp SONAME file is missing")
-endif()
-
-if(@UFEEL_ENABLE_EMOTIONS@ AND
-   NOT EXISTS "${DEPENDENCIES_DIR}/libgomp-98b21ff3.so.1")
-    message(FATAL_ERROR "Bundled libgomp SONAME file is missing")
-endif()
-
 if(@UFEEL_ENABLE_SPEECH_TO_TEXT@ AND
    NOT EXISTS "${DEPENDENCIES_DIR}/libportaudio.so.2")
     message(FATAL_ERROR "Bundled PortAudio SONAME file is missing")

@@ -291,7 +291,6 @@ runtime_path()
     else
         paths+=(
             "$ROOT_DIR/3rdparty/opencv/lib"
-            "$ROOT_DIR/3rdparty/libtorch/lib"
             "$(dependencies_prefix)/lib"
         )
     fi
@@ -383,7 +382,7 @@ package()
     local directory="${1:-$(build_dir "$configuration")}"
     local destination="${2:-$(package_dir "$configuration")}"
     require_built "$directory"
-    "$clean" && remove_generated "$destination"
+    remove_generated "$destination"
     run cmake --install "$directory" --prefix "$destination"
 }
 
@@ -401,11 +400,9 @@ test_harness()
         *) error "adapter '$adapter' has no test harness (choose: csharp cpp)" ;;
     esac
 
-    if [[ ! -f "$package_directory/libufeel_wrapper.so" ]]; then
-        configure
-        build
-        package
-    fi
+    [[ -f "$(build_dir "$configuration")/build.ninja" ]] || configure
+    build
+    package
 
     case "$adapter" in
         csharp) csharp_test_harness "$package_directory" ;;
@@ -460,7 +457,7 @@ configure_test_build()
 run_native_tests()
 {
     local directory="$BUILD_ROOT/tests"
-    [[ -f "$directory/build.ninja" ]] || configure_test_build "$directory"
+    configure_test_build "$directory"
     build "$directory"
     run_with_environment LD_LIBRARY_PATH "$(runtime_path "$directory")" \
         ctest --test-dir "$directory" --output-on-failure "$@" \
