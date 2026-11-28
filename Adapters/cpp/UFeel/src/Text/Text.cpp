@@ -444,8 +444,6 @@ auto emotionCalibrationTip(
     {
     case Emotion::Angry:
         return "Look angry: lower and pull your eyebrows together, glare and press your lips";
-    case Emotion::Contemptuous:
-        return "Look contemptuous: raise one corner of your mouth";
     case Emotion::Disgusted:
         return "Look disgusted: wrinkle your nose and raise your upper lip";
     case Emotion::Fearful:

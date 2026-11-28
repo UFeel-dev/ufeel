@@ -28,7 +28,6 @@ enum class EmotionStatus : std::uint8_t
 enum class Emotion : std::uint8_t
 {
     Angry,
-    Contemptuous,
     Disgusted,
     Fearful,
     Happy,

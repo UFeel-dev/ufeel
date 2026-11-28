@@ -98,15 +98,12 @@ TEST(
 }
 
 TEST(
-    EmotionDetectorTest, UsesTheModelClassesWithoutContempt
+    EmotionDetectorTest, UsesTheModelClasses
 )
 {
     const EmotionDetector detector(emotionModelDirectory());
 
     EXPECT_EQ(detector.classes().size(), 7U);
-    EXPECT_EQ(
-        std::ranges::find(detector.classes(), std::string("contemptuous")), detector.classes().end()
-    );
 }
 
 TEST(
@@ -313,7 +310,6 @@ TEST(
     EXPECT_FALSE(detector.setCalibrationTarget("happy"));
     ASSERT_TRUE(detector.beginCalibration());
     EXPECT_FALSE(detector.setCalibrationTarget("joy"));
-    EXPECT_FALSE(detector.setCalibrationTarget("contemptuous"));
     EXPECT_TRUE(detector.setCalibrationTarget("HaPpY"));
 }
 

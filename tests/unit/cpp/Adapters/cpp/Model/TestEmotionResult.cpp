@@ -64,7 +64,7 @@ TEST(
 )
 {
     EXPECT_EQ(ufeel::parseEmotion("surprised"), ufeel::Emotion::Surprised);
-    EXPECT_EQ(ufeel::parseEmotion("CONTEMPTUOUS"), ufeel::Emotion::Contemptuous);
+    EXPECT_EQ(ufeel::parseEmotion("DISGUSTED"), ufeel::Emotion::Disgusted);
     EXPECT_EQ(ufeel::parseEmotion("surprise"), std::nullopt);
     EXPECT_EQ(ufeel::parseEmotion(""), std::nullopt);
 }
