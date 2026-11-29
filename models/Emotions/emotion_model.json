@@ -48,19 +48,19 @@
     "border": "replicate"
   },
   "thresholds": {
-    "angry": 0.28,
-    "disgusted": 0.19,
-    "fearful": 0.12,
+    "angry": 0.49,
+    "disgusted": 0.32,
+    "fearful": 0.34,
     "happy": 0.63,
-    "neutral": 0.5,
-    "sad": 0.4,
-    "surprised": 0.58
+    "neutral": 0.34,
+    "sad": 0.41,
+    "surprised": 0.42
   },
   "tracker": {
     "smoothing_seconds": 0.25,
     "release_ratio": 0.8,
     "face_timeout_seconds": 1.0
   },
-  "temperature": 0.9790355627811996,
-  "model_id": "ca2330460aa2b649b1528cbc41be89e37d054ac4e06e9b83230d17d3d4d76899"
+  "temperature": 0.7970147677667412,
+  "model_id": "6d586e12d9f5a5079e0722306271b34405a3b6b95ac83918553737341552f8d0"
 }
