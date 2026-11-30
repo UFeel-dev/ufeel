@@ -25,6 +25,7 @@ Every other test must pass without devices or network. Build `DataProcessor` wit
 | Camera | `frameReader`, for example `frameSequence()` from [Fixtures.hpp](../tests/unit/cpp/include/Library/TestSupport/Fixtures.hpp), or a `frameSource` of kind `VideoFile` or `External` |
 | Microphone | `audioSource`, for example [WavAudioSource](../tests/unit/cpp/include/Library/SpeechToText/TestSupport/WavAudioSource.hpp) |
 | Heart rate | `heartRateSources`, for example [HeartRateSourceFake](../tests/unit/cpp/include/Library/HeartRate/TestSupport/HeartRateSourceFake.hpp), or real sources on ephemeral ports (`WatchHeartRateSource(0)`, [LocalHttpServer](../tests/unit/cpp/include/Library/HeartRate/TestSupport/LocalHttpServer.hpp)) |
+| Face landmarks | [SimulatedFace](../tests/unit/cpp/include/Library/EyeTracking/TestSupport/SimulatedFace.hpp), a 3D head and eyes looking at a screen, for `EyeTrackingDetector` |
 | Clock | Pass a time point to `LatestReading`, `SpeechToTextDetector::process`, `EyeTrackingDetector::process`, `EmotionDetector::process` and both detectors' `setCalibrationTarget` instead of sleeping |
 
 ## Rules
@@ -37,4 +38,4 @@ Every other test must pass without devices or network. Build `DataProcessor` wit
 
 ## Manual testing
 
-`./build.sh test-harness` builds an interactive Avalonia app ([UFeel.TestHarness](../tests/test-harnesses/csharp/UFeel.TestHarness)) on top of the [C# adapter](../Adapters/csharp/UFeel.Core/README.md) to try every feature live. `--adapter cpp` builds its raylib version ([test-harnesses/cpp](../tests/test-harnesses/cpp)) on the [C++ adapter](../Adapters/cpp/UFeel/README.md). For heart rate without hardware, use [Tools/](../Tools/TOOLS.md).
+`./build.sh test-harness` builds an interactive Avalonia app ([UFeel.TestHarness](../tests/test-harnesses/csharp/UFeel.TestHarness)) on top of the [C# adapter](../Adapters/csharp/UFeel.Core/README.md) to try every feature live. `D` corrects the eye-tracking drift toward the mouse pointer. `--adapter cpp` builds its raylib version ([test-harnesses/cpp](../tests/test-harnesses/cpp)) on the [C++ adapter](../Adapters/cpp/UFeel/README.md). For heart rate without hardware, use [Tools/](../Tools/TOOLS.md).
