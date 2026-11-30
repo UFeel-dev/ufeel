@@ -126,7 +126,11 @@ public:
             float const fraction = static_cast<float>(index <= 8 ? index : index - 8) / 8.0F;
             float const x = corner1.x + ((corner2.x - corner1.x) * fraction);
             bool const corner = index == 0 || index == 8;
-            float const y = corner ? corner1.y : (index < 8 ? lower : upper);
+            float y = index < 8 ? lower : upper;
+            if (corner)
+            {
+                y = corner1.y;
+            }
             points.at(static_cast<std::size_t>(index)) = {x, y};
         }
         return points;
@@ -411,7 +415,7 @@ TEST(
     const TemporaryProfile profile;
     auto model = EyeTrackingCalibrationModel::fit(makeCalibrationTargets());
     ASSERT_TRUE(model.has_value());
-    ASSERT_TRUE(model->save(profile.path.string()));
+    ASSERT_TRUE(model.value().save(profile.path.string()));
 
     auto provider = std::make_unique<LandmarkProviderFake>();
     auto* providerState = provider.get();
@@ -634,4 +638,23 @@ TEST(
     ASSERT_EQ(tiltedUp.status, EyeTrackingStatus::Valid);
     ASSERT_EQ(tiltedDown.status, EyeTrackingStatus::Valid);
     EXPECT_NEAR(tiltedUp.recordedX, tiltedDown.recordedX, 0.01F);
+}
+
+TEST(
+    EyeTrackingDetectorTest, PreviewsDoNotRecordCalibrationSamples
+)
+{
+    auto detector = EyeTrackingDetector(std::make_unique<LandmarkProviderFake>());
+    const auto start = EyeTrackingDetector::Clock::now();
+    detector.beginCalibration();
+    ASSERT_TRUE(detector.setCalibrationTarget(0.5F, 0.5F, start));
+
+    EXPECT_EQ(
+        detector.preview(makeTestFrame(), start + std::chrono::seconds(1)).status,
+        EyeTrackingStatus::Calibrating
+    );
+    EXPECT_EQ(detector.calibrationProgress().samplesForCurrentTarget, 0U);
+
+    static_cast<void>(detector.process(makeTestFrame(), start + std::chrono::seconds(1)));
+    EXPECT_EQ(detector.calibrationProgress().samplesForCurrentTarget, 1U);
 }
