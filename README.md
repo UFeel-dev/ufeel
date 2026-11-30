@@ -120,6 +120,7 @@ The [Dockerfile](docker/Dockerfile) documents the build environment.
 ./build.sh test-e2e                    # Run C++ end-to-end tests
 ./build.sh test-harness                # Build the interactive C# test harness
 ./build.sh test-harness --adapter cpp  # Build the interactive C++ test harness
+./build.sh test-csharp                 # Run the C# adapter tests on a packaged build
 ./build.sh test-feature-matrix         # Test every feature configuration
 ./build.sh coverage                    # Run native tests and generate coverage
 ```
@@ -146,6 +147,11 @@ The default build includes every detection domain. To produce a smaller library 
 
 The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, `UFEEL_ENABLE_SPEECH_TO_TEXT`, and `UFEEL_ENABLE_HEART_RATE`. All default to `ON`. The package contains only the selected domain's models and native runtime dependencies. The C ABI remains available for disabled domains and returns `UFEEL_STATUS_UNSUPPORTED_FEATURE` when a disabled domain is requested.
 
+### Package size
+
+- `./build.sh all --speech-language fr` packages only the French speech model (repeatable, e.g. `en-us`). All languages are packaged by default.
+- `libufeel_wrapper.so` ships without debug info: it is in `.debug/libufeel_wrapper.so.debug`, which gdb loads automatically. Releases publish it as a separate `-debug` archive. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` keeps it in the library.
+
 ### Adapters
 
 Language adapters are packaged only on request:
@@ -160,6 +166,7 @@ Language adapters are packaged only on request:
 | [Contributing](CONTRIBUTING.md) | Contribution guidelines |
 | [Disclaimer](DISCLAIMER.md) | Limitations and prohibited use |
 | [Architecture](docs/architecture.md) | Layers, feature flags, adapters, packaging |
+| [Changelog](CHANGELOG.md) | Changes per version |
 | [Docker](docker/README.md) | Docker setup instructions |
 | [Emotions](docs/emotions.md) | Emotion pipeline, per-player emotion calibration, model files and how to update the model |
 | [Heart rate](docs/heart-rate.md) | Heart-rate sources: sensor and smartwatch |
