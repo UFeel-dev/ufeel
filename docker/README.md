@@ -12,6 +12,9 @@ docker build --pull --no-cache -t ufeeldocker:latest .
 cd ..
 ```
 
+> [!NOTE]
+> If pulling the `ubuntu` base image fails, your DNS may be the cause. Try another DNS server, such as Cloudflare's `1.1.1.1`.
+
 The Dockerfile has two targets. The default one (`dev`, used above) contains everything: build toolchain, .NET SDK for the integration tests, Xvfb/X11/Wayland libraries, X11/OpenGL headers for the C++ test harness, coverage tools, clangd, lldb, and include-what-you-use 0.26 (built from source against clang 22, because Ubuntu 22.04 only ships 0.17). The `ci` target only contains what the CI needs to configure, build, and lint the native library, which makes it much smaller. It also ships [ccache](https://ccache.dev) and [ctcache](https://github.com/matus-chochlik/ctcache) (`clang-tidy-cache`), which the CI uses to reuse compilation and clang-tidy results between runs:
 
 ```bash
