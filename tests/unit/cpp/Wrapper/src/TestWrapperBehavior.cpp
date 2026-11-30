@@ -1,4 +1,5 @@
 #include "DataProcessor.hpp"
+#include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "Wrapper/support/ProcessorBackendFake.hpp"
@@ -16,6 +17,7 @@
 #include <new>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -233,8 +235,8 @@ TEST(
     EXPECT_EQ(diagnostics.meanErrorExceeded, 1);
     EXPECT_EQ(diagnostics.maximumErrorExceeded, 0);
 
-    test.backend->calibrationDiagnostics.meanErrorExceeded = false;
-    test.backend->calibrationDiagnostics.maximumErrorExceeded = true;
+    test.backend->eyeTrackingCalibrationDiagnostics.meanErrorExceeded = false;
+    test.backend->eyeTrackingCalibrationDiagnostics.maximumErrorExceeded = true;
     EXPECT_EQ(
         ufeel_get_eye_tracking_calibration_diagnostics(&test.processor, &diagnostics),
         UFEEL_STATUS_OK
@@ -332,7 +334,7 @@ TEST(
     );
     test.backend->throwOnHeartRate = false;
 
-    test.backend->throwOnCalibration = true;
+    test.backend->throwOnEyeTrackingCalibration = true;
     EXPECT_EQ(ufeel_begin_eye_tracking_calibration(&test.processor), UFEEL_STATUS_INTERNAL_ERROR);
     EXPECT_EQ(
         ufeel_set_eye_tracking_calibration_target(&test.processor, 0.1F, 0.1F),
@@ -362,9 +364,169 @@ TEST(
         UFEEL_STATUS_INTERNAL_ERROR
     );
 
-    test.backend->throwOnCalibration = false;
-    test.backend->throwUnknownOnCalibration = true;
+    test.backend->throwOnEyeTrackingCalibration = false;
+    test.backend->throwUnknownOnEyeTrackingCalibration = true;
     EXPECT_EQ(ufeel_cancel_eye_tracking_calibration(&test.processor), UFEEL_STATUS_INTERNAL_ERROR);
+}
+
+TEST(
+    WrapperBehaviorTest, EmotionCalibrationApisMapResultsAndCopyDiagnostics
+)
+{
+    TestProcessor test;
+
+    EXPECT_EQ(ufeel_begin_emotion_calibration(&test.processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_set_emotion_calibration_target(&test.processor, "sad"), UFEEL_STATUS_OK);
+    EXPECT_EQ(
+        ufeel_set_emotion_calibration_target(&test.processor, nullptr),
+        UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_EQ(
+        ufeel_set_emotion_calibration_target(&test.processor, ""), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    test.backend->emotionCalibrationTargetAccepted = false;
+    EXPECT_EQ(
+        ufeel_set_emotion_calibration_target(&test.processor, "joy"), UFEEL_STATUS_INVALID_STATE
+    );
+    EXPECT_EQ(test.backend->emotionCalibrationTargets, (std::vector<std::string>{"sad"}));
+
+    test.backend->emotionCalibrationFinished = false;
+    EXPECT_EQ(
+        ufeel_finish_emotion_calibration(&test.processor), UFEEL_STATUS_EMOTION_CALIBRATION_FAILED
+    );
+    test.backend->emotionCalibrationFinished = true;
+    EXPECT_EQ(ufeel_finish_emotion_calibration(&test.processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_cancel_emotion_calibration(&test.processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_clear_emotion_calibration(&test.processor), UFEEL_STATUS_OK);
+    EXPECT_TRUE(test.backend->emotionCalibrationCleared);
+    test.backend->emotionCalibrationSupported = false;
+    EXPECT_EQ(
+        ufeel_begin_emotion_calibration(&test.processor), UFEEL_STATUS_EMOTION_CALIBRATION_FAILED
+    );
+
+    UFeelEmotionCalibrationProgress progress{};
+    EXPECT_EQ(
+        ufeel_get_emotion_calibration_progress(&test.processor, nullptr),
+        UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_EQ(ufeel_get_emotion_calibration_progress(&test.processor, &progress), UFEEL_STATUS_OK);
+    EXPECT_EQ(progress.targetsWithEnoughSamples, 3);
+    EXPECT_EQ(progress.targetCount, 7);
+    EXPECT_EQ(progress.samplesForCurrentTarget, 12);
+    EXPECT_EQ(progress.requiredSamplesPerTarget, 20);
+
+    UFeelEmotionCalibrationDiagnostics diagnostics{};
+    EXPECT_EQ(
+        ufeel_get_emotion_calibration_diagnostics(&test.processor, &diagnostics), UFEEL_STATUS_OK
+    );
+    EXPECT_EQ(diagnostics.failureReason, 6);
+    EXPECT_EQ(diagnostics.minimumSamples, 21);
+    EXPECT_EQ(diagnostics.maximumSamples, 56);
+    EXPECT_FLOAT_EQ(diagnostics.meanAccuracy, 0.42F);
+    EXPECT_EQ(diagnostics.weakestTarget, 5);
+    EXPECT_FLOAT_EQ(diagnostics.weakestTargetAccuracy, 0.1F);
+    test.backend->emotionCalibrationDiagnostics.weakestTarget.reset();
+    EXPECT_EQ(
+        ufeel_get_emotion_calibration_diagnostics(&test.processor, &diagnostics), UFEEL_STATUS_OK
+    );
+    EXPECT_EQ(diagnostics.weakestTarget, -1);
+
+    EXPECT_EQ(ufeel_save_emotion_calibration_profile(&test.processor, "profile"), UFEEL_STATUS_OK);
+    EXPECT_EQ(
+        ufeel_save_emotion_calibration_profile(&test.processor, ""), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    test.backend->emotionProfileSaved = false;
+    EXPECT_EQ(
+        ufeel_save_emotion_calibration_profile(&test.processor, "profile"),
+        UFEEL_STATUS_EMOTION_PROFILE_FAILED
+    );
+    EXPECT_EQ(ufeel_load_emotion_calibration_profile(&test.processor, "profile"), UFEEL_STATUS_OK);
+    EXPECT_EQ(
+        ufeel_load_emotion_calibration_profile(&test.processor, nullptr),
+        UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    test.backend->emotionProfileLoaded = false;
+    EXPECT_EQ(
+        ufeel_load_emotion_calibration_profile(&test.processor, "profile"),
+        UFEEL_STATUS_EMOTION_PROFILE_FAILED
+    );
+
+    test.backend->emotions = {.status = EmotionStatus::Calibrating, .emotions = {}};
+    UFeelEmotionsResult result{};
+    EXPECT_EQ(ufeel_get_emotions_result(&test.processor, &result), UFEEL_STATUS_NO_EMOTIONS);
+    EXPECT_EQ(result.status, UFEEL_EMOTIONS_STATUS_CALIBRATING);
+}
+
+TEST(
+    WrapperBehaviorTest, CalibrationApisReportFeaturesTheBackendDoesNotSupport
+)
+{
+    TestProcessor test;
+    test.backend->unsupportedFeatures = Emotions | EyeTracking;
+    test.backend->throwOnEmotionCalibration = true;
+    test.backend->throwOnEyeTrackingCalibration = true;
+    UFeelEmotionCalibrationProgress emotionProgress{};
+    UFeelEmotionCalibrationDiagnostics emotionDiagnostics{};
+    UFeelEyeTrackingCalibrationProgress eyeTrackingProgress{};
+    UFeelEyeTrackingCalibrationDiagnostics eyeTrackingDiagnostics{};
+    auto* processor = &test.processor;
+
+    for (const auto status : {
+             ufeel_begin_emotion_calibration(processor),
+             ufeel_set_emotion_calibration_target(processor, "sad"),
+             ufeel_finish_emotion_calibration(processor),
+             ufeel_cancel_emotion_calibration(processor),
+             ufeel_clear_emotion_calibration(processor),
+             ufeel_get_emotion_calibration_progress(processor, &emotionProgress),
+             ufeel_get_emotion_calibration_diagnostics(processor, &emotionDiagnostics),
+             ufeel_save_emotion_calibration_profile(processor, "profile"),
+             ufeel_load_emotion_calibration_profile(processor, "profile"),
+             ufeel_begin_eye_tracking_calibration(processor),
+             ufeel_set_eye_tracking_calibration_target(processor, 0.5F, 0.5F),
+             ufeel_finish_eye_tracking_calibration(processor),
+             ufeel_cancel_eye_tracking_calibration(processor),
+             ufeel_get_eye_tracking_calibration_progress(processor, &eyeTrackingProgress),
+             ufeel_get_eye_tracking_calibration_diagnostics(processor, &eyeTrackingDiagnostics),
+             ufeel_save_eye_tracking_calibration_profile(processor, "profile"),
+             ufeel_load_eye_tracking_calibration_profile(processor, "profile"),
+         })
+    {
+        EXPECT_EQ(status, UFEEL_STATUS_UNSUPPORTED_FEATURE);
+    }
+}
+
+TEST(
+    WrapperBehaviorTest, EmotionCalibrationApisReportExceptions
+)
+{
+    TestProcessor test;
+    test.backend->throwOnEmotionCalibration = true;
+    UFeelEmotionCalibrationProgress progress{};
+    UFeelEmotionCalibrationDiagnostics diagnostics{};
+
+    EXPECT_EQ(ufeel_begin_emotion_calibration(&test.processor), UFEEL_STATUS_INTERNAL_ERROR);
+    EXPECT_EQ(
+        ufeel_set_emotion_calibration_target(&test.processor, "happy"), UFEEL_STATUS_INTERNAL_ERROR
+    );
+    EXPECT_EQ(ufeel_finish_emotion_calibration(&test.processor), UFEEL_STATUS_INTERNAL_ERROR);
+    EXPECT_EQ(ufeel_cancel_emotion_calibration(&test.processor), UFEEL_STATUS_INTERNAL_ERROR);
+    EXPECT_EQ(ufeel_clear_emotion_calibration(&test.processor), UFEEL_STATUS_INTERNAL_ERROR);
+    EXPECT_EQ(
+        ufeel_get_emotion_calibration_progress(&test.processor, &progress),
+        UFEEL_STATUS_INTERNAL_ERROR
+    );
+    EXPECT_EQ(
+        ufeel_get_emotion_calibration_diagnostics(&test.processor, &diagnostics),
+        UFEEL_STATUS_INTERNAL_ERROR
+    );
+    EXPECT_EQ(
+        ufeel_save_emotion_calibration_profile(&test.processor, "profile"),
+        UFEEL_STATUS_INTERNAL_ERROR
+    );
+    EXPECT_EQ(
+        ufeel_load_emotion_calibration_profile(&test.processor, "profile"),
+        UFEEL_STATUS_INTERNAL_ERROR
+    );
 }
 
 TEST(
@@ -491,6 +653,29 @@ TEST(
 }
 
 TEST(
+    WrapperBehaviorTest, EmotionApisReportAFaceWithoutEmotion
+)
+{
+    TestProcessor test;
+    std::array<std::uint8_t, 12> pixels{};
+    auto frame = makeFrame(pixels);
+    test.backend->emotions = {.status = EmotionStatus::NoEmotion};
+    test.backend->frameEmotions = {.status = EmotionStatus::NoEmotion};
+
+    EXPECT_EQ(ufeel_update_emotions(&test.processor), UFEEL_STATUS_NO_EMOTIONS);
+    auto* result = ufeel_create_emotions_result();
+    ASSERT_NE(result, nullptr);
+    EXPECT_EQ(ufeel_get_emotions_result(&test.processor, result), UFEEL_STATUS_NO_EMOTIONS);
+    EXPECT_EQ(result->status, UFEEL_EMOTIONS_STATUS_NO_EMOTION);
+    EXPECT_EQ(result->count, 0);
+    ufeel_free_emotions_result(result);
+
+    emotionCallbackValue() = {};
+    ufeel_get_emotions_result_from_frame(&test.processor, &frame, recordEmotionResult);
+    EXPECT_EQ(emotionCallbackValue().status, UFEEL_EMOTIONS_STATUS_NO_EMOTION);
+}
+
+TEST(
     WrapperBehaviorTest, EmotionResultReportsPairAndStringAllocationFailures
 )
 {
@@ -596,21 +781,21 @@ TEST(
     EXPECT_FLOAT_EQ(eyeTrackingCallbackValue().x, 0.2F);
 
     EXPECT_EQ(ufeel_begin_eye_tracking_calibration(&test.processor), UFEEL_STATUS_OK);
-    test.backend->calibrationTargetAccepted = false;
+    test.backend->eyeTrackingCalibrationTargetAccepted = false;
     EXPECT_EQ(
         ufeel_set_eye_tracking_calibration_target(&test.processor, 0.2F, 0.4F),
         UFEEL_STATUS_INVALID_STATE
     );
-    test.backend->calibrationTargetAccepted = true;
+    test.backend->eyeTrackingCalibrationTargetAccepted = true;
     EXPECT_EQ(
         ufeel_set_eye_tracking_calibration_target(&test.processor, 0.2F, 0.4F), UFEEL_STATUS_OK
     );
-    test.backend->calibrationFinished = false;
+    test.backend->eyeTrackingCalibrationFinished = false;
     EXPECT_EQ(
         ufeel_finish_eye_tracking_calibration(&test.processor),
         UFEEL_STATUS_EYE_TRACKING_CALIBRATION_FAILED
     );
-    test.backend->calibrationFinished = true;
+    test.backend->eyeTrackingCalibrationFinished = true;
     EXPECT_EQ(ufeel_finish_eye_tracking_calibration(&test.processor), UFEEL_STATUS_OK);
     EXPECT_EQ(ufeel_cancel_eye_tracking_calibration(&test.processor), UFEEL_STATUS_OK);
 
@@ -630,7 +815,7 @@ TEST(
     EXPECT_EQ(
         ufeel_save_eye_tracking_calibration_profile(&test.processor, "profile"), UFEEL_STATUS_OK
     );
-    test.backend->profileSaved = false;
+    test.backend->eyeTrackingProfileSaved = false;
     EXPECT_EQ(
         ufeel_save_eye_tracking_calibration_profile(&test.processor, "profile"),
         UFEEL_STATUS_EYE_TRACKING_PROFILE_FAILED
@@ -638,7 +823,7 @@ TEST(
     EXPECT_EQ(
         ufeel_load_eye_tracking_calibration_profile(&test.processor, "profile"), UFEEL_STATUS_OK
     );
-    test.backend->profileLoaded = false;
+    test.backend->eyeTrackingProfileLoaded = false;
     EXPECT_EQ(
         ufeel_load_eye_tracking_calibration_profile(&test.processor, "profile"),
         UFEEL_STATUS_EYE_TRACKING_PROFILE_FAILED

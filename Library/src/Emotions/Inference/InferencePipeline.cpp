@@ -1,54 +1,58 @@
 #include "Emotions/Inference/InferencePipeline.hpp"
 
-#include "ATen/ops/sigmoid.h"
-#include "Emotions/EmotionLabels.hpp"
-#include "Emotions/EmotionModel.hpp"
 #include "Emotions/Inference/FaceCrop.hpp"
-#include "c10/core/Device.h"
-#include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
-#include "opencv2/imgproc.hpp"
-#include "torch/csrc/autograd/generated/variable_factories.h"
-#include "torch/headeronly/core/DeviceType.h"
-#include "torch/optim/optimizer.h"
+#include "opencv2/core/types.hpp"
+#include "opencv2/dnn/dnn.hpp"
 
-#include <algorithm>
+#include <cstddef>
 #include <optional>
-#include <torch/types.h>
-#include <torch/utils.h>
+#include <stdexcept>
+#include <string>
 #include <utility>
+#include <vector>
 
-InferencePipeline::InferencePipeline(
-    EmotionModel model, torch::Device device, FaceCrop faceCrop
-)
-    : model_(std::move(model))
-    , device_(device)
-    , faceCrop_(std::move(faceCrop))
+namespace
 {
-    model_->to(device_);
-    model_->eval();
+
+auto values(
+    const cv::Mat& output
+) -> std::vector<float>
+{
+    const auto* first = output.ptr<float>();
+    return {first, first + output.total()};
 }
 
-auto InferencePipeline::preprocess(
-    const cv::Mat& face
-) -> torch::Tensor
+} // namespace
+
+InferencePipeline::InferencePipeline(
+    const cv::dnn::Net& net,
+    FaceCrop faceCrop,
+    int inputSize,
+    std::size_t classCount,
+    InferenceOutputs outputs
+)
+    : net_(net)
+    , faceCrop_(std::move(faceCrop))
+    , inputSize_(inputSize)
+    , classCount_(classCount)
+    , outputs_(std::move(outputs))
 {
-    cv::Mat rgb;
-    cv::cvtColor(face, rgb, cv::COLOR_BGR2RGB);
-    rgb.convertTo(rgb, CV_32FC3, 1.0 / 255.0);
+    if (net_.empty())
+    {
+        throw std::runtime_error("Emotion model is empty");
+    }
 
-    const auto mean = torch::tensor({0.485F, 0.456F, 0.406F}).view({1, 3, 1, 1});
-    const auto std = torch::tensor({0.229F, 0.224F, 0.225F}).view({1, 3, 1, 1});
-
-    const auto pixels = torch::from_blob(rgb.data, {1, rgb.rows, rgb.cols, 3}, torch::kFloat32)
-                            .permute({0, 3, 1, 2});
-
-    return ((pixels - mean) / std).contiguous();
+    outputNames_.push_back(outputs_.probabilities);
+    if (!outputs_.features.empty())
+    {
+        outputNames_.push_back(outputs_.features);
+    }
 }
 
 auto InferencePipeline::predict(
     const cv::Mat& image
-) -> std::optional<EmotionScores>
+) -> std::optional<EmotionPrediction>
 {
     const auto face = faceCrop_(image);
     if (!face)
@@ -56,12 +60,27 @@ auto InferencePipeline::predict(
         return std::nullopt;
     }
 
-    const torch::NoGradGuard noGrad;
+    net_.setInput(
+        cv::dnn::blobFromImage(
+            *face, 1.0, cv::Size(inputSize_, inputSize_), cv::Scalar(), true, false
+        )
+    );
+    std::vector<cv::Mat> outputs;
+    net_.forward(outputs, outputNames_);
 
-    const auto probabilities =
-        torch::sigmoid(model_->forward(preprocess(*face).to(device_))).to(torch::kCPU).contiguous();
+    if (outputs.empty() || outputs.front().total() != classCount_)
+    {
+        throw std::runtime_error("Emotion model output does not match its classes");
+    }
+    EmotionPrediction prediction{.probabilities = values(outputs.front()), .features = {}};
 
-    EmotionScores scores{};
-    std::copy_n(probabilities.data_ptr<float>(), scores.size(), scores.begin());
-    return scores;
+    if (outputNames_.size() > 1)
+    {
+        if (outputs.size() != outputNames_.size() || outputs.back().total() != outputs_.featureSize)
+        {
+            throw std::runtime_error("Emotion model features do not match their declared size");
+        }
+        prediction.features = values(outputs.back());
+    }
+    return prediction;
 }

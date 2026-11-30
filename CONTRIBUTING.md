@@ -2,12 +2,6 @@
 
 > [<- Back to README](README.md)
 
-## Overview
-
-This project is an open-source library and set of plugins for advanced input systems in games and software (eye tracking, emotion-based inputs, etc.), including sample projects for supported game engines.
-
-All contributions are subject to the terms described below.
-
 ## Accepted Types of Contributions
 
 We accept the following types of contributions:
@@ -44,7 +38,7 @@ Pull requests that do not follow this process may be rejected without review.
 All contributions must:
 
 - Follow the existing project structure and conventions
-- Mirror each source tree under its matching `tests/unit/cpp/Library` or `tests/unit/cpp/Wrapper` directory
+- Mirror each source tree under its matching `tests/unit/cpp/Library`, `tests/unit/cpp/Wrapper` or `tests/unit/cpp/Adapters/cpp` directory
 - Avoid unnecessary dependencies
 - Don't be platform-dependant unless explicitly targeting a plugin
 - Update documentation for any public API changes
@@ -52,7 +46,7 @@ All contributions must:
 
 Contributors are responsible for maintaining backward compatibility where applicable.
 
-Before submitting, run `./build.sh test` to test and `./build.sh lint` to check C++ sources: it runs clang-tidy and then checks formatting, and fails on any warning or unformatted file. `./build.sh lint --fix` applies clang-tidy fixes and formats the sources. CI rejects pull requests to `main` when `./build.sh lint` fails. To run the CI locally, use `Tools/test-ci-with-act.sh`. New top-level directories must be added to the `sparse-checkout` list in `lint.yml`.
+Before submitting, run `./build.sh test` to test and `./build.sh lint` to check C++ sources: it runs clang-tidy and then checks formatting, and fails on any warning or unformatted file. `./build.sh lint --fix` applies clang-tidy fixes and formats the sources. To lint the C++ adapter, configure with `--adapter cpp` first, as CI does. CI rejects pull requests to `main` when `./build.sh lint` fails. To run the CI locally, use `Tools/test-ci-with-act.sh`. New top-level directories must be added to the `sparse-checkout` list in `lint.yml`.
 
 ## Commit Message Format
 
@@ -87,8 +81,7 @@ Do not submit contributions that are encumbered by patent claims you cannot lice
 
 ## Attribution
 
-- Do not remove existing copyright notices.
-- New files must include appropriate copyright headers consistent with the project.
+Do not remove existing copyright notices.
 
 ## Communication and Review
 
@@ -96,15 +89,4 @@ Do not submit contributions that are encumbered by patent claims you cannot lice
 - Design decisions may be challenged during review
 - Maintainers reserve the right to reject contributions that do not align with the project's goals
 
-All decisions by maintainers are final.
-
-We may respond within 5 business days.
-
-## Questions and Proposals
-
 For significant changes or new features, open an issue before starting implementation.
-Uncoordinated major changes are likely to be rejected.
-
-## Final Notes
-
-Contributions are evaluated on correctness, clarity, and maintainability.

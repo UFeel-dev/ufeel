@@ -1,5 +1,7 @@
 # Heart Rate
 
+> [<- Back to README](../README.md)
+
 UFeel reads heart rate from a smartwatch or a dedicated sensor.
 
 ## Smartwatch
@@ -13,7 +15,7 @@ sudo ufw allow 9999/udp                                                         
 sudo firewall-cmd --permanent --add-port=9999/udp && sudo firewall-cmd --reload   # Fedora
 ```
 
-1. Tap **Start** in the watch app and keep the watch on your wrist. The first reading usually takes 10-20 seconds.
+4. Tap **Start** in the watch app and keep the watch on your wrist. The first reading usually takes 10-20 seconds.
 
 The watch sends the BPM as plain text (e.g. `72`) in a UDP packet to port `9999`. There is no authentication or encryption yet: use trusted networks only.
 

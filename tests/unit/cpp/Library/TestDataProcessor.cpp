@@ -1,4 +1,6 @@
 #include "DataProcessor.hpp"
+#include "Emotions/EmotionCalibrationModel.hpp"
+#include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
@@ -70,6 +72,13 @@ auto startSpeech() -> std::unique_ptr<DataProcessor>
 }
 
 } // namespace
+
+TEST(
+    DataProcessorTest, SupportsEveryFeatureWhenAllAreBuilt
+)
+{
+    EXPECT_TRUE(DataProcessor::isSupported(Emotions | EyeTracking | Speech | HeartRate));
+}
 
 TEST(
     DataProcessorTest, RejectsInvalidDetectionFlags
@@ -302,7 +311,7 @@ TEST(
     EXPECT_FALSE(processor.finishEyeTrackingCalibration());
     EXPECT_NE(
         processor.getEyeTrackingCalibrationDiagnostics().failureReason,
-        CalibrationFailureReason::None
+        EyeTrackingCalibrationFailureReason::None
     );
 
     processor.beginEyeTrackingCalibration();
@@ -310,6 +319,34 @@ TEST(
     EXPECT_FALSE(processor.finishEyeTrackingCalibration());
     EXPECT_FALSE(processor.saveEyeTrackingCalibrationProfile("/missing/path/profile.json"));
     EXPECT_FALSE(processor.loadEyeTrackingCalibrationProfile("/missing/path/profile.json"));
+}
+
+TEST(
+    DataProcessorTest, ForwardsEmotionCalibrationOperations
+)
+{
+    auto processor = createProcessor();
+
+    EXPECT_FALSE(processor.setEmotionCalibrationTarget("happy"));
+    EXPECT_TRUE(processor.beginEmotionCalibration());
+    EXPECT_FALSE(processor.setEmotionCalibrationTarget("joy"));
+    EXPECT_TRUE(processor.setEmotionCalibrationTarget("happy"));
+
+    const auto progress = processor.getEmotionCalibrationProgress();
+    EXPECT_EQ(progress.targetCount, 7U);
+    EXPECT_EQ(progress.samplesForCurrentTarget, 0U);
+    EXPECT_FALSE(processor.finishEmotionCalibration());
+    EXPECT_EQ(
+        processor.getEmotionCalibrationDiagnostics().failureReason,
+        EmotionCalibrationFailureReason::MissingEmotions
+    );
+
+    EXPECT_TRUE(processor.beginEmotionCalibration());
+    processor.cancelEmotionCalibration();
+    processor.clearEmotionCalibration();
+    EXPECT_FALSE(processor.finishEmotionCalibration());
+    EXPECT_FALSE(processor.saveEmotionCalibrationProfile("/missing/path/profile.txt"));
+    EXPECT_FALSE(processor.loadEmotionCalibrationProfile("/missing/path/profile.txt"));
 }
 
 TEST(

@@ -6,7 +6,7 @@ Automated tests use GoogleTest. Run them inside the [Docker environment](../dock
 
 | Level | Command | Location | Scope |
 | --- | --- | --- | --- |
-| Unit | `./build.sh test-unit` | [tests/unit/cpp](../tests/unit/cpp) | Library and Wrapper classes in isolation. |
+| Unit | `./build.sh test-unit` | [tests/unit/cpp](../tests/unit/cpp) | Library, Wrapper and C++ adapter classes in isolation. |
 | Integration | `./build.sh test-integration` | [tests/integration](../tests/integration) | `DataProcessor` with real models on [fixtures](../tests/resources), wrapper tests, and a check that the built library exports every `ufeel_*` symbol and reports exactly the disabled features as unsupported. |
 | E2E | `./build.sh test-e2e` | [tests/e2e](../tests/e2e) | Full C API flow with the real camera, microphone and heart-rate ports. |
 | Feature matrix | `./build.sh test-feature-matrix` | `package/matrix` | Builds, packages and runs the hardware-free tests for every feature combination. |
@@ -24,16 +24,16 @@ Every other test must pass without devices or network. Build `DataProcessor` wit
 | Camera | `frameReader`, for example `frameSequence()` from [Fixtures.hpp](../tests/unit/cpp/include/Library/TestSupport/Fixtures.hpp) |
 | Microphone | `audioSource`, for example [WavAudioSource](../tests/unit/cpp/include/Library/SpeechToText/TestSupport/WavAudioSource.hpp) |
 | Heart rate | `heartRateSources`, for example [HeartRateSourceFake](../tests/unit/cpp/include/Library/HeartRate/TestSupport/HeartRateSourceFake.hpp), or real sources on ephemeral ports (`WatchHeartRateSource(0)`, [LocalHttpServer](../tests/unit/cpp/include/Library/HeartRate/TestSupport/LocalHttpServer.hpp)) |
-| Clock | Pass a time point to `LatestReading`, `SpeechToTextDetector::process`, `EyeTrackingDetector::process` and `setCalibrationTarget` instead of sleeping |
+| Clock | Pass a time point to `LatestReading`, `SpeechToTextDetector::process`, `EyeTrackingDetector::process`, `EmotionDetector::process` and both detectors' `setCalibrationTarget` instead of sleeping |
 
 ## Rules
 
-- Unit tests mirror the source tree: `Library/src/X/Y.cpp` is tested in `tests/unit/cpp/Library/X/TestY.cpp`, and `Wrapper/src/X.cpp` in `tests/unit/cpp/Wrapper/src/TestX.cpp`.
+- Unit tests mirror the source tree: `Library/src/X/Y.cpp` is tested in `tests/unit/cpp/Library/X/TestY.cpp`, `Wrapper/src/X.cpp` in `tests/unit/cpp/Wrapper/src/TestX.cpp`, and `Adapters/cpp/UFeel/src/X/Y.cpp` in `tests/unit/cpp/Adapters/cpp/X/TestY.cpp`. C++ adapter tests inject [ProcessorBackendFake](../tests/unit/cpp/include/Wrapper/support/ProcessorBackendFake.hpp) with `ufeel::Processor::adopt`.
 - Integration and e2e C++ tests only build when all four features are enabled.
 - Assert on the known answer of a fixture instead of skipping: a face, a blank frame, a grayscale frame, a small face, a spoken sentence, silence.
 - Test resources and their licenses: [tests/resources/README.md](../tests/resources/README.md).
-- Whenever there is an issue that isn't catched by the testing suite, add a regression test (unit or integration, usually) to ensure it is properly catched.
+- Add a regression test (usually unit or integration) for every bug the suite missed.
 
 ## Manual testing
 
-`./build.sh test-harness` builds an interactive Avalonia app ([UFeel.TestHarness](../tests/test-harnesses/csharp/UFeel.TestHarness)) on top of the [C# adapter](../Adapters/csharp/UFeel.Core/README.md) to try every feature live. For heart rate without hardware, use [Tools/](../Tools/TOOLS.md).
+`./build.sh test-harness` builds an interactive Avalonia app ([UFeel.TestHarness](../tests/test-harnesses/csharp/UFeel.TestHarness)) on top of the [C# adapter](../Adapters/csharp/UFeel.Core/README.md) to try every feature live. `--adapter cpp` builds its raylib version ([test-harnesses/cpp](../tests/test-harnesses/cpp)) on the [C++ adapter](../Adapters/cpp/UFeel/README.md). For heart rate without hardware, use [Tools/](../Tools/TOOLS.md).

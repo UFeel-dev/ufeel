@@ -1,6 +1,7 @@
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 
 #include "EyeTracking/EyeGazeDirection.hpp"
+#include "Utils/ProfileFile.hpp"
 #include "opencv2/core.hpp"
 #include "opencv2/core/base.hpp"
 #include "opencv2/core/hal/interface.h"
@@ -13,14 +14,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <ios>
+#include <istream>
 #include <limits>
 #include <numeric>
 #include <optional>
+#include <ostream>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -159,44 +160,45 @@ template <typename Values>
 
 } // namespace
 
-auto calibrationFailureReasonToString(
-    CalibrationFailureReason reason
+auto eyeTrackingCalibrationFailureReasonToString(
+    EyeTrackingCalibrationFailureReason reason
 ) -> const char*
 {
     switch (reason)
     {
-    case CalibrationFailureReason::None:
+    case EyeTrackingCalibrationFailureReason::None:
         return "No failure";
-    case CalibrationFailureReason::NotCalibrating:
-        return "Calibration was not active";
-    case CalibrationFailureReason::TooFewValidTargets:
+    case EyeTrackingCalibrationFailureReason::NotCalibrating:
+        return "Eye-tracking calibration was not active";
+    case EyeTrackingCalibrationFailureReason::TooFewValidTargets:
         return "Too few valid calibration targets";
-    case CalibrationFailureReason::InsufficientSamples:
+    case EyeTrackingCalibrationFailureReason::InsufficientSamples:
         return "Insufficient usable samples for one or more targets";
-    case CalibrationFailureReason::InsufficientHorizontalCoverage:
+    case EyeTrackingCalibrationFailureReason::InsufficientHorizontalCoverage:
         return "Calibration targets do not cover enough horizontal space";
-    case CalibrationFailureReason::InsufficientVerticalCoverage:
+    case EyeTrackingCalibrationFailureReason::InsufficientVerticalCoverage:
         return "Calibration targets do not cover enough vertical space";
-    case CalibrationFailureReason::InsufficientSpatialGridCoverage:
+    case EyeTrackingCalibrationFailureReason::InsufficientSpatialGridCoverage:
         return "Calibration targets do not cover all required spatial regions";
-    case CalibrationFailureReason::RegressionFailed:
+    case EyeTrackingCalibrationFailureReason::RegressionFailed:
         return "Regression model fitting failed";
-    case CalibrationFailureReason::CrossValidationMeanErrorExceeded:
+    case EyeTrackingCalibrationFailureReason::CrossValidationMeanErrorExceeded:
         return "Mean cross-validation error exceeded the threshold";
-    case CalibrationFailureReason::CrossValidationMaxErrorExceeded:
+    case EyeTrackingCalibrationFailureReason::CrossValidationMaxErrorExceeded:
         return "Maximum cross-validation error exceeded the threshold";
-    case CalibrationFailureReason::InvalidCrossValidationResult:
+    case EyeTrackingCalibrationFailureReason::InvalidCrossValidationResult:
         return "Cross-validation produced an invalid result";
     }
 
-    return "Unknown calibration failure";
+    return "Unknown eye-tracking calibration failure";
 }
 
 auto EyeTrackingCalibrationModel::fit(
-    const std::vector<EyeTrackingCalibrationTarget>& targets, CalibrationDiagnostics* diagnostics
+    const std::vector<EyeTrackingCalibrationTarget>& targets,
+    EyeTrackingCalibrationDiagnostics* diagnostics
 ) -> std::optional<EyeTrackingCalibrationModel>
 {
-    CalibrationDiagnostics localDiagnostics{};
+    EyeTrackingCalibrationDiagnostics localDiagnostics{};
     auto& report = diagnostics != nullptr ? *diagnostics : localDiagnostics;
 
     report = {};
@@ -254,8 +256,8 @@ auto EyeTrackingCalibrationModel::fit(
     {
         report.failureReason = report.targetsWithInsufficientRawSamples > 0 ||
                                        report.targetsWithInsufficientRetainedSamples > 0
-                                   ? CalibrationFailureReason::InsufficientSamples
-                                   : CalibrationFailureReason::TooFewValidTargets;
+                                   ? EyeTrackingCalibrationFailureReason::InsufficientSamples
+                                   : EyeTrackingCalibrationFailureReason::TooFewValidTargets;
         return std::nullopt;
     }
 
@@ -276,13 +278,13 @@ auto EyeTrackingCalibrationModel::fit(
 
     if (report.horizontalSpan < 0.3)
     {
-        report.failureReason = CalibrationFailureReason::InsufficientHorizontalCoverage;
+        report.failureReason = EyeTrackingCalibrationFailureReason::InsufficientHorizontalCoverage;
         return std::nullopt;
     }
 
     if (report.verticalSpan < 0.3)
     {
-        report.failureReason = CalibrationFailureReason::InsufficientVerticalCoverage;
+        report.failureReason = EyeTrackingCalibrationFailureReason::InsufficientVerticalCoverage;
         return std::nullopt;
     }
 
@@ -308,7 +310,7 @@ auto EyeTrackingCalibrationModel::fit(
     if (std::ranges::any_of(horizontalBands, [](std::size_t count) -> bool { return count < 2; }) ||
         std::ranges::any_of(verticalBands, [](std::size_t count) -> bool { return count < 2; }))
     {
-        report.failureReason = CalibrationFailureReason::InsufficientSpatialGridCoverage;
+        report.failureReason = EyeTrackingCalibrationFailureReason::InsufficientSpatialGridCoverage;
         return std::nullopt;
     }
 
@@ -333,7 +335,7 @@ auto EyeTrackingCalibrationModel::fit(
         if (!trainingModel)
         {
             ++report.regressionFailures;
-            report.failureReason = CalibrationFailureReason::RegressionFailed;
+            report.failureReason = EyeTrackingCalibrationFailureReason::RegressionFailed;
             return std::nullopt;
         }
 
@@ -341,7 +343,7 @@ auto EyeTrackingCalibrationModel::fit(
 
         if (heldOutSamples.size() < MINIMUM_RETAINED_SAMPLES_PER_TARGET)
         {
-            report.failureReason = CalibrationFailureReason::InsufficientSamples;
+            report.failureReason = EyeTrackingCalibrationFailureReason::InsufficientSamples;
             return std::nullopt;
         }
 
@@ -364,7 +366,7 @@ auto EyeTrackingCalibrationModel::fit(
 
         if (!prediction)
         {
-            report.failureReason = CalibrationFailureReason::RegressionFailed;
+            report.failureReason = EyeTrackingCalibrationFailureReason::RegressionFailed;
             return std::nullopt;
         }
 
@@ -375,7 +377,8 @@ auto EyeTrackingCalibrationModel::fit(
 
         if (!std::isfinite(error))
         {
-            report.failureReason = CalibrationFailureReason::InvalidCrossValidationResult;
+            report.failureReason =
+                EyeTrackingCalibrationFailureReason::InvalidCrossValidationResult;
             return std::nullopt;
         }
 
@@ -385,7 +388,7 @@ auto EyeTrackingCalibrationModel::fit(
 
     if (targetErrors.empty())
     {
-        report.failureReason = CalibrationFailureReason::InvalidCrossValidationResult;
+        report.failureReason = EyeTrackingCalibrationFailureReason::InvalidCrossValidationResult;
         return std::nullopt;
     }
 
@@ -398,7 +401,7 @@ auto EyeTrackingCalibrationModel::fit(
     if (!std::isfinite(report.meanCrossValidationError) ||
         !std::isfinite(report.maximumCrossValidationError))
     {
-        report.failureReason = CalibrationFailureReason::InvalidCrossValidationResult;
+        report.failureReason = EyeTrackingCalibrationFailureReason::InvalidCrossValidationResult;
         return std::nullopt;
     }
 
@@ -409,9 +412,10 @@ auto EyeTrackingCalibrationModel::fit(
 
     if (report.meanErrorExceeded || report.maximumErrorExceeded)
     {
-        report.failureReason = report.meanErrorExceeded
-                                   ? CalibrationFailureReason::CrossValidationMeanErrorExceeded
-                                   : CalibrationFailureReason::CrossValidationMaxErrorExceeded;
+        report.failureReason =
+            report.meanErrorExceeded
+                ? EyeTrackingCalibrationFailureReason::CrossValidationMeanErrorExceeded
+                : EyeTrackingCalibrationFailureReason::CrossValidationMaxErrorExceeded;
         return std::nullopt;
     }
 
@@ -420,12 +424,12 @@ auto EyeTrackingCalibrationModel::fit(
     if (!model)
     {
         ++report.regressionFailures;
-        report.failureReason = CalibrationFailureReason::RegressionFailed;
+        report.failureReason = EyeTrackingCalibrationFailureReason::RegressionFailed;
         return std::nullopt;
     }
 
     model->crossValidationError_ = report.meanCrossValidationError;
-    report.failureReason = CalibrationFailureReason::None;
+    report.failureReason = EyeTrackingCalibrationFailureReason::None;
 
     return model;
 }
@@ -695,28 +699,7 @@ auto EyeTrackingCalibrationModel::save(
         }
     }
 
-    std::filesystem::path const profilePath(path);
-    auto temporaryPath = profilePath;
-    temporaryPath += ".tmp";
-    auto backupPath = profilePath;
-    backupPath += ".bak";
-
-    std::error_code error;
-    std::filesystem::remove(temporaryPath, error);
-
-    if (error)
-    {
-        return false;
-    }
-
-    {
-        std::ofstream output(temporaryPath, std::ios::trunc);
-
-        if (!output)
-        {
-            return false;
-        }
-
+    return writeProfileFile(path, [this](std::ostream& output) -> void {
         output.precision(17);
         output << PROFILE_SIGNATURE << ' ' << PROFILE_VERSION << ' ' << GAZE_FEATURE_COUNT << ' '
                << crossValidationError_ << '\n';
@@ -751,70 +734,7 @@ auto EyeTrackingCalibrationModel::save(
         {
             output << "0\n";
         }
-
-        output.flush();
-
-        if (!output)
-        {
-            output.close();
-            std::error_code ignored;
-            std::filesystem::remove(temporaryPath, ignored);
-            return false;
-        }
-    }
-
-    bool const hasExistingProfile = std::filesystem::exists(profilePath, error);
-
-    if (error)
-    {
-        std::error_code ignored;
-        std::filesystem::remove(temporaryPath, ignored);
-        return false;
-    }
-
-    bool movedExistingProfile = false;
-
-    if (hasExistingProfile)
-    {
-        std::filesystem::remove(backupPath, error);
-
-        if (error)
-        {
-            std::error_code ignored;
-            std::filesystem::remove(temporaryPath, ignored);
-            return false;
-        }
-
-        std::filesystem::rename(profilePath, backupPath, error);
-
-        if (error)
-        {
-            std::error_code ignored;
-            std::filesystem::remove(temporaryPath, ignored);
-            return false;
-        }
-
-        movedExistingProfile = true;
-    }
-
-    std::filesystem::rename(temporaryPath, profilePath, error);
-
-    if (error)
-    {
-        if (movedExistingProfile)
-        {
-            std::error_code restoreError;
-            std::filesystem::rename(backupPath, profilePath, restoreError);
-        }
-
-        std::error_code ignored;
-        std::filesystem::remove(temporaryPath, ignored);
-        return false;
-    }
-
-    std::filesystem::remove(backupPath, error);
-
-    return true;
+    });
 }
 
 auto EyeTrackingCalibrationModel::load(
@@ -826,15 +746,7 @@ auto EyeTrackingCalibrationModel::load(
         return false;
     }
 
-    auto readModel = [](const std::filesystem::path& candidatePath,
-                        EyeTrackingCalibrationModel& loadedModel) -> bool {
-        std::ifstream input(candidatePath);
-
-        if (!input)
-        {
-            return false;
-        }
-
+    auto readModel = [](std::istream& input, EyeTrackingCalibrationModel& loadedModel) -> bool {
         std::string signature;
         std::uint32_t version = 0;
         std::size_t featureCount = 0;
@@ -905,22 +817,13 @@ auto EyeTrackingCalibrationModel::load(
         return true;
     };
 
-    std::filesystem::path const profilePath(path);
-    auto temporaryPath = profilePath;
-    temporaryPath += ".tmp";
-    auto backupPath = profilePath;
-    backupPath += ".bak";
-
-    for (auto const& candidatePath : {profilePath, temporaryPath, backupPath})
-    {
+    return readProfileFile(path, [this, &readModel](std::istream& input) -> bool {
         EyeTrackingCalibrationModel loadedModel;
-
-        if (readModel(candidatePath, loadedModel))
+        if (!readModel(input, loadedModel))
         {
-            *this = loadedModel;
-            return true;
+            return false;
         }
-    }
-
-    return false;
+        *this = loadedModel;
+        return true;
+    });
 }

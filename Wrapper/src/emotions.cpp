@@ -1,4 +1,5 @@
 #include "DataProcessor.hpp"
+#include "Emotions/EmotionResult.hpp"
 #include "internal/ErrorHandling.hpp"
 #include "internal/FrameConversion.hpp"
 #include "internal/UFeelProcessor.hpp" // IWYU pragma: keep
@@ -19,7 +20,10 @@
 using ufeel::internal::convertFrame;
 using ufeel::internal::FrameCopyPolicy;
 using ufeel::internal::guarded;
+using ufeel::internal::guardedFeature;
 using ufeel::internal::guardedVoid;
+using ufeel::internal::isNonEmpty;
+using ufeel::internal::ProcessorBackend;
 using ufeel::internal::toUFeelStatus;
 using ufeel::internal::WrapperAllocator;
 
@@ -55,6 +59,26 @@ struct EmotionResultDeleter
         }
     }
 };
+
+auto toUFeelEmotionsStatus(
+    EmotionStatus status
+) -> int32_t
+{
+    switch (status)
+    {
+    case EmotionStatus::FaceUnavailable:
+        return UFEEL_EMOTIONS_STATUS_FACE_UNAVAILABLE;
+    case EmotionStatus::Valid:
+        return UFEEL_EMOTIONS_STATUS_VALID;
+    case EmotionStatus::FrameUnavailable:
+        return UFEEL_EMOTIONS_STATUS_FRAME_UNAVAILABLE;
+    case EmotionStatus::NoEmotion:
+        return UFEEL_EMOTIONS_STATUS_NO_EMOTION;
+    case EmotionStatus::Calibrating:
+        return UFEEL_EMOTIONS_STATUS_CALIBRATING;
+    }
+    return UFEEL_EMOTIONS_STATUS_INTERNAL_ERROR;
+}
 
 auto convertEmotionsResultToUFeelPair(
     const std::map<std::string, float>& emotions, WrapperAllocator& allocator
@@ -184,7 +208,7 @@ auto ufeel_get_emotions_result(
             }
 
             result->count = static_cast<int32_t>(emotionResult.emotions.size());
-            result->status = static_cast<int32_t>(emotionResult.status);
+            result->status = toUFeelEmotionsStatus(emotionResult.status);
             if (emotionResult.status == EmotionStatus::Valid)
             {
                 return UFEEL_STATUS_OK;
@@ -237,7 +261,7 @@ void ufeel_get_emotions_result_from_frame(
         }
 
         result->count = static_cast<int32_t>(emotionResult.emotions.size());
-        result->status = static_cast<int32_t>(emotionResult.status);
+        result->status = toUFeelEmotionsStatus(emotionResult.status);
 
         handler(result.get());
     });
@@ -269,5 +293,147 @@ void ufeel_free_emotions_result(
         clearEmotionPayload(*emotions);
         delete emotions;
     });
+}
+
+auto ufeel_begin_emotion_calibration(
+    UFeelProcessor* processor
+) -> int32_t
+{
+    return guardedFeature<Emotions>(
+        "ufeel_begin_emotion_calibration", processor, [](ProcessorBackend& backend) -> int32_t {
+            return backend.beginEmotionCalibration() ? UFEEL_STATUS_OK
+                                                     : UFEEL_STATUS_EMOTION_CALIBRATION_FAILED;
+        }
+    );
+}
+
+auto ufeel_set_emotion_calibration_target(
+    UFeelProcessor* processor, const char* utf8Emotion
+) -> int32_t
+{
+    return guardedFeature<Emotions>(
+        "ufeel_set_emotion_calibration_target",
+        processor,
+        isNonEmpty(utf8Emotion),
+        [utf8Emotion](ProcessorBackend& backend) -> int32_t {
+            return backend.setEmotionCalibrationTarget(utf8Emotion) ? UFEEL_STATUS_OK
+                                                                    : UFEEL_STATUS_INVALID_STATE;
+        }
+    );
+}
+
+auto ufeel_finish_emotion_calibration(
+    UFeelProcessor* processor
+) -> int32_t
+{
+    return guardedFeature<Emotions>(
+        "ufeel_finish_emotion_calibration", processor, [](ProcessorBackend& backend) -> int32_t {
+            return backend.finishEmotionCalibration() ? UFEEL_STATUS_OK
+                                                      : UFEEL_STATUS_EMOTION_CALIBRATION_FAILED;
+        }
+    );
+}
+
+auto ufeel_cancel_emotion_calibration(
+    UFeelProcessor* processor
+) -> int32_t
+{
+    return guardedFeature<Emotions>(
+        "ufeel_cancel_emotion_calibration", processor, [](ProcessorBackend& backend) -> int32_t {
+            backend.cancelEmotionCalibration();
+            return UFEEL_STATUS_OK;
+        }
+    );
+}
+
+auto ufeel_clear_emotion_calibration(
+    UFeelProcessor* processor
+) -> int32_t
+{
+    return guardedFeature<Emotions>(
+        "ufeel_clear_emotion_calibration", processor, [](ProcessorBackend& backend) -> int32_t {
+            backend.clearEmotionCalibration();
+            return UFEEL_STATUS_OK;
+        }
+    );
+}
+
+auto ufeel_get_emotion_calibration_progress(
+    UFeelProcessor* processor, UFeelEmotionCalibrationProgress* progress
+) -> int32_t
+{
+    return guardedFeature<Emotions>(
+        "ufeel_get_emotion_calibration_progress",
+        processor,
+        progress != nullptr,
+        [progress](ProcessorBackend& backend) -> int32_t {
+            const auto value = backend.getEmotionCalibrationProgress();
+            *progress = {
+                .targetsWithEnoughSamples = static_cast<int32_t>(value.targetsWithEnoughSamples),
+                .targetCount = static_cast<int32_t>(value.targetCount),
+                .samplesForCurrentTarget = static_cast<int32_t>(value.samplesForCurrentTarget),
+                .requiredSamplesPerTarget = static_cast<int32_t>(value.requiredSamplesPerTarget),
+            };
+            return UFEEL_STATUS_OK;
+        }
+    );
+}
+
+auto ufeel_get_emotion_calibration_diagnostics(
+    UFeelProcessor* processor, UFeelEmotionCalibrationDiagnostics* diagnostics
+) -> int32_t
+{
+    return guardedFeature<Emotions>(
+        "ufeel_get_emotion_calibration_diagnostics",
+        processor,
+        diagnostics != nullptr,
+        [diagnostics](ProcessorBackend& backend) -> int32_t {
+            const auto value = backend.getEmotionCalibrationDiagnostics();
+            *diagnostics = {
+                .failureReason = static_cast<int32_t>(value.failureReason),
+                .targetCount = static_cast<int32_t>(value.targetCount),
+                .targetsWithEnoughSamples = static_cast<int32_t>(value.targetsWithEnoughSamples),
+                .minimumSamples = static_cast<int32_t>(value.minimumSamples),
+                .maximumSamples = static_cast<int32_t>(value.maximumSamples),
+                .meanAccuracy = static_cast<float>(value.meanAccuracy),
+                .weakestTarget =
+                    value.weakestTarget ? static_cast<int32_t>(*value.weakestTarget) : -1,
+                .weakestTargetAccuracy = static_cast<float>(value.weakestTargetAccuracy),
+            };
+            return UFEEL_STATUS_OK;
+        }
+    );
+}
+
+auto ufeel_save_emotion_calibration_profile(
+    UFeelProcessor* processor, const char* utf8Path
+) -> int32_t
+{
+    return guardedFeature<Emotions>(
+        "ufeel_save_emotion_calibration_profile",
+        processor,
+        isNonEmpty(utf8Path),
+        [utf8Path](ProcessorBackend& backend) -> int32_t {
+            return backend.saveEmotionCalibrationProfile(utf8Path)
+                       ? UFEEL_STATUS_OK
+                       : UFEEL_STATUS_EMOTION_PROFILE_FAILED;
+        }
+    );
+}
+
+auto ufeel_load_emotion_calibration_profile(
+    UFeelProcessor* processor, const char* utf8Path
+) -> int32_t
+{
+    return guardedFeature<Emotions>(
+        "ufeel_load_emotion_calibration_profile",
+        processor,
+        isNonEmpty(utf8Path),
+        [utf8Path](ProcessorBackend& backend) -> int32_t {
+            return backend.loadEmotionCalibrationProfile(utf8Path)
+                       ? UFEEL_STATUS_OK
+                       : UFEEL_STATUS_EMOTION_PROFILE_FAILED;
+        }
+    );
 }
 }

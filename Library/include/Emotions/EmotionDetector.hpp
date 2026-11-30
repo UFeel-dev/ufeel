@@ -1,20 +1,30 @@
 #ifndef EMOTIONS_EMOTIONDETECTOR_HPP
 #define EMOTIONS_EMOTIONDETECTOR_HPP
 
-#include "Inference/HeadCalibration.hpp"
+#include "EmotionCalibrationModel.hpp"
+#include "EmotionModelSpec.hpp"
+#include "EmotionResult.hpp"
+#include "Inference/EmotionTracker.hpp"
 #include "Utils/FrameChecker.hpp"
 #include "opencv2/core/mat.hpp"
 
+#include <chrono>
+#include <cstddef>
 #include <filesystem>
-#include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 class InferencePipeline;
+struct EmotionPrediction;
 
 class EmotionDetector
 {
 public:
+
+    using Clock = std::chrono::steady_clock;
 
     explicit EmotionDetector(const std::filesystem::path& modelDirectory);
     ~EmotionDetector();
@@ -25,14 +35,44 @@ public:
     EmotionDetector(EmotionDetector&&) = delete;
     auto operator=(EmotionDetector&&) -> EmotionDetector& = delete;
 
-    [[nodiscard]] auto process(const cv::Mat& image) -> std::map<std::string, float>;
+    [[nodiscard]] auto process(const cv::Mat& image, Clock::time_point now = Clock::now())
+        -> EmotionResult;
+
+    [[nodiscard]] auto classes() const -> const std::vector<std::string>&;
+
+    [[nodiscard]] auto beginCalibration() -> bool;
+    [[nodiscard]] auto
+    setCalibrationTarget(std::string_view emotion, Clock::time_point now = Clock::now()) -> bool;
+    [[nodiscard]] auto finishCalibration() -> bool;
+    void cancelCalibration();
+    void clearCalibration();
+    [[nodiscard]] auto isCalibrated() const -> bool;
+    [[nodiscard]] auto calibrationProgress() const -> EmotionCalibrationProgress;
+    [[nodiscard]] auto calibrationDiagnostics() const -> const EmotionCalibrationDiagnostics&;
+    [[nodiscard]] auto saveCalibrationProfile(const std::string& path) const -> bool;
+    [[nodiscard]] auto loadCalibrationProfile(const std::string& path) -> bool;
 
 private:
 
-    std::unique_ptr<InferencePipeline> pipeline_;
-    HeadCalibration calibration_;
+    void collectCalibrationSample(
+        const std::optional<EmotionPrediction>& prediction, Clock::time_point now
+    );
+    void useCalibrationModel(std::optional<EmotionCalibrationModel> model);
 
-    FrameChecker<std::map<std::string, float>> frameChecker_;
+    EmotionModelSpec spec_;
+    std::unique_ptr<InferencePipeline> pipeline_;
+    EmotionTracker tracker_;
+    std::optional<Clock::time_point> lastUpdate_;
+
+    bool calibrationActive_ = false;
+    std::vector<EmotionCalibrationTarget> calibrationTargets_;
+    std::optional<std::size_t> calibrationTargetIndex_;
+    std::optional<Clock::time_point> calibrationTargetSetAt_;
+    std::optional<Clock::time_point> lastCalibrationSampleAt_;
+    std::optional<EmotionCalibrationModel> calibrationModel_;
+    EmotionCalibrationDiagnostics lastCalibrationDiagnostics_{};
+
+    FrameChecker<EmotionResult> frameChecker_;
 };
 
 #endif // EMOTIONS_EMOTIONDETECTOR_HPP

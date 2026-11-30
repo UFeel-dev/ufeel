@@ -620,7 +620,8 @@ auto EyeTrackingDetector::finishCalibration() -> bool
     if (!calibrationActive_)
     {
         lastCalibrationDiagnostics_ = {};
-        lastCalibrationDiagnostics_.failureReason = CalibrationFailureReason::NotCalibrating;
+        lastCalibrationDiagnostics_.failureReason =
+            EyeTrackingCalibrationFailureReason::NotCalibrating;
         return false;
     }
 
@@ -894,9 +895,9 @@ auto EyeTrackingDetector::extractFeatures(
     return features;
 }
 
-auto EyeTrackingDetector::calibrationProgress() const -> CalibrationProgress
+auto EyeTrackingDetector::calibrationProgress() const -> EyeTrackingCalibrationProgress
 {
-    CalibrationProgress progress;
+    EyeTrackingCalibrationProgress progress;
     progress.targetCount = static_cast<std::uint32_t>(calibrationTargets_.size());
     progress.requiredSamplesPerTarget = static_cast<std::uint32_t>(GAZE_MINIMUM_SAMPLES_PER_TARGET);
     for (auto const& target : calibrationTargets_)
@@ -915,7 +916,7 @@ auto EyeTrackingDetector::calibrationProgress() const -> CalibrationProgress
     return progress;
 }
 
-auto EyeTrackingDetector::calibrationDiagnostics() const -> const CalibrationDiagnostics&
+auto EyeTrackingDetector::calibrationDiagnostics() const -> const EyeTrackingCalibrationDiagnostics&
 {
     return lastCalibrationDiagnostics_;
 }

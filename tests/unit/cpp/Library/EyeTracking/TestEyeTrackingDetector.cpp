@@ -278,7 +278,8 @@ TEST(
     EXPECT_FALSE(detector.setCalibrationTarget(0.5F, 0.5F));
     EXPECT_FALSE(detector.finishCalibration());
     EXPECT_EQ(
-        detector.calibrationDiagnostics().failureReason, CalibrationFailureReason::NotCalibrating
+        detector.calibrationDiagnostics().failureReason,
+        EyeTrackingCalibrationFailureReason::NotCalibrating
     );
 
     detector.beginCalibration();
@@ -300,7 +301,7 @@ TEST(
     EXPECT_FALSE(detector.finishCalibration());
     EXPECT_EQ(
         detector.calibrationDiagnostics().failureReason,
-        CalibrationFailureReason::InsufficientSamples
+        EyeTrackingCalibrationFailureReason::InsufficientSamples
     );
     EXPECT_FALSE(detector.saveCalibrationProfile(""));
     EXPECT_FALSE(detector.loadCalibrationProfile(""));
@@ -308,7 +309,9 @@ TEST(
     detector.beginCalibration();
     detector.cancelCalibration();
     EXPECT_EQ(detector.calibrationProgress().targetCount, 0U);
-    EXPECT_EQ(detector.calibrationDiagnostics().failureReason, CalibrationFailureReason::None);
+    EXPECT_EQ(
+        detector.calibrationDiagnostics().failureReason, EyeTrackingCalibrationFailureReason::None
+    );
 }
 
 TEST(

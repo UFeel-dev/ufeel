@@ -49,7 +49,6 @@ set(WRAPPER_DIR "${CMAKE_SOURCE_DIR}/Wrapper")
 set(MODELS_DIR "${CMAKE_SOURCE_DIR}/models")
 
 set(OPENCV_DIR "${THIRDPARTY_DIR}/opencv")
-set(LIBTORCH_DIR "${THIRDPARTY_DIR}/libtorch")
 set(TFLITE_DIR "${THIRDPARTY_DIR}/tensorflowlite")
 set(VOSK_DIR "${THIRDPARTY_DIR}/vosk")
 set(JSON_DIR "${THIRDPARTY_DIR}/json")
@@ -57,17 +56,11 @@ set(JSON_DIR "${THIRDPARTY_DIR}/json")
 set(UFEEL_DEPS_PREFIX "" CACHE PATH "Install prefix of the dependencies built from the 3rdparty submodules by ./build.sh deps")
 set(PORTAUDIO_DIR "${UFEEL_DEPS_PREFIX}")
 set(UFEEL_NEEDS_DEPS_PREFIX OFF)
-if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_SPEECH_TO_TEXT OR UFEEL_ENABLE_HEART_RATE)
+if(UFEEL_ENABLE_SPEECH_TO_TEXT OR UFEEL_ENABLE_HEART_RATE)
     set(UFEEL_NEEDS_DEPS_PREFIX ON)
 endif()
 
 set(CMAKE_BUILD_RPATH "${OPENCV_DIR}/lib")
-if(UFEEL_ENABLE_EMOTIONS)
-    list(APPEND CMAKE_BUILD_RPATH
-        "${LIBTORCH_DIR}/lib"
-        "${UFEEL_DEPS_PREFIX}/lib"
-    )
-endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     list(APPEND CMAKE_BUILD_RPATH "${PORTAUDIO_DIR}/lib")
 endif()
@@ -76,9 +69,6 @@ set(UFEEL_REQUIRED_DIRS "${MODELS_DIR}")
 list(APPEND UFEEL_REQUIRED_DIRS "${OPENCV_DIR}")
 if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
     list(APPEND UFEEL_REQUIRED_DIRS "${JSON_DIR}")
-endif()
-if(UFEEL_ENABLE_EMOTIONS)
-    list(APPEND UFEEL_REQUIRED_DIRS "${LIBTORCH_DIR}")
 endif()
 if(UFEEL_ENABLE_EYE_TRACKING)
     list(APPEND UFEEL_REQUIRED_DIRS "${TFLITE_DIR}")
@@ -97,11 +87,6 @@ if(UFEEL_NEEDS_DEPS_PREFIX AND NOT EXISTS "${UFEEL_DEPS_PREFIX}/.complete")
     message(FATAL_ERROR "UFEEL_DEPS_PREFIX ('${UFEEL_DEPS_PREFIX}') does not point to built dependencies. Run ./build.sh deps, or configure through ./build.sh")
 endif()
 
-if(UFEEL_ENABLE_EMOTIONS)
-    set(Torch_DIR "${LIBTORCH_DIR}/share/cmake/Torch")
-    find_package(Torch REQUIRED)
-endif()
-
 if(UFEEL_ENABLE_HEART_RATE)
     find_package(Threads REQUIRED)
     find_package(CURL CONFIG REQUIRED PATHS "${UFEEL_DEPS_PREFIX}" NO_DEFAULT_PATH)
@@ -109,10 +94,6 @@ if(UFEEL_ENABLE_HEART_RATE)
 endif()
 
 find_program(PATCHELF_EXECUTABLE NAMES patchelf REQUIRED)
-
-if(UFEEL_ENABLE_EMOTIONS)
-    find_package(yaml-cpp 0.9 CONFIG REQUIRED PATHS "${UFEEL_DEPS_PREFIX}" NO_DEFAULT_PATH)
-endif()
 
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     find_path(PULSEAUDIO_INCLUDE_DIR pulse/pulseaudio.h REQUIRED)
@@ -137,9 +118,6 @@ file(GLOB_RECURSE TFLITE_DEPENDENCY_LIBRARIES
 set(TFLITE_STATIC_LIBRARIES
     "${TFLITE_DIR}/lib/libtensorflow-lite.a"
     ${TFLITE_DEPENDENCY_LIBRARIES}
-    "${LIBTORCH_DIR}/lib/libpthreadpool.a"
-    # ! required by tflite, provided by libtorch
-    # TODO: find a better way to handle this dependency, maybe by building tflite with pthreadpool support disabled
 )
 
 set(VOSK_KALDI_LIBRARIES
@@ -170,10 +148,9 @@ set(VOSK_KALDI_LIBRARIES
 
 if(UFEEL_ENABLE_EMOTIONS)
     add_library(ufeel_feature_emotions STATIC
-        ${LIBRARY_DIR}/src/Emotions/ResNet.cpp
-        ${LIBRARY_DIR}/src/Emotions/EmotionModel.cpp
-        ${LIBRARY_DIR}/src/Emotions/CheckPointLoader.cpp
-        ${LIBRARY_DIR}/src/Emotions/Inference/HeadCalibration.cpp
+        ${LIBRARY_DIR}/src/Emotions/EmotionCalibrationModel.cpp
+        ${LIBRARY_DIR}/src/Emotions/EmotionModelSpec.cpp
+        ${LIBRARY_DIR}/src/Emotions/Inference/EmotionTracker.cpp
         ${LIBRARY_DIR}/src/Emotions/Inference/FaceDetector.cpp
         ${LIBRARY_DIR}/src/Emotions/Inference/FaceCrop.cpp
         ${LIBRARY_DIR}/src/Emotions/Inference/InferencePipeline.cpp
@@ -240,13 +217,11 @@ foreach(FEATURE_TARGET IN LISTS UFEEL_FEATURE_TARGETS)
     target_include_directories(${FEATURE_TARGET}
         SYSTEM PUBLIC
             "${OPENCV_DIR}/include/opencv4"
-            ${TORCH_INCLUDE_DIRS}
             "${TFLITE_DIR}/include"
             "${VOSK_DIR}/include"
             "${PORTAUDIO_DIR}/include"
             "${JSON_DIR}/include"
     )
-    target_compile_options(${FEATURE_TARGET} PRIVATE ${TORCH_CXX_FLAGS})
 endforeach()
 
 target_include_directories(ufeel_detection_library
@@ -257,7 +232,6 @@ target_include_directories(ufeel_detection_library
 target_include_directories(ufeel_detection_library
     SYSTEM PUBLIC
         "${OPENCV_DIR}/include/opencv4"
-        ${TORCH_INCLUDE_DIRS}
         "${TFLITE_DIR}/include"
         "${VOSK_DIR}/include"
         "${PORTAUDIO_DIR}/include"
@@ -275,11 +249,6 @@ target_link_libraries(ufeel_detection_library
         $<$<BOOL:${UFEEL_ENABLE_HEART_RATE}>:ufeel_feature_heart_rate>
 )
 
-target_compile_options(ufeel_detection_library
-    PRIVATE
-        ${TORCH_CXX_FLAGS}
-)
-
 target_compile_definitions(ufeel_detection_library
     PUBLIC
         UFEEL_ENABLE_EMOTIONS=$<BOOL:${UFEEL_ENABLE_EMOTIONS}>
@@ -292,8 +261,6 @@ if(UFEEL_ENABLE_EMOTIONS)
     target_link_libraries(ufeel_feature_emotions
         PUBLIC
             ${OPENCV_LIBRARIES}
-            ${TORCH_LIBRARIES}
-            yaml-cpp::yaml-cpp
     )
 endif()
 
@@ -423,32 +390,10 @@ if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
     )
 endif()
 
-if(UFEEL_ENABLE_EMOTIONS)
-    install(
-        FILES
-            "${LIBTORCH_DIR}/lib/libtorch.so"
-            "${LIBTORCH_DIR}/lib/libtorch_cpu.so"
-            "${LIBTORCH_DIR}/lib/libc10.so"
-        DESTINATION dependencies
-    )
-    install(
-        FILES "${LIBTORCH_DIR}/lib/libgomp-98b21ff3.so.1"
-        DESTINATION dependencies
-    )
-endif()
-
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     install(
         FILES "${PORTAUDIO_LIBRARY_FILE}"
         RENAME libportaudio.so.2
-        DESTINATION dependencies
-    )
-endif()
-
-if(UFEEL_ENABLE_EMOTIONS)
-    file(GLOB YAML_CPP_SHARED_LIBRARIES "${UFEEL_DEPS_PREFIX}/lib/libyaml-cpp.so*")
-    install(
-        FILES ${YAML_CPP_SHARED_LIBRARIES}
         DESTINATION dependencies
     )
 endif()

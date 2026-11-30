@@ -1,6 +1,8 @@
 #include "DataProcessor.hpp"
 
+#include "Emotions/EmotionCalibrationModel.hpp"
 #include "Emotions/EmotionDetector.hpp"
+#include "Emotions/EmotionResult.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/SpeechToTextDetector.hpp"
 #if UFEEL_ENABLE_EYE_TRACKING
@@ -15,7 +17,6 @@
 #include <cstdint>
 #include <functional>
 #include <iostream>
-#include <map>
 #include <memory>
 #include <opencv2/core/mat.hpp>
 #include <opencv2/videoio.hpp>
@@ -60,16 +61,6 @@ constexpr auto needsVideoFrame(
 ) noexcept -> bool
 {
     return (detectionType & kVideoDetectionMask) != 0U;
-}
-
-auto makeEmotionResult(
-    std::map<std::string, float> emotions
-) -> EmotionResult
-{
-    return {
-        .status = emotions.empty() ? EmotionStatus::FaceUnavailable : EmotionStatus::Valid,
-        .emotions = std::move(emotions),
-    };
 }
 
 auto requireFrameReader(
@@ -186,6 +177,13 @@ auto DataProcessor::setFrame(
     return DataProcessorStatus::Ok;
 }
 
+auto DataProcessor::isSupported(
+    uint32_t detectionType
+) -> bool
+{
+    return (detectionType & ~kSupportedDetectionMask) == 0;
+}
+
 auto DataProcessor::getFrame() const -> cv::Mat
 {
     return frame_;
@@ -199,7 +197,7 @@ auto DataProcessor::updateFromFrame(
     {
         return DataProcessorStatus::InvalidDetectionType;
     }
-    if ((detectionType & ~kSupportedDetectionMask) != 0)
+    if (!isSupported(detectionType))
     {
         return DataProcessorStatus::UnsupportedFeature;
     }
@@ -228,7 +226,7 @@ auto DataProcessor::updateFromFrame(
     if (hasDetection(detectionType, Emotions))
     {
 #if UFEEL_ENABLE_EMOTIONS
-        emotions_ = makeEmotionResult(emotionDetector_->process(frame_));
+        emotions_ = emotionDetector_->process(frame_);
 #else
         return DataProcessorStatus::UnsupportedFeature;
 #endif
@@ -286,7 +284,7 @@ auto DataProcessor::update(
     {
         return DataProcessorStatus::InvalidDetectionType;
     }
-    if ((detectionType & ~kSupportedDetectionMask) != 0)
+    if (!isSupported(detectionType))
     {
         return DataProcessorStatus::UnsupportedFeature;
     }
@@ -327,7 +325,7 @@ auto DataProcessor::updateEmotions() -> DataProcessorStatus
         return frameStatus;
     }
 
-    emotions_ = makeEmotionResult(emotionDetector_->process(frame_));
+    emotions_ = emotionDetector_->process(frame_);
     return DataProcessorStatus::Ok;
 #endif
 }
@@ -347,7 +345,7 @@ auto DataProcessor::updateEmotionsFromFrame(
         return frameStatus;
     }
 
-    emotions_ = makeEmotionResult(emotionDetector_->process(frame_));
+    emotions_ = emotionDetector_->process(frame_);
     return DataProcessorStatus::Ok;
 #endif
 }
@@ -370,7 +368,7 @@ auto DataProcessor::getEmotionsFromFrame(
         return {.status = EmotionStatus::FrameUnavailable};
     }
 
-    return makeEmotionResult(emotionDetector_->process(frame));
+    return emotionDetector_->process(frame);
 #endif
 }
 
@@ -552,7 +550,7 @@ void DataProcessor::setEyeTrackingHeadWeight(
 #endif
 }
 
-auto DataProcessor::getEyeTrackingCalibrationProgress() const -> CalibrationProgress
+auto DataProcessor::getEyeTrackingCalibrationProgress() const -> EyeTrackingCalibrationProgress
 {
 #if !UFEEL_ENABLE_EYE_TRACKING
     return {};
@@ -561,7 +559,8 @@ auto DataProcessor::getEyeTrackingCalibrationProgress() const -> CalibrationProg
 #endif
 }
 
-auto DataProcessor::getEyeTrackingCalibrationDiagnostics() const -> CalibrationDiagnostics
+auto DataProcessor::getEyeTrackingCalibrationDiagnostics() const
+    -> EyeTrackingCalibrationDiagnostics
 {
 #if !UFEEL_ENABLE_EYE_TRACKING
     return {};
@@ -591,6 +590,92 @@ auto DataProcessor::loadEyeTrackingCalibrationProfile(
     return false;
 #else
     return eyeTrackingDetector_->loadCalibrationProfile(path);
+#endif
+}
+
+auto DataProcessor::beginEmotionCalibration() -> bool
+{
+#if !UFEEL_ENABLE_EMOTIONS
+    return false;
+#else
+    return emotionDetector_->beginCalibration();
+#endif
+}
+
+auto DataProcessor::setEmotionCalibrationTarget(
+    const std::string& emotion
+) -> bool
+{
+#if !UFEEL_ENABLE_EMOTIONS
+    static_cast<void>(emotion);
+    return false;
+#else
+    return emotionDetector_->setCalibrationTarget(emotion);
+#endif
+}
+
+auto DataProcessor::finishEmotionCalibration() -> bool
+{
+#if !UFEEL_ENABLE_EMOTIONS
+    return false;
+#else
+    return emotionDetector_->finishCalibration();
+#endif
+}
+
+void DataProcessor::cancelEmotionCalibration()
+{
+#if UFEEL_ENABLE_EMOTIONS
+    emotionDetector_->cancelCalibration();
+#endif
+}
+
+void DataProcessor::clearEmotionCalibration()
+{
+#if UFEEL_ENABLE_EMOTIONS
+    emotionDetector_->clearCalibration();
+#endif
+}
+
+auto DataProcessor::getEmotionCalibrationProgress() const -> EmotionCalibrationProgress
+{
+#if !UFEEL_ENABLE_EMOTIONS
+    return {};
+#else
+    return emotionDetector_->calibrationProgress();
+#endif
+}
+
+auto DataProcessor::getEmotionCalibrationDiagnostics() const -> EmotionCalibrationDiagnostics
+{
+#if !UFEEL_ENABLE_EMOTIONS
+    return {};
+#else
+    return emotionDetector_->calibrationDiagnostics();
+#endif
+}
+
+auto DataProcessor::saveEmotionCalibrationProfile(
+    const std::string& path
+) const -> bool
+{
+#if !UFEEL_ENABLE_EMOTIONS
+    static_cast<void>(path);
+    return false;
+#else
+    return emotionDetector_->saveCalibrationProfile(path);
+#endif
+}
+
+auto DataProcessor::loadEmotionCalibrationProfile(
+    const std::string& path
+) -> bool
+{
+#if !UFEEL_ENABLE_EMOTIONS
+    static_cast<void>(path);
+    return false;
+#else
+    return emotionDetector_->loadCalibrationProfile(path);
 #endif
 }
 

@@ -2,6 +2,8 @@
 #define WRAPPER_SUPPORT_PROCESSORBACKENDFAKE_HPP
 
 #include "DataProcessor.hpp"
+#include "Emotions/EmotionCalibrationModel.hpp"
+#include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
@@ -20,6 +22,7 @@ class ProcessorBackendFake final : public ufeel::internal::ProcessorBackend
 {
 public:
 
+    std::uint32_t unsupportedFeatures = None;
     DataProcessorStatus updateStatus = DataProcessorStatus::Ok;
     DataProcessorStatus updateFrameStatus = DataProcessorStatus::Ok;
     DataProcessorStatus setFrameStatus = DataProcessorStatus::Ok;
@@ -50,14 +53,14 @@ public:
     std::string selectedMicrophone = "none";
     bool microphonesChanged = false;
     HeartRateResult heartRate{.bpm = 73, .status = HeartRateStatus::Valid};
-    CalibrationProgress calibrationProgress{
+    EyeTrackingCalibrationProgress eyeTrackingCalibrationProgress{
         .targetsWithEnoughSamples = 2,
         .targetCount = 3,
         .samplesForCurrentTarget = 4,
         .requiredSamplesPerTarget = 5,
     };
-    CalibrationDiagnostics calibrationDiagnostics{
-        .failureReason = CalibrationFailureReason::InsufficientSamples,
+    EyeTrackingCalibrationDiagnostics eyeTrackingCalibrationDiagnostics{
+        .failureReason = EyeTrackingCalibrationFailureReason::InsufficientSamples,
         .inputTargetCount = 3,
         .targetsWithEnoughRawSamples = 2,
         .targetsWithEnoughRetainedSamples = 1,
@@ -77,10 +80,36 @@ public:
         .targetsWithInsufficientRetainedSamples = 4,
     };
 
-    bool calibrationTargetAccepted = true;
-    bool calibrationFinished = true;
-    bool profileSaved = true;
-    bool profileLoaded = true;
+    EmotionCalibrationProgress emotionCalibrationProgress{
+        .targetsWithEnoughSamples = 3,
+        .targetCount = 7,
+        .samplesForCurrentTarget = 12,
+        .requiredSamplesPerTarget = 20,
+    };
+    EmotionCalibrationDiagnostics emotionCalibrationDiagnostics{
+        .failureReason = EmotionCalibrationFailureReason::IndistinctExpressions,
+        .targetCount = 7,
+        .targetsWithEnoughSamples = 7,
+        .minimumSamples = 21,
+        .maximumSamples = 56,
+        .meanAccuracy = 0.42,
+        .weakestTarget = 5,
+        .weakestTargetAccuracy = 0.1,
+    };
+    std::vector<std::string> emotionCalibrationTargets;
+    bool emotionCalibrationBegun = false;
+    bool emotionCalibrationSupported = true;
+    bool emotionCalibrationTargetAccepted = true;
+    bool emotionCalibrationFinished = true;
+    bool emotionCalibrationCleared = false;
+    bool emotionProfileSaved = true;
+    bool emotionProfileLoaded = true;
+    bool throwOnEmotionCalibration = false;
+
+    bool eyeTrackingCalibrationTargetAccepted = true;
+    bool eyeTrackingCalibrationFinished = true;
+    bool eyeTrackingProfileSaved = true;
+    bool eyeTrackingProfileLoaded = true;
     bool speechEnabled = false;
     bool throwOnUpdate = false;
     bool throwUnknownOnUpdate = false;
@@ -89,9 +118,16 @@ public:
     bool throwOnEyeTracking = false;
     bool throwOnSpeech = false;
     bool throwOnHeartRate = false;
-    bool throwOnCalibration = false;
+    bool throwOnEyeTrackingCalibration = false;
     float headWeight = -1.0F;
-    bool throwUnknownOnCalibration = false;
+    bool throwUnknownOnEyeTrackingCalibration = false;
+
+    [[nodiscard]] auto isSupported(
+        std::uint32_t detectionType
+    ) const -> bool override
+    {
+        return (detectionType & unsupportedFeatures) == 0;
+    }
 
     auto update(
         std::uint32_t detectionType
@@ -272,7 +308,7 @@ public:
 
     void beginEyeTrackingCalibration() override
     {
-        throwIfEnabled(throwOnCalibration);
+        throwIfEnabled(throwOnEyeTrackingCalibration);
     }
 
     [[nodiscard]] auto setEyeTrackingCalibrationTarget(
@@ -281,44 +317,45 @@ public:
     {
         static_cast<void>(targetX);
         static_cast<void>(targetY);
-        throwIfEnabled(throwOnCalibration);
-        return calibrationTargetAccepted;
+        throwIfEnabled(throwOnEyeTrackingCalibration);
+        return eyeTrackingCalibrationTargetAccepted;
     }
 
     [[nodiscard]] auto finishEyeTrackingCalibration() -> bool override
     {
-        throwIfEnabled(throwOnCalibration);
-        return calibrationFinished;
+        throwIfEnabled(throwOnEyeTrackingCalibration);
+        return eyeTrackingCalibrationFinished;
     }
 
     void cancelEyeTrackingCalibration() override
     {
-        if (throwUnknownOnCalibration)
+        if (throwUnknownOnEyeTrackingCalibration)
         {
             throw 1;
         }
-        throwIfEnabled(throwOnCalibration);
+        throwIfEnabled(throwOnEyeTrackingCalibration);
     }
 
     void setEyeTrackingHeadWeight(
         float weight
     ) override
     {
-        throwIfEnabled(throwOnCalibration);
+        throwIfEnabled(throwOnEyeTrackingCalibration);
         headWeight = weight;
     }
 
-    [[nodiscard]] auto getEyeTrackingCalibrationProgress() const -> CalibrationProgress override
+    [[nodiscard]] auto getEyeTrackingCalibrationProgress() const
+        -> EyeTrackingCalibrationProgress override
     {
-        throwIfEnabled(throwOnCalibration);
-        return calibrationProgress;
+        throwIfEnabled(throwOnEyeTrackingCalibration);
+        return eyeTrackingCalibrationProgress;
     }
 
     [[nodiscard]] auto getEyeTrackingCalibrationDiagnostics() const
-        -> CalibrationDiagnostics override
+        -> EyeTrackingCalibrationDiagnostics override
     {
-        throwIfEnabled(throwOnCalibration);
-        return calibrationDiagnostics;
+        throwIfEnabled(throwOnEyeTrackingCalibration);
+        return eyeTrackingCalibrationDiagnostics;
     }
 
     [[nodiscard]] auto saveEyeTrackingCalibrationProfile(
@@ -326,8 +363,8 @@ public:
     ) const -> bool override
     {
         static_cast<void>(path);
-        throwIfEnabled(throwOnCalibration);
-        return profileSaved;
+        throwIfEnabled(throwOnEyeTrackingCalibration);
+        return eyeTrackingProfileSaved;
     }
 
     [[nodiscard]] auto loadEyeTrackingCalibrationProfile(
@@ -335,8 +372,79 @@ public:
     ) -> bool override
     {
         static_cast<void>(path);
-        throwIfEnabled(throwOnCalibration);
-        return profileLoaded;
+        throwIfEnabled(throwOnEyeTrackingCalibration);
+        return eyeTrackingProfileLoaded;
+    }
+
+    [[nodiscard]] auto beginEmotionCalibration() -> bool override
+    {
+        throwIfEnabled(throwOnEmotionCalibration);
+        emotionCalibrationBegun = emotionCalibrationSupported;
+        emotionCalibrationTargets.clear();
+        return emotionCalibrationSupported;
+    }
+
+    [[nodiscard]] auto setEmotionCalibrationTarget(
+        const std::string& emotion
+    ) -> bool override
+    {
+        throwIfEnabled(throwOnEmotionCalibration);
+        if (!emotionCalibrationTargetAccepted)
+        {
+            return false;
+        }
+        emotionCalibrationTargets.push_back(emotion);
+        return true;
+    }
+
+    [[nodiscard]] auto finishEmotionCalibration() -> bool override
+    {
+        throwIfEnabled(throwOnEmotionCalibration);
+        emotionCalibrationBegun = false;
+        return emotionCalibrationFinished;
+    }
+
+    void cancelEmotionCalibration() override
+    {
+        throwIfEnabled(throwOnEmotionCalibration);
+        emotionCalibrationBegun = false;
+    }
+
+    void clearEmotionCalibration() override
+    {
+        throwIfEnabled(throwOnEmotionCalibration);
+        emotionCalibrationCleared = true;
+    }
+
+    [[nodiscard]] auto getEmotionCalibrationProgress() const -> EmotionCalibrationProgress override
+    {
+        throwIfEnabled(throwOnEmotionCalibration);
+        return emotionCalibrationProgress;
+    }
+
+    [[nodiscard]] auto getEmotionCalibrationDiagnostics() const
+        -> EmotionCalibrationDiagnostics override
+    {
+        throwIfEnabled(throwOnEmotionCalibration);
+        return emotionCalibrationDiagnostics;
+    }
+
+    [[nodiscard]] auto saveEmotionCalibrationProfile(
+        const std::string& path
+    ) const -> bool override
+    {
+        static_cast<void>(path);
+        throwIfEnabled(throwOnEmotionCalibration);
+        return emotionProfileSaved;
+    }
+
+    [[nodiscard]] auto loadEmotionCalibrationProfile(
+        const std::string& path
+    ) -> bool override
+    {
+        static_cast<void>(path);
+        throwIfEnabled(throwOnEmotionCalibration);
+        return emotionProfileLoaded;
     }
 
 private:
