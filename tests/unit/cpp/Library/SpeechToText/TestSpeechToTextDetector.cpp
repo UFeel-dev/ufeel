@@ -65,7 +65,7 @@ auto fakeDevice(
         return nullptr;
     }
 
-    return &devices[static_cast<std::size_t>(device)];
+    return &devices.at(static_cast<std::size_t>(device));
 }
 
 auto capturedSamples(

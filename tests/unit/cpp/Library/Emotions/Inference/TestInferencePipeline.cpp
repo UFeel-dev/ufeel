@@ -87,8 +87,8 @@ TEST(
     const auto prediction = pipeline.predict(loadFaceFrame());
 
     ASSERT_TRUE(prediction.has_value());
-    ASSERT_EQ(prediction->features.size(), outputs.featureSize);
-    EXPECT_TRUE(std::ranges::all_of(prediction->features, [](float value) -> bool {
+    ASSERT_EQ(prediction.value().features.size(), outputs.featureSize);
+    EXPECT_TRUE(std::ranges::all_of(prediction.value().features, [](float value) -> bool {
         return std::isfinite(value);
     }));
 }
@@ -102,8 +102,8 @@ TEST(
     const auto prediction = pipeline.predict(loadFaceFrame());
 
     ASSERT_TRUE(prediction.has_value());
-    EXPECT_EQ(prediction->probabilities.size(), bundledClassCount());
-    EXPECT_TRUE(prediction->features.empty());
+    EXPECT_EQ(prediction.value().probabilities.size(), bundledClassCount());
+    EXPECT_TRUE(prediction.value().features.empty());
 }
 
 TEST(

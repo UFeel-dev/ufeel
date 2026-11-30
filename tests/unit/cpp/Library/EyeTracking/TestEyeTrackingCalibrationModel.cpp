@@ -1,3 +1,4 @@
+#include "EyeTracking/EyeGazeDirection.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 
 #include <array>
@@ -469,19 +470,19 @@ TEST_F(
 {
     auto model = EyeTrackingCalibrationModel::fit(makeGridTargets());
     ASSERT_TRUE(model.has_value());
-    model->setGazeRange(
+    model.value().setGazeRange(
         EyeGazeRange{.neutralX = 0.01, .neutralY = -0.02, .rangeX = 0.1, .rangeY = 0.06}
     );
-    ASSERT_TRUE(model->save(profilePath().string()));
+    ASSERT_TRUE(model.value().save(profilePath().string()));
 
     EyeTrackingCalibrationModel loaded;
     ASSERT_TRUE(loaded.load(profilePath().string()));
     ASSERT_TRUE(loaded.gazeRange().has_value());
-    EXPECT_DOUBLE_EQ(loaded.gazeRange()->neutralY, -0.02);
-    EXPECT_DOUBLE_EQ(loaded.gazeRange()->rangeX, 0.1);
+    EXPECT_DOUBLE_EQ(loaded.gazeRange().value().neutralY, -0.02);
+    EXPECT_DOUBLE_EQ(loaded.gazeRange().value().rangeX, 0.1);
 
-    model->setGazeRange(std::nullopt);
-    ASSERT_TRUE(model->save(profilePath().string()));
+    model.value().setGazeRange(std::nullopt);
+    ASSERT_TRUE(model.value().save(profilePath().string()));
     ASSERT_TRUE(loaded.load(profilePath().string()));
     EXPECT_FALSE(loaded.gazeRange().has_value());
 

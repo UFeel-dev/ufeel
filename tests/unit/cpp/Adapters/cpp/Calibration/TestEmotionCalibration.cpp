@@ -215,7 +215,7 @@ TEST_F(
     EXPECT_EQ(result.outcome, ufeel::CalibrationOutcome::Failed);
     ASSERT_TRUE(result.diagnostics.has_value());
     EXPECT_EQ(
-        result.diagnostics->failureReason,
+        result.diagnostics.value().failureReason,
         ufeel::EmotionCalibrationFailureReason::IndistinctExpressions
     );
     EXPECT_FALSE(presenter.visible);
@@ -238,7 +238,8 @@ TEST_F(
     EXPECT_EQ(result.outcome, ufeel::CalibrationOutcome::Failed);
     ASSERT_TRUE(result.diagnostics.has_value());
     EXPECT_EQ(
-        result.diagnostics->failureReason, ufeel::EmotionCalibrationFailureReason::UnsupportedModel
+        result.diagnostics.value().failureReason,
+        ufeel::EmotionCalibrationFailureReason::UnsupportedModel
     );
     EXPECT_TRUE(presenter.emotions.empty());
     EXPECT_FALSE(emotionsPinned());
