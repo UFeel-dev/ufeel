@@ -4,9 +4,11 @@ namespace UFeel
 {
     public enum SpeechToTextStatus
     {
-        Disabled = 0,
-        NoSpeech = 1,
-        Valid = 2,
+        InternalError = 0,
+        UnsupportedFeature = 2,
+        Disabled = 3,
+        Valid = 7,
+        NoSpeech = 8,
     }
 
     /// <summary>The native side clears the text 3 s after the last recognized speech.</summary>

@@ -1,6 +1,7 @@
 #include "Utils/FrameChecker.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
+#include "opencv2/core/matx.hpp"
 #include "opencv2/core/types.hpp"
 
 #include <gtest/gtest.h>
@@ -68,4 +69,32 @@ TEST(
 
     checker.setResult(84);
     EXPECT_EQ(checker.getResult(), 84);
+}
+
+TEST(
+    FrameCheckerTest, ComparesOnlyTheVisiblePixelsOfRegions
+)
+{
+    FrameChecker<int> checker;
+    const cv::Mat first(4, 5, CV_8UC3, cv::Scalar(1, 2, 3));
+    const cv::Mat second(4, 5, CV_8UC3, cv::Scalar(9, 9, 9));
+    first(cv::Rect(0, 0, 3, 3)).setTo(cv::Scalar(5, 6, 7));
+    second(cv::Rect(1, 1, 3, 3)).setTo(cv::Scalar(5, 6, 7));
+
+    checker.setFrame(first(cv::Rect(0, 0, 3, 3)));
+
+    EXPECT_TRUE(checker.isFrameIdentical(second(cv::Rect(1, 1, 3, 3))));
+}
+
+TEST(
+    FrameCheckerTest, DetectsAChangeInTheLastByteOfARow
+)
+{
+    FrameChecker<int> checker;
+    cv::Mat frame(3, 3, CV_8UC3, cv::Scalar(4, 4, 4));
+    checker.setFrame(frame);
+
+    frame.at<cv::Vec3b>(1, 2) = cv::Vec3b(4, 4, 5);
+
+    EXPECT_FALSE(checker.isFrameIdentical(frame));
 }

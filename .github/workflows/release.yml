@@ -51,6 +51,7 @@ jobs:
             echo "tag=$tag"
             echo "prerelease=$prerelease"
             echo "archive=ufeel-$tag-linux-x86_64.tar.gz"
+            echo "debug-archive=ufeel-$tag-linux-x86_64-debug.tar.gz"
           } >> "$GITHUB_OUTPUT"
 
       - name: Fetch third-party Git LFS files
@@ -74,9 +75,12 @@ jobs:
         env:
           TAG: ${{ steps.version.outputs.tag }}
           ARCHIVE: ${{ steps.version.outputs.archive }}
+          DEBUG_ARCHIVE: ${{ steps.version.outputs.debug-archive }}
         run: |
-          tar -czf "$ARCHIVE" -C package \
+          tar -czf "$ARCHIVE" -C package --exclude=release/.debug \
             --transform "s|^release|ufeel-$TAG-linux-x86_64|" release
+          tar -czf "$DEBUG_ARCHIVE" -C package \
+            --transform "s|^release|ufeel-$TAG-linux-x86_64|" release/.debug
 
       - name: Publish release
         if: ${{ !env.ACT }}
@@ -85,6 +89,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.version.outputs.tag }}
           ARCHIVE: ${{ steps.version.outputs.archive }}
+          DEBUG_ARCHIVE: ${{ steps.version.outputs.debug-archive }}
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           git config user.name "github-actions[bot]"
@@ -93,7 +98,7 @@ jobs:
           git push origin "refs/tags/$TAG"
           options=(--verify-tag --title "$TAG" --generate-notes)
           [[ "$PRERELEASE" == true ]] && options+=(--prerelease)
-          if ! gh release create "$TAG" "$ARCHIVE" "${options[@]}"; then
+          if ! gh release create "$TAG" "$ARCHIVE" "$DEBUG_ARCHIVE" "${options[@]}"; then
             git push --delete origin "refs/tags/$TAG"
             exit 1
           fi

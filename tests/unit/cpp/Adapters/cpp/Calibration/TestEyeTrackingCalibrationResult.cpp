@@ -1,3 +1,4 @@
+#include "ufeel/Calibration/CalibrationOutcome.hpp"
 #include "ufeel/Calibration/EyeTrackingCalibrationResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 

@@ -10,6 +10,8 @@ namespace ufeel
 
 enum class HeartRateStatus : std::uint8_t
 {
+    InternalError = UFEEL_HEARTRATE_STATUS_INTERNAL_ERROR,
+    UnsupportedFeature = UFEEL_HEARTRATE_STATUS_UNSUPPORTED_FEATURE,
     JsonParseError = UFEEL_HEARTRATE_STATUS_JSON_PARSE_ERROR,
     JsonParseOutOfRange = UFEEL_HEARTRATE_STATUS_JSON_PARSE_OUT_OF_RANGE,
     RequestFailed = UFEEL_HEARTRATE_STATUS_REQUEST_FAILED,

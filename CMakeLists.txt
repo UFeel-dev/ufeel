@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(ufeel_detection_library LANGUAGES CXX)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" UFEEL_VERSION LIMIT_COUNT 1)
+string(STRIP "${UFEEL_VERSION}" UFEEL_VERSION)
+if(NOT UFEEL_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)(-[0-9A-Za-z.-]+)?$")
+    message(FATAL_ERROR "VERSION must be MAJOR.MINOR.PATCH[-PRERELEASE], got '${UFEEL_VERSION}'")
+endif()
+
+project(ufeel_detection_library VERSION "${CMAKE_MATCH_1}" LANGUAGES CXX)
 
 add_link_options("-Wl,--disable-new-dtags")
 
@@ -18,6 +24,9 @@ option(UFEEL_ENABLE_EMOTIONS "Build emotion detection support" ON)
 option(UFEEL_ENABLE_EYE_TRACKING "Build eye tracking support" ON)
 option(UFEEL_ENABLE_SPEECH_TO_TEXT "Build speech-to-text support" ON)
 option(UFEEL_ENABLE_HEART_RATE "Build heart-rate support" ON)
+option(UFEEL_SPLIT_DEBUG_INFO "Package the wrapper debug info in .debug/ instead of the library" ON)
+set(UFEEL_SPEECH_LANGUAGES "all" CACHE STRING
+    "Vosk model languages to package, semicolon-separated (e.g. fr;en-us), or all")
 
 if(ENABLE_CLANG_TIDY)
     find_program(CLANG_TIDY_EXE NAMES clang-tidy)
@@ -193,6 +202,7 @@ endif()
 
 add_library(ufeel_detection_library STATIC
     ${LIBRARY_DIR}/src/DataProcessor.cpp
+    ${LIBRARY_DIR}/src/Utils/VideoFileReader.cpp
 )
 
 set(UFEEL_FEATURE_TARGETS)
@@ -249,13 +259,17 @@ target_link_libraries(ufeel_detection_library
         $<$<BOOL:${UFEEL_ENABLE_HEART_RATE}>:ufeel_feature_heart_rate>
 )
 
-target_compile_definitions(ufeel_detection_library
-    PUBLIC
+add_library(ufeel_feature_flags INTERFACE)
+
+target_compile_definitions(ufeel_feature_flags
+    INTERFACE
         UFEEL_ENABLE_EMOTIONS=$<BOOL:${UFEEL_ENABLE_EMOTIONS}>
         UFEEL_ENABLE_EYE_TRACKING=$<BOOL:${UFEEL_ENABLE_EYE_TRACKING}>
         UFEEL_ENABLE_SPEECH_TO_TEXT=$<BOOL:${UFEEL_ENABLE_SPEECH_TO_TEXT}>
         UFEEL_ENABLE_HEART_RATE=$<BOOL:${UFEEL_ENABLE_HEART_RATE}>
 )
+
+target_link_libraries(ufeel_detection_library PUBLIC ufeel_feature_flags)
 
 if(UFEEL_ENABLE_EMOTIONS)
     target_link_libraries(ufeel_feature_emotions
@@ -415,7 +429,18 @@ if(UFEEL_ENABLE_EYE_TRACKING)
     install(DIRECTORY "${MODELS_DIR}/EyeTracking/" DESTINATION models/EyeTracking)
 endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
-    install(DIRECTORY "${MODELS_DIR}/SpeechToText/" DESTINATION models/SpeechToText)
+    if(UFEEL_SPEECH_LANGUAGES STREQUAL "all")
+        install(DIRECTORY "${MODELS_DIR}/SpeechToText/" DESTINATION models/SpeechToText)
+    else()
+        foreach(language IN LISTS UFEEL_SPEECH_LANGUAGES)
+            file(GLOB speech_models LIST_DIRECTORIES true
+                "${MODELS_DIR}/SpeechToText/vosk-model-small-${language}-[0-9]*")
+            if(NOT speech_models)
+                message(FATAL_ERROR "No speech model for '${language}' in ${MODELS_DIR}/SpeechToText")
+            endif()
+            install(DIRECTORY ${speech_models} DESTINATION models/SpeechToText)
+        endforeach()
+    endif()
 endif()
 
 add_subdirectory(Adapters)

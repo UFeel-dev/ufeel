@@ -13,6 +13,12 @@ struct FaceCropSettings
     bool alignEyes = true;
 };
 
+struct CroppedFace
+{
+    cv::Mat image;
+    cv::Rect2f box;
+};
+
 [[nodiscard]] auto cropFace(
     const cv::Mat& image, const FaceDetection& face, int size, const FaceCropSettings& settings
 ) -> std::optional<cv::Mat>;
@@ -24,6 +30,7 @@ public:
     FaceCrop(FaceDetector detector, int size, FaceCropSettings settings = {});
 
     [[nodiscard]] auto operator()(const cv::Mat& image) -> std::optional<cv::Mat>;
+    [[nodiscard]] auto crop(const cv::Mat& image) -> std::optional<CroppedFace>;
 
 private:
 

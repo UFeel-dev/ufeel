@@ -421,6 +421,50 @@ auto EyeTrackingDetector::process(
     return result_;
 }
 
+auto EyeTrackingDetector::preview(
+    const cv::Mat& frame, Clock::time_point now
+) -> EyeTrackingResult
+{
+    auto saved = trackingState();
+    try
+    {
+        auto result = processFrame(frame, now);
+        restoreTrackingState(std::move(saved));
+        return result;
+    }
+    catch (...)
+    {
+        restoreTrackingState(std::move(saved));
+        throw;
+    }
+}
+
+auto EyeTrackingDetector::trackingState() const -> TrackingState
+{
+    return {
+        .calibrationTargets = calibrationTargets_,
+        .calibrationGazeSamples = calibrationGazeSamples_,
+        .gazeEstimator = gazeEstimator_,
+        .blinkTracker = blinkTracker_,
+        .gazeDirection = gazeDirection_,
+        .heldResult = heldResult_,
+        .result = result_,
+    };
+}
+
+void EyeTrackingDetector::restoreTrackingState(
+    TrackingState state
+)
+{
+    calibrationTargets_ = std::move(state.calibrationTargets);
+    calibrationGazeSamples_ = std::move(state.calibrationGazeSamples);
+    gazeEstimator_ = state.gazeEstimator;
+    blinkTracker_ = state.blinkTracker;
+    gazeDirection_ = std::move(state.gazeDirection);
+    heldResult_ = state.heldResult;
+    result_ = state.result;
+}
+
 auto EyeTrackingDetector::processFrame(
     const cv::Mat& frame, Clock::time_point now
 ) -> EyeTrackingResult

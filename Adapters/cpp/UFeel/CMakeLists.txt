@@ -38,6 +38,7 @@ add_library(ufeel_cpp STATIC
     src/Model/Status.cpp
     src/Native/Error.cpp
     src/Native/Processor.cpp
+    src/Native/Version.cpp
     src/Pipeline/EyeTrackingSmoother.cpp
     src/Pipeline/FeatureDemand.cpp
     src/Pipeline/FeatureScheduler.cpp

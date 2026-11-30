@@ -13,6 +13,7 @@
 #include "opencv2/core/mat.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -118,6 +119,9 @@ public:
     bool throwOnEyeTracking = false;
     bool throwOnSpeech = false;
     bool throwOnHeartRate = false;
+    std::vector<std::string> speechVocabulary;
+    DataProcessorStatus speechVocabularyStatus = DataProcessorStatus::Ok;
+    std::chrono::milliseconds speechClearDelay{-1};
     bool throwOnEyeTrackingCalibration = false;
     float headWeight = -1.0F;
     bool throwUnknownOnEyeTrackingCalibration = false;
@@ -127,6 +131,28 @@ public:
     ) const -> bool override
     {
         return (detectionType & unsupportedFeatures) == 0;
+    }
+
+    [[nodiscard]] auto supportedDetections() const -> std::uint32_t override
+    {
+        constexpr std::uint32_t all = Emotions | EyeTracking | Speech | HeartRate;
+        return all & ~unsupportedFeatures;
+    }
+
+    auto setSpeechVocabulary(
+        const std::vector<std::string>& phrases
+    ) -> DataProcessorStatus override
+    {
+        speechVocabulary = phrases;
+        return speechVocabularyStatus;
+    }
+
+    auto setSpeechClearDelay(
+        std::chrono::milliseconds delay
+    ) -> DataProcessorStatus override
+    {
+        speechClearDelay = delay;
+        return DataProcessorStatus::Ok;
     }
 
     auto update(
@@ -151,6 +177,20 @@ public:
     {
         static_cast<void>(detectionType);
         static_cast<void>(inputFrame);
+        return updateStatus;
+    }
+
+    auto updateFromCurrentFrame(
+        std::uint32_t detectionType
+    ) -> DataProcessorStatus override
+    {
+        if (hasDetection(detectionType, Emotions) || hasDetection(detectionType, EyeTracking))
+        {
+            if (frame.empty())
+            {
+                return DataProcessorStatus::FrameUnavailable;
+            }
+        }
         return updateStatus;
     }
 

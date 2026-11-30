@@ -90,7 +90,7 @@ auto PackageLayout::fromRoot(
         models = root;
     }
 
-    auto speechModel = findSpeechModel(models, language).value_or(models);
+    auto speechModel = findSpeechModel(models, language).value_or(std::filesystem::path());
 
     return {
         .rootDirectory = std::move(root),

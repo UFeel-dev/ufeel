@@ -7,6 +7,7 @@
 #include "opencv2/core/mat.hpp"
 #include "ufeel.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -30,19 +31,27 @@ using ufeel::internal::WrapperAllocator;
 namespace
 {
 
+void freePairs(
+    UFeelPair* pairs, int32_t count
+)
+{
+    if (pairs == nullptr)
+    {
+        return;
+    }
+    for (auto& pair : std::span<UFeelPair>(pairs, static_cast<std::size_t>(count)))
+    {
+        std::free(pair.name);
+    }
+    delete[] pairs;
+}
+
 void clearEmotionPayload(
     UFeelEmotionsResult& result
 )
 {
-    if (result.emotions != nullptr)
-    {
-        for (int32_t index = 0; index < result.count; ++index)
-        {
-            std::free(result.emotions[index].name);
-        }
-        delete[] result.emotions;
-    }
-
+    freePairs(result.emotions, result.count);
+    freePairs(result.scores, result.scoreCount);
     result = {};
 }
 
@@ -116,6 +125,41 @@ auto convertEmotionsResultToUFeelPair(
     }
 
     return output.release();
+}
+
+auto fillEmotionsResult(
+    const EmotionResult& source, UFeelEmotionsResult& target, WrapperAllocator& allocator
+) -> bool
+{
+    target.emotions = convertEmotionsResultToUFeelPair(source.emotions, allocator);
+    if (!source.emotions.empty() && target.emotions == nullptr)
+    {
+        target.status = UFEEL_EMOTIONS_STATUS_INTERNAL_ERROR;
+        return false;
+    }
+    target.count = static_cast<int32_t>(source.emotions.size());
+
+    target.scores = convertEmotionsResultToUFeelPair(source.scores, allocator);
+    if (!source.scores.empty() && target.scores == nullptr)
+    {
+        target.status = UFEEL_EMOTIONS_STATUS_INTERNAL_ERROR;
+        return false;
+    }
+    target.scoreCount = static_cast<int32_t>(source.scores.size());
+
+    if (source.face)
+    {
+        target.hasFace = 1;
+        target.face = {
+            .x = source.face->x,
+            .y = source.face->y,
+            .width = source.face->width,
+            .height = source.face->height,
+        };
+    }
+
+    target.status = toUFeelEmotionsStatus(source.status);
+    return true;
 }
 
 } // namespace
@@ -200,15 +244,10 @@ auto ufeel_get_emotions_result(
 
             const auto& emotionResult = processor->processor->getEmotions();
 
-            result->emotions =
-                convertEmotionsResultToUFeelPair(emotionResult.emotions, *processor->allocator);
-            if (!emotionResult.emotions.empty() && result->emotions == nullptr)
+            if (!fillEmotionsResult(emotionResult, *result, *processor->allocator))
             {
                 return UFEEL_STATUS_INTERNAL_ERROR;
             }
-
-            result->count = static_cast<int32_t>(emotionResult.emotions.size());
-            result->status = toUFeelEmotionsStatus(emotionResult.status);
             if (emotionResult.status == EmotionStatus::Valid)
             {
                 return UFEEL_STATUS_OK;
@@ -222,7 +261,9 @@ auto ufeel_get_emotions_result(
 }
 
 void ufeel_get_emotions_result_from_frame(
-    UFeelProcessor* processor, UFeelFrame* frame, void (*handler)(UFeelEmotionsResult* emotions)
+    UFeelProcessor* processor,
+    const UFeelFrame* frame,
+    void (*handler)(UFeelEmotionsResult* emotions)
 )
 {
     guardedVoid("ufeel_get_emotions_result_from_frame", [processor, frame, handler] -> void {
@@ -251,17 +292,11 @@ void ufeel_get_emotions_result_from_frame(
         }
         const auto emotionResult = processor->processor->getEmotionsFromFrame(frameConverted);
 
-        result->emotions =
-            convertEmotionsResultToUFeelPair(emotionResult.emotions, *processor->allocator);
-        if (!emotionResult.emotions.empty() && result->emotions == nullptr)
+        if (!fillEmotionsResult(emotionResult, *result, *processor->allocator))
         {
+            clearEmotionPayload(*result);
             result->status = UFEEL_EMOTIONS_STATUS_INTERNAL_ERROR;
-            handler(result.get());
-            return;
         }
-
-        result->count = static_cast<int32_t>(emotionResult.emotions.size());
-        result->status = toUFeelEmotionsStatus(emotionResult.status);
 
         handler(result.get());
     });

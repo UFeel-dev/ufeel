@@ -9,6 +9,7 @@ add_library(ufeel_wrapper SHARED
 target_compile_definitions(ufeel_wrapper
     PRIVATE
         UFEEL_BUILDING_LIBRARY
+        UFEEL_VERSION="${UFEEL_VERSION}"
 )
 
 target_include_directories(ufeel_wrapper

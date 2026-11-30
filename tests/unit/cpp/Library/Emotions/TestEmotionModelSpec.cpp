@@ -115,8 +115,8 @@ TEST(
     )));
 
     ASSERT_TRUE(spec.features.has_value());
-    EXPECT_EQ(spec.features->name, "embedding");
-    EXPECT_EQ(spec.features->size, 32U);
+    EXPECT_EQ(spec.features.value().name, "embedding");
+    EXPECT_EQ(spec.features.value().size, 32U);
     EXPECT_EQ(spec.modelId, "abc123");
     EXPECT_TRUE(supportsEmotionCalibration(spec));
 }

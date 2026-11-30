@@ -18,7 +18,8 @@ target_link_libraries(my_app PRIVATE ufeel::ufeel)
 ```cpp
 #include "ufeel/UFeel.hpp"
 
-ufeel::Processor processor(ufeel::PackageLayout::fromRoot(packageDirectory, ufeel::SpeechLanguage::English));
+ufeel::Processor processor(ufeel::PackageLayout::fromRoot(packageDirectory, ufeel::SpeechLanguage::English)); // camera 0
+// or ufeel::FrameSource::videoFile("demo.mp4"), ufeel::FrameSource::external() with session.submitFrame(frame)
 const auto eyeTrackingProfiles = ufeel::EyeTrackingCalibrationProfileStore::createDefault();
 const auto emotionProfiles = ufeel::EmotionCalibrationProfileStore::createDefault();
 const ufeel::ProfileLoadResult eyeTrackingProfile = eyeTrackingProfiles.load(processor);
@@ -32,6 +33,7 @@ std::optional<ufeel::Emotion> dominant = session.latest()->emotions.dominant();
 
 std::vector<ufeel::Microphone> microphones = session.microphones().get();
 session.selectMicrophone(microphones.at(0).id); // "": default microphone
+session.execute([](ufeel::Processor& processor) { return processor.setSpeechVocabulary({"turn on the light"}); });
 session.setSpeechToTextEnabled(true);
 
 ufeel::EyeTrackingCalibration eyeTrackingCalibration(session, eyeTrackingPresenter, &eyeTrackingProfiles);
@@ -49,7 +51,8 @@ const bool profileRemoved = emotionProfiles.remove(); // false when a profile fi
 
 | Type | Role |
 | --- | --- |
-| `Processor` | Native handle and results. Not thread-safe. |
+| `Processor` | Native handle and results. Not thread-safe. Throws at creation when the library version is incompatible (`requiredNativeVersion`). |
+| `FrameSource` | Camera, video file (played at its frame rate) or frames submitted to the session. |
 | `Session` | Runs the processor on a thread: `latest()` snapshot, `execute()` commands. |
 | `FeatureDemand` | Features that run: pinned, or requested in the last 2 s. |
 | `FeatureScheduler` | Per-feature intervals, one image feature per frame. |

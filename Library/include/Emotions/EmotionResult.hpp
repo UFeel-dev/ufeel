@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 
 enum class EmotionStatus : std::uint8_t
@@ -14,10 +15,23 @@ enum class EmotionStatus : std::uint8_t
     Calibrating,
 };
 
+/** Normalized to the frame (0..1, origin top-left). */
+struct EmotionFaceBox
+{
+    float x = 0.0F;
+    float y = 0.0F;
+    float width = 0.0F;
+    float height = 0.0F;
+
+    auto operator==(const EmotionFaceBox& other) const -> bool = default;
+};
+
 struct EmotionResult
 {
     EmotionStatus status = EmotionStatus::FrameUnavailable;
     std::map<std::string, float> emotions;
+    std::map<std::string, float> scores;
+    std::optional<EmotionFaceBox> face;
 
     [[nodiscard]] auto facePresent() const -> bool
     {

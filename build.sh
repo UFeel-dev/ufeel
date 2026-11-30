@@ -9,6 +9,7 @@ readonly CACHE_ROOT="${ROOT_DIR}/.cache"
 readonly DEPS_SCRIPT="${ROOT_DIR}/build-deps.sh"
 readonly CSHARP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/csharp/UFeel.TestHarness"
 readonly CPP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/cpp"
+readonly CSHARP_TESTS_PROJECT="${ROOT_DIR}/tests/unit/csharp/UFeel.Core.Tests"
 readonly GENERATOR="Ninja"
 readonly C_COMPILER="clang-22"
 readonly CXX_COMPILER="clang++-22"
@@ -19,6 +20,7 @@ clean=false
 command=""
 declare -a cmake_extra=()
 declare -a adapters=()
+declare -a speech_languages=()
 declare -A feature_state=(
     [emotions]=ON
     [eye-tracking]=ON
@@ -46,6 +48,7 @@ Commands:
   test-unit               Run C++ unit tests
   test-integration        Run C++ integration tests
   test-e2e                Run C++ end-to-end tests (hardware: camera, microphone, ports)
+  test-csharp             Build and package the library, then run the C# adapter tests against it
   test-harness            Build and run the interactive test harness (C#, or --adapter cpp)
   test-feature-matrix     Build, package and test every feature configuration
   coverage                Run all native tests and generate coverage
@@ -64,6 +67,7 @@ Options:
   --without FEATURE       Disable this feature (repeatable)
   --all-features          Enable every feature
   --adapter ADAPTER       Also package this language adapter (repeatable)
+  --speech-language LANG  Package only this speech model language, e.g. fr or en-us (repeatable)
   -h, --help              Show this help
 
 Features:
@@ -212,13 +216,21 @@ parse_args()
             --adapter=*)
                 add_adapter "${1#*=}"
                 ;;
+            --speech-language)
+                (($# >= 2)) || error "--speech-language requires a language"
+                speech_languages+=("$2")
+                shift
+                ;;
+            --speech-language=*)
+                speech_languages+=("${1#*=}")
+                ;;
             --)
                 shift
                 cmake_extra+=("$@")
                 break
                 ;;
             configure|build|package|all|test|clean|deps|format|check-format|lint|fix|include-fix|\
-            test-unit|test-integration|test-e2e|test-harness|\
+            test-unit|test-integration|test-e2e|test-harness|test-csharp|\
             test-feature-matrix|coverage)
                 [[ -z "$command" ]] || error "only one command may be specified"
                 command="$1"
@@ -283,8 +295,7 @@ feature_options()
 
 runtime_path()
 {
-    local build_directory="$1"
-    local package_directory="${2:-}"
+    local package_directory="${1:-}"
     local -a paths=()
     if [[ -n "$package_directory" ]]; then
         paths+=("$package_directory/dependencies")
@@ -357,6 +368,15 @@ configure_project()
         "${launcher[@]}" "$@"
 }
 
+speech_languages_value()
+{
+    if ((${#speech_languages[@]})); then
+        (IFS=';'; printf '%s' "${speech_languages[*]}")
+    else
+        printf all
+    fi
+}
+
 configure()
 {
     local directory="${1:-$(build_dir "$configuration")}"
@@ -367,6 +387,7 @@ configure()
         "-DCMAKE_BUILD_TYPE=$configuration" \
         -DUFEEL_BUILD_TESTS=OFF \
         "-DUFEEL_ADAPTERS=$(IFS=';'; printf '%s' "${adapters[*]}")" \
+        "-DUFEEL_SPEECH_LANGUAGES=$(speech_languages_value)" \
         "${options[@]}" "${cmake_extra[@]}"
 }
 
@@ -418,11 +439,25 @@ csharp_test_harness()
         --configuration "$configuration"
 
     run_with_environment UFEEL_PACKAGE_PATH "$package_directory/libufeel_wrapper.so" \
-        env LD_LIBRARY_PATH="$(runtime_path "$(build_dir "$configuration")" "$package_directory")" \
+        env LD_LIBRARY_PATH="$(runtime_path "$package_directory")" \
         dotnet run \
             --project "$CSHARP_TEST_HARNESS_PROJECT" \
             --configuration "$configuration" \
             --no-build
+}
+
+test_csharp()
+{
+    local package_directory
+    package_directory="$(package_dir "$configuration")"
+
+    [[ -f "$(build_dir "$configuration")/build.ninja" ]] || configure
+    build
+    package
+
+    run_with_environment UFEEL_PACKAGE_DIR "$package_directory" \
+        env LD_LIBRARY_PATH="$package_directory:$(runtime_path "$package_directory")" \
+        dotnet test "$CSHARP_TESTS_PROJECT" --configuration "$configuration"
 }
 
 cpp_test_harness()
@@ -459,9 +494,9 @@ run_native_tests()
     local directory="$BUILD_ROOT/tests"
     configure_test_build "$directory"
     build "$directory"
-    run_with_environment LD_LIBRARY_PATH "$(runtime_path "$directory")" \
+    run_with_environment LD_LIBRARY_PATH "$(runtime_path)" \
         ctest --test-dir "$directory" --output-on-failure "$@" \
-        --parallel "$(nproc - 1)"
+        --parallel "$(nproc --ignore=1)"
 }
 
 test_all()
@@ -496,9 +531,9 @@ run_native_tests_with_coverage()
     build "$directory"
     rm -f "$directory"/coverage-*.profraw
     run_with_environment LLVM_PROFILE_FILE "$directory/coverage-%p.profraw" \
-        env LD_LIBRARY_PATH="$(runtime_path "$directory")" \
+        env LD_LIBRARY_PATH="$(runtime_path)" \
         ctest --test-dir "$directory" --output-on-failure \
-        --parallel "$(nproc - 1)"
+        --parallel "$(nproc --ignore=1)"
     local profdata
     local cov
     profdata="$(command -v llvm-profdata-22 || command -v llvm-profdata)" ||
@@ -541,9 +576,9 @@ test_feature_matrix()
             "${options[@]}"
         run cmake --build "$directory" --parallel
         run cmake --install "$directory" --prefix "$destination"
-        run_with_environment LD_LIBRARY_PATH "$(runtime_path "$directory" "$destination")" \
+        run_with_environment LD_LIBRARY_PATH "$(runtime_path "$destination")" \
             ctest --test-dir "$directory" --label-exclude '^hardware$' --output-on-failure \
-            --parallel "$(nproc - 1)"
+            --parallel "$(nproc --ignore=1)"
     done
 }
 
@@ -591,18 +626,10 @@ static_analysis()
         esac
     done
 
-    if "$apply_fixes"; then
-        local filtered=()
-        for target in "${targets[@]}"; do
-            [[ "$target" != --fix ]] && filtered+=("$target")
-        done
-        targets=("${filtered[@]}")
-    fi
-
     local directory
     if "$include_tests"; then
-        directory="$BUILD_ROOT/coverage"
-        [[ -f "$directory/build.ninja" ]] || run_native_tests_with_coverage
+        directory="$BUILD_ROOT/tests"
+        [[ -f "$directory/build.ninja" ]] || configure_test_build "$directory"
     else
         directory="$(build_dir Release)"
     fi
@@ -656,7 +683,8 @@ lint()
 
 include_fix()
 {
-    local directory="$(build_dir Release)"
+    local directory
+    directory="$(build_dir Release)"
     require_configured "$directory"
     local -a targets=("$ROOT_DIR/Library" "$ROOT_DIR/Wrapper" "$ROOT_DIR/Adapters/cpp")
     (("$#" == 0)) || targets=("$@")
@@ -688,6 +716,7 @@ dispatch()
         test-integration) test_integration ;;
         test-e2e) test_e2e ;;
         test-harness) test_harness ;;
+        test-csharp) test_csharp ;;
         test-feature-matrix) test_feature_matrix ;;
         coverage) run_native_tests_with_coverage ;;
         *) error "unsupported command '$command'" ;;
@@ -704,6 +733,7 @@ case "$command" in
     test-unit|test-integration|test-e2e|coverage) require_commands cmake ctest ;;
     test) require_commands cmake ctest ;;
     test-harness) require_commands cmake ;;
+    test-csharp) require_commands cmake dotnet ;;
     test-feature-matrix) require_commands cmake ctest ;;
     *) require_commands cmake ;;
 esac

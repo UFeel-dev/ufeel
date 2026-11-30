@@ -1,6 +1,7 @@
 #include "Adapters/cpp/TestSupport/FakeProcessor.hpp"
 #include "Adapters/cpp/TestSupport/TemporaryDirectory.hpp"
 #include "ufeel/Configuration/EyeTrackingCalibrationProfileStore.hpp"
+#include "ufeel/Configuration/ProfileStorage.hpp"
 
 #include <cstdlib>
 #include <filesystem>

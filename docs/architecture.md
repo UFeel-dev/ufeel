@@ -40,6 +40,7 @@ flowchart TD
 Each domain (emotions, eye tracking, speech to text, heart rate) is toggled by a `UFEEL_ENABLE_*` CMake option, defined in [CMakeLists.txt](../CMakeLists.txt) and documented in the [README](../README.md#selecting-features). Rules:
 
 - Guard domain code with `#if UFEEL_ENABLE_<DOMAIN>`.
+- Targets that include `DataProcessor.hpp` link `ufeel_detection_library` or `ufeel_feature_flags`.
 - The C ABI must keep every symbol and return `UFEEL_STATUS_UNSUPPORTED_FEATURE` for disabled domains.
 - The package only ships the models and runtime libraries of enabled domains.
 
@@ -58,4 +59,4 @@ Each domain (emotions, eye tracking, speech to text, heart rate) is toggled by a
 
 ## Output
 
-`./build.sh all` builds in `build/` and installs the package to `package/release` (or `package/debug`). The package holds `libufeel_wrapper.so`, `include/ufeel.h`, `models/`, `dependencies/` and, when requested, `adapters/<name>/`.
+`./build.sh all` builds in `build/` and installs the package to `package/release` (or `package/debug`). The package holds `libufeel_wrapper.so`, its debug info in `.debug/`, `include/ufeel.h`, `models/`, `dependencies/` and, when requested, `adapters/<name>/`.

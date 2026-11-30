@@ -71,14 +71,12 @@ resolve_wayland()
     if [[ "$display" = /* ]]; then
         WAYLAND_SOCKET="$display"
         WAYLAND_RUNTIME_DIR="$(dirname "$display")"
-        WAYLAND_DISPLAY_NAME="$(basename "$display")"
         WAYLAND_XDG_RUNTIME_DIR="${runtime:-$WAYLAND_RUNTIME_DIR}"
     else
         [[ -n "$runtime" ]] || return 1
 
         WAYLAND_RUNTIME_DIR="$runtime"
         WAYLAND_SOCKET="$runtime/$display"
-        WAYLAND_DISPLAY_NAME="$display"
         WAYLAND_XDG_RUNTIME_DIR="$runtime"
     fi
 
@@ -297,10 +295,23 @@ docker run \
             fi
         done
 
+        restore_ownership()
+        {
+            local owner
+            owner="$(stat -c %u:%g /mnt)"
+            if [[ "$owner" != 0:0 ]]; then
+                find /mnt -xdev -user 0 -exec chown -h "$owner" {} +
+            fi
+        }
+
+        trap restore_ownership EXIT
+        trap "exit 130" INT
+        trap "exit 143" TERM
+
         if (($#)); then
-            exec "$@"
+            "$@"
         else
-            exec bash
+            bash
         fi
     ' \
     -- "$@"

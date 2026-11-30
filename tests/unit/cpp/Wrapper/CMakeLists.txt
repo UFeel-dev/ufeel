@@ -40,6 +40,7 @@ target_link_libraries(
     PRIVATE
         GTest::gtest_main
         ufeel_wrapper
+        ufeel_feature_flags
         "${OPENCV_DIR}/lib/libopencv_core.so"
 )
 

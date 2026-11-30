@@ -24,11 +24,35 @@ using ufeel::internal::toUFeelStatus;
 namespace
 {
 
+auto toUFeelEyeTrackingStatus(
+    EyeTrackingStatus status
+) -> int32_t
+{
+    switch (status)
+    {
+    case EyeTrackingStatus::NotCalibrated:
+        return UFEEL_EYE_TRACKING_STATUS_NOT_CALIBRATED;
+    case EyeTrackingStatus::FaceUnavailable:
+        return UFEEL_EYE_TRACKING_STATUS_FACE_UNAVAILABLE;
+    case EyeTrackingStatus::LowQuality:
+        return UFEEL_EYE_TRACKING_STATUS_LOW_QUALITY;
+    case EyeTrackingStatus::Calibrating:
+        return UFEEL_EYE_TRACKING_STATUS_CALIBRATING;
+    case EyeTrackingStatus::Valid:
+        return UFEEL_EYE_TRACKING_STATUS_VALID;
+    case EyeTrackingStatus::Disabled:
+        return UFEEL_EYE_TRACKING_STATUS_DISABLED;
+    case EyeTrackingStatus::FrameUnavailable:
+        return UFEEL_EYE_TRACKING_STATUS_FRAME_UNAVAILABLE;
+    }
+    return UFEEL_EYE_TRACKING_STATUS_INTERNAL_ERROR;
+}
+
 void copyResult(
     const EyeTrackingResult& source, UFeelEyeTrackingResult& target
 )
 {
-    target.status = static_cast<int32_t>(source.status);
+    target.status = toUFeelEyeTrackingStatus(source.status);
     target.x = source.x;
     target.y = source.y;
     target.recordedX = source.recordedX;
@@ -215,7 +239,9 @@ auto ufeel_get_eye_tracking_result(
 }
 
 void ufeel_get_eye_tracking_result_from_frame(
-    UFeelProcessor* processor, UFeelFrame* frame, void (*handler)(UFeelEyeTrackingResult* gaze)
+    UFeelProcessor* processor,
+    const UFeelFrame* frame,
+    void (*handler)(UFeelEyeTrackingResult* eyeTracking)
 )
 {
     guardedVoid("ufeel_get_eye_tracking_result_from_frame", [processor, frame, handler] -> void {
@@ -230,7 +256,7 @@ void ufeel_get_eye_tracking_result_from_frame(
 
         if (processor == nullptr)
         {
-            result->status = UFEEL_GAZE_STATUS_INVALID_PROCESSOR;
+            result->status = UFEEL_EYE_TRACKING_STATUS_INVALID_PROCESSOR;
             handler(result.get());
             return;
         }
@@ -239,7 +265,7 @@ void ufeel_get_eye_tracking_result_from_frame(
 
         if (frameConverted.empty())
         {
-            result->status = UFEEL_GAZE_STATUS_FRAME_UNAVAILABLE;
+            result->status = UFEEL_EYE_TRACKING_STATUS_FRAME_UNAVAILABLE;
             handler(result.get());
             return;
         }

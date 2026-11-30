@@ -68,16 +68,21 @@ RUN apt-get update && \
     cmake --build /tmp/iwyu/build && \
     cmake --install /tmp/iwyu/build
 
-FROM ci AS dev
-
-COPY --from=iwyu /opt/iwyu /usr/local
+FROM ci AS ci-dotnet
 
 RUN apt-get update && \
     apt-get install -y software-properties-common && \
     add-apt-repository ppa:dotnet/backports && \
     apt-get update && \
+    apt-get install -y dotnet-sdk-10.0 && \
+    rm -rf /var/lib/apt/lists/*
+
+FROM ci-dotnet AS dev
+
+COPY --from=iwyu /opt/iwyu /usr/local
+
+RUN apt-get update && \
     apt-get install -y \
-        dotnet-sdk-10.0 \
         llvm-22 \
         clangd-22 \
         lldb-22 \

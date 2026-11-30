@@ -46,7 +46,7 @@ TEST(
     const auto failure = ufeel::EmotionCalibrationResult::failure(diagnostics);
     EXPECT_EQ(failure.outcome, ufeel::CalibrationOutcome::Failed);
     ASSERT_TRUE(failure.diagnostics.has_value());
-    EXPECT_EQ(failure.diagnostics->targetsWithEnoughSamples, 5);
+    EXPECT_EQ(failure.diagnostics.value().targetsWithEnoughSamples, 5);
     EXPECT_EQ(
         failure.message,
         "Failure: Some emotions were not recorded. Repeat emotion calibration.\n"

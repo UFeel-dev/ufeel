@@ -17,6 +17,7 @@ add_executable(
     Model/TestStatus.cpp
     Native/TestError.cpp
     Native/TestProcessor.cpp
+    Native/TestVersion.cpp
     Pipeline/TestEyeTrackingSmoother.cpp
     Pipeline/TestFeatureDemand.cpp
     Pipeline/TestFeatureScheduler.cpp
@@ -37,11 +38,16 @@ target_include_directories(run_cpp_adapter_unit_tests SYSTEM PRIVATE
     "${TFLITE_DIR}/include"
 )
 
+target_compile_definitions(run_cpp_adapter_unit_tests PRIVATE
+    UFEEL_TEST_VERSION="${UFEEL_VERSION}"
+)
+
 target_link_libraries(
     run_cpp_adapter_unit_tests
     PRIVATE
         GTest::gtest_main
         ufeel_cpp
+        ufeel_feature_flags
         "${OPENCV_DIR}/lib/libopencv_core.so"
 )
 

@@ -8,12 +8,15 @@
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Frame.hpp"
+#include "ufeel/Model/FrameSource.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
 #include "ufeel/Model/Status.hpp"
 #include "ufeel/Native/Error.hpp"
+#include "ufeel/Native/Version.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -116,6 +119,7 @@ constexpr auto isKnown(
 {
     switch (status)
     {
+    case EyeTrackingStatus::UnsupportedFeature:
     case EyeTrackingStatus::NotCalibrated:
     case EyeTrackingStatus::FaceUnavailable:
     case EyeTrackingStatus::LowQuality:
@@ -136,6 +140,8 @@ constexpr auto isKnown(
 {
     switch (status)
     {
+    case SpeechToTextStatus::InternalError:
+    case SpeechToTextStatus::UnsupportedFeature:
     case SpeechToTextStatus::Disabled:
     case SpeechToTextStatus::NoSpeech:
     case SpeechToTextStatus::Valid:
@@ -150,6 +156,8 @@ constexpr auto isKnown(
 {
     switch (status)
     {
+    case HeartRateStatus::InternalError:
+    case HeartRateStatus::UnsupportedFeature:
     case HeartRateStatus::JsonParseError:
     case HeartRateStatus::JsonParseOutOfRange:
     case HeartRateStatus::RequestFailed:
@@ -276,21 +284,50 @@ void requirePath(
     }
 }
 
+auto toNative(
+    FrameSourceKind kind
+) -> std::int32_t
+{
+    switch (kind)
+    {
+    case FrameSourceKind::Camera:
+        return UFEEL_FRAME_SOURCE_CAMERA;
+    case FrameSourceKind::VideoFile:
+        return UFEEL_FRAME_SOURCE_VIDEO_FILE;
+    case FrameSourceKind::External:
+        return UFEEL_FRAME_SOURCE_EXTERNAL;
+    }
+    throw std::invalid_argument("Unknown frame source.");
+}
+
 auto createNative(
-    const std::filesystem::path& modelDirectory, const std::filesystem::path& speechModelPath
+    const std::filesystem::path& modelDirectory,
+    const std::filesystem::path& speechModelPath,
+    const FrameSource& frameSource
 ) -> UFeelProcessor*
 {
     requirePath(modelDirectory, "model directory");
-    requirePath(speechModelPath, "speech model path");
+    if (frameSource.kind == FrameSourceKind::VideoFile)
+    {
+        requirePath(frameSource.videoPath, "video file path");
+    }
+    requireCompatibleNativeVersion();
 
     const std::string models = toUtf8(modelDirectory);
-    auto* handle = ufeel_create(models.c_str(), toUtf8(speechModelPath).c_str());
+    const std::string videoPath = toUtf8(frameSource.videoPath);
+    const UFeelFrameSource source{
+        .kind = toNative(frameSource.kind),
+        .cameraIndex = frameSource.cameraIndex,
+        .utf8VideoPath = videoPath.c_str(),
+        .loop = frameSource.loop ? 1 : 0,
+    };
+    auto* handle = ufeel_create(models.c_str(), toUtf8(speechModelPath).c_str(), &source);
     if (handle == nullptr)
     {
         throw Error(
             Status::InternalError,
             "create the native processor",
-            "the models in " + models + " could not be loaded"
+            "the models in " + models + " or the frame source could not be loaded"
         );
     }
     return handle;
@@ -318,35 +355,50 @@ void Processor::Destroy::operator()(
 }
 
 Processor::Processor(
-    const PackageLayout& layout
+    const PackageLayout& layout, const FrameSource& frameSource
 )
-    : Processor(layout.modelDirectory, layout.speechModelPath)
+    : Processor(layout.modelDirectory, layout.speechModelPath, frameSource)
 {
 }
 
 Processor::Processor(
-    const std::filesystem::path& modelDirectory, const std::filesystem::path& speechModelPath
+    const std::filesystem::path& modelDirectory,
+    const std::filesystem::path& speechModelPath,
+    const FrameSource& frameSource
 )
-    : Processor(createNative(modelDirectory, speechModelPath))
+    : Processor(createNative(modelDirectory, speechModelPath, frameSource), frameSource.kind)
 {
 }
 
 Processor::Processor(
-    UFeelProcessor* handle
+    UFeelProcessor* handle, FrameSourceKind frameSource
 )
     : handle_(handle)
+    , frameSource_(frameSource)
 {
 }
 
 auto Processor::adopt(
-    UFeelProcessor* handle
+    UFeelProcessor* handle, FrameSourceKind frameSource
 ) -> Processor
 {
     if (handle == nullptr)
     {
         throw std::invalid_argument("Cannot adopt a null UFeel processor.");
     }
-    return Processor(handle);
+    return {handle, frameSource};
+}
+
+auto Processor::frameSource() const -> FrameSourceKind
+{
+    return frameSource_;
+}
+
+auto Processor::supportedFeatures() -> DetectionType
+{
+    std::int32_t features = 0;
+    require(ufeel_get_supported_features(handle(), &features), "read the supported features");
+    return static_cast<DetectionType>(features) & allDetectionTypes;
 }
 
 auto Processor::handle() const -> UFeelProcessor*
@@ -384,6 +436,33 @@ auto Processor::updateFromFrame(
     return checkStatus(
         ufeel_update_from_frame(handle(), static_cast<std::int32_t>(features), &native),
         "update the processor from a frame"
+    );
+}
+
+auto Processor::setFrame(
+    const Frame& frame
+) -> Status
+{
+    const UFeelFrame native{
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast): input frames are only read
+        .data = const_cast<std::uint8_t*>(frame.data.data()),
+        .width = frame.width,
+        .height = frame.height,
+        .channels = frame.channels,
+        .stride = frame.stride,
+        .dataSize = frame.data.size(),
+    };
+
+    return checkStatus(ufeel_set_frame(handle(), &native), "set the current frame");
+}
+
+auto Processor::updateFromCurrentFrame(
+    DetectionType features
+) -> Status
+{
+    return checkStatus(
+        ufeel_update_from_current_frame(handle(), static_cast<std::int32_t>(features)),
+        "update the processor from the current frame"
     );
 }
 
@@ -485,6 +564,23 @@ auto Processor::emotions() -> EmotionResult
         }
         emotions.scores.insert_or_assign(pair.name, pair.value);
     }
+    for (const UFeelPair& pair : items(result->scores, result->scoreCount, operation))
+    {
+        if (pair.name == nullptr)
+        {
+            throw malformed(operation, "null emotion label");
+        }
+        emotions.probabilities.insert_or_assign(pair.name, pair.value);
+    }
+    if (result->hasFace != 0)
+    {
+        emotions.face = FaceBox{
+            .x = result->face.x,
+            .y = result->face.y,
+            .width = result->face.width,
+            .height = result->face.height,
+        };
+    }
     return emotions;
 }
 
@@ -551,6 +647,53 @@ void Processor::setSpeechToTextEnabled(
     require(
         ufeel_set_speech_to_text_enabled(handle(), enabled ? 1 : 0),
         "change the speech-to-text state"
+    );
+}
+
+auto Processor::setSpeechVocabulary(
+    const std::vector<std::string>& phrases
+) -> bool
+{
+    constexpr std::string_view operation = "set the speech vocabulary";
+
+    std::vector<const char*> pointers;
+    pointers.reserve(phrases.size());
+    for (const auto& phrase : phrases)
+    {
+        pointers.push_back(phrase.c_str());
+    }
+    if (pointers.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()))
+    {
+        throw std::invalid_argument("Too many speech phrases.");
+    }
+
+    const Status status = checkStatus(
+        ufeel_set_speech_vocabulary(
+            handle(), pointers.data(), static_cast<std::int32_t>(pointers.size())
+        ),
+        operation
+    );
+    if (status == Status::InvalidArgument)
+    {
+        return false;
+    }
+    throwUnless(status, operation);
+    return true;
+}
+
+void Processor::setSpeechClearDelay(
+    std::chrono::milliseconds delay
+)
+{
+    if (delay.count() < 0 || delay.count() > std::numeric_limits<std::int32_t>::max())
+    {
+        throw std::invalid_argument(
+            "The speech clear delay must fit in 0..INT32_MAX milliseconds."
+        );
+    }
+    require(
+        ufeel_set_speech_clear_delay(handle(), static_cast<std::int32_t>(delay.count())),
+        "set the speech clear delay"
     );
 }
 

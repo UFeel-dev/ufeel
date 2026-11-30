@@ -3,6 +3,7 @@
 #include "SpeechToText/AudioCapture.hpp"
 #include "SpeechToText/AudioSource.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <iostream>
 #include <memory>
@@ -65,6 +66,21 @@ auto SpeechToTextDetector::selectMicrophone(
 ) -> bool
 {
     return whileStopped([this, &id] -> bool { return audioSource_->selectMicrophone(id); });
+}
+
+auto SpeechToTextDetector::setVocabulary(
+    const std::vector<std::string>& phrases
+) -> bool
+{
+    return whileStopped([this, &phrases] -> bool { return recognizer_.setVocabulary(phrases); });
+}
+
+void SpeechToTextDetector::setTextLifetime(
+    std::chrono::milliseconds lifetime
+)
+{
+    std::scoped_lock const lock(textMutex_);
+    textLifetime_ = lifetime;
 }
 
 auto SpeechToTextDetector::process(
@@ -162,7 +178,7 @@ auto SpeechToTextDetector::getText(
 ) const -> std::string
 {
     std::scoped_lock const lock(textMutex_);
-    if (now - textUpdatedAt_ > kTextLifetime)
+    if (now - textUpdatedAt_ > textLifetime_)
     {
         return {};
     }

@@ -21,6 +21,8 @@ struct EmotionPrediction
 {
     std::vector<float> probabilities;
     std::vector<float> features;
+    /** Normalized to the image (0..1). */
+    cv::Rect2f faceBox;
 };
 
 class InferencePipeline

@@ -42,7 +42,7 @@ struct SessionOptions
     FeatureIntervals intervals = FeatureIntervals();
     Clock::duration demandTimeout = std::chrono::seconds(2);
 
-    // ! called on the session thread: they must not block or throw.
+    // ! called on the session thread: they must not block.
     std::function<void(Processor&)> onFrameCaptured = nullptr;
     std::function<void(const std::shared_ptr<const Snapshot>&)> onSnapshot = nullptr;
     std::function<void()> onMicrophonesChanged = nullptr;
@@ -74,6 +74,10 @@ public:
     auto execute(Function&& function)
         -> std::future<std::invoke_result_t<std::decay_t<Function>&, Processor&>>;
 
+    /** With an external frame source, the newest submitted frame is processed and older ones are
+     * dropped. */
+    void submitFrame(Frame frame);
+
     auto setSpeechToTextEnabled(bool enabled) -> std::future<void>;
     auto microphones() -> std::future<std::vector<Microphone>>;
     auto selectMicrophone(std::string id) -> std::future<bool>;
@@ -90,7 +94,9 @@ private:
     void checkMicrophones();
     void step(const std::stop_token& stop);
 
-    [[nodiscard]] auto captureFrame() -> bool;
+    [[nodiscard]] auto captureFrame(const std::stop_token& stop) -> bool;
+    [[nodiscard]] auto captureExternalFrame(const std::stop_token& stop) -> Status;
+    [[nodiscard]] auto takeSubmittedFrame() -> std::optional<Frame>;
     [[nodiscard]] auto process(DetectionType due) -> Status;
     [[nodiscard]] auto update(DetectionType features) -> Status;
     void readResults(DetectionType features);
@@ -99,6 +105,10 @@ private:
 
     [[nodiscard]] auto frameMessage(bool needsFrames) const -> std::string;
     void publish(std::string message);
+    void publishFailure(const std::string& message);
+    auto store(std::string message) -> std::shared_ptr<const Snapshot>;
+    [[nodiscard]] auto snapshot(std::uint64_t sequence, std::string message) const
+        -> std::shared_ptr<const Snapshot>;
 
     Processor processor_;
     SessionOptions options_;
@@ -106,7 +116,6 @@ private:
     FeatureScheduler scheduler_;
     LatestFrameCapture capture_;
     EyeTrackingSmoother smoother_;
-    Frame frame_;
 
     EmotionResult emotions_;
     EyeTrackingResult eyeTracking_;
@@ -118,8 +127,13 @@ private:
     std::optional<Clock::time_point> lastMicrophoneCheck_;
 
     mutable std::mutex latestMutex_;
-    std::shared_ptr<const Snapshot> latest_ = std::make_shared<const Snapshot>();
+    std::shared_ptr<const Snapshot> latest_;
     std::atomic<DetectionType> supported_ = allDetectionTypes;
+
+    std::mutex submittedMutex_;
+    std::condition_variable_any frameSubmitted_;
+    std::optional<Frame> submitted_;
+    bool externalFrameSet_ = false;
     std::atomic<bool> speechEnabled_ = false;
     mutable std::mutex microphoneMutex_;
     std::string selectedMicrophoneId_;

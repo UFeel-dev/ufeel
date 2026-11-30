@@ -116,6 +116,8 @@ public:
     auto operator=(EyeTrackingDetector&&) -> EyeTrackingDetector& = delete;
 
     auto process(const cv::Mat& frame, Clock::time_point now = Clock::now()) -> EyeTrackingResult;
+    [[nodiscard]] auto preview(const cv::Mat& frame, Clock::time_point now = Clock::now())
+        -> EyeTrackingResult;
     void toggleEyeTrackingDetection(bool state);
     void setHeadWeight(float weight);
     void close();
@@ -136,6 +138,20 @@ private:
         std::optional<std::pair<double, double>> aspectRatios;
         std::optional<EyeGazeSample> gaze;
     };
+
+    struct TrackingState
+    {
+        std::vector<EyeTrackingCalibrationTarget> calibrationTargets;
+        std::vector<std::vector<EyeGazeSample>> calibrationGazeSamples;
+        EyeTrackingKalmanFilter gazeEstimator;
+        EyeBlinkTracker blinkTracker;
+        EyeGazeDirection gazeDirection;
+        std::optional<EyeTrackingResult> heldResult;
+        EyeTrackingResult result;
+    };
+
+    [[nodiscard]] auto trackingState() const -> TrackingState;
+    void restoreTrackingState(TrackingState state);
 
     [[nodiscard]] auto processFrame(const cv::Mat& frame, Clock::time_point now)
         -> EyeTrackingResult;

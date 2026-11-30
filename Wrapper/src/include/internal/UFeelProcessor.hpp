@@ -8,10 +8,12 @@
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "Utils/FrameSource.hpp"
 #include "WrapperAllocator.hpp"
 #include "opencv2/core/mat.hpp"
 #include "ufeel.h"
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -33,9 +35,11 @@ public:
     auto operator=(ProcessorBackend&&) -> ProcessorBackend& = delete;
 
     [[nodiscard]] virtual auto isSupported(std::uint32_t detectionType) const -> bool = 0;
+    [[nodiscard]] virtual auto supportedDetections() const -> std::uint32_t = 0;
     virtual auto update(std::uint32_t detectionType) -> DataProcessorStatus = 0;
     virtual auto updateFromFrame(std::uint32_t detectionType, const cv::Mat& frame)
         -> DataProcessorStatus = 0;
+    virtual auto updateFromCurrentFrame(std::uint32_t detectionType) -> DataProcessorStatus = 0;
     virtual auto updateFrame() -> DataProcessorStatus = 0;
     virtual auto setFrame(const cv::Mat& frame) -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getFrame() const -> cv::Mat = 0;
@@ -55,6 +59,9 @@ public:
     virtual auto updateSpeechToText() -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getSpeechToText() const -> const SpeechToTextResult& = 0;
     virtual void toggleSpeechToText(bool enabled) = 0;
+    virtual auto setSpeechVocabulary(const std::vector<std::string>& phrases)
+        -> DataProcessorStatus = 0;
+    virtual auto setSpeechClearDelay(std::chrono::milliseconds delay) -> DataProcessorStatus = 0;
     virtual auto updateMicrophones() -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getMicrophones() const -> const std::vector<Microphone>& = 0;
     virtual auto selectMicrophone(const std::string& id) -> DataProcessorStatus = 0;
@@ -120,7 +127,11 @@ struct UFeelProcessor
     std::unique_ptr<ufeel::internal::ProcessorBackend> processor;
     ufeel::internal::WrapperAllocator* allocator = &ufeel::internal::defaultWrapperAllocator();
 
-    UFeelProcessor(const std::string& modelDirectory, const std::string& speechModelPath);
+    UFeelProcessor(
+        const std::string& modelDirectory,
+        const std::string& speechModelPath,
+        const FrameSource& frameSource = {}
+    );
     explicit UFeelProcessor(
         std::unique_ptr<ufeel::internal::ProcessorBackend> backend,
         ufeel::internal::WrapperAllocator& resultAllocator =

@@ -4,6 +4,8 @@
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Flags.hpp"
+#include "ufeel/Model/Frame.hpp"
+#include "ufeel/Model/FrameSource.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
@@ -16,10 +18,12 @@
 #include "ufeel/Pipeline/Snapshot.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <exception>
 #include <future>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <stop_token>
 #include <string>
@@ -50,6 +54,16 @@ Session::Session(
     , demand_(options_.demandTimeout)
     , scheduler_(options_.intervals)
 {
+    const DetectionType supported = processor_.supportedFeatures();
+    supported_.store(supported);
+    for (const DetectionType feature : singleDetectionTypes)
+    {
+        if (!hasAny(supported, feature))
+        {
+            markUnsupported(feature);
+        }
+    }
+    latest_ = snapshot(0, {});
 }
 
 Session::~Session() = default;
@@ -167,7 +181,12 @@ void Session::run(
         }
         catch (const std::exception& error)
         {
-            publish(error.what());
+            publishFailure(error.what());
+            waitForCommands(stop, errorRetryWait);
+        }
+        catch (...)
+        {
+            publishFailure("Unknown error");
             waitForCommands(stop, errorRetryWait);
         }
     }
@@ -243,7 +262,7 @@ void Session::step(
     }
 
     const bool wasAvailable = frameAvailable_;
-    frameAvailable_ = needsFrames && captureFrame();
+    frameAvailable_ = needsFrames && captureFrame(stop);
 
     const DetectionType due =
         scheduler_.takeDue(Clock::now(), frameAvailable_ ? active : active & ~imageDetectionTypes);
@@ -280,9 +299,54 @@ void Session::step(
     }
 }
 
-auto Session::captureFrame() -> bool
+void Session::submitFrame(
+    Frame frame
+)
 {
-    const Status status = capture_.capture(processor_);
+    {
+        const std::scoped_lock lock(submittedMutex_);
+        submitted_ = std::move(frame);
+    }
+    frameSubmitted_.notify_all();
+}
+
+auto Session::takeSubmittedFrame() -> std::optional<Frame>
+{
+    const std::scoped_lock lock(submittedMutex_);
+    return std::exchange(submitted_, std::nullopt);
+}
+
+auto Session::captureExternalFrame(
+    const std::stop_token& stop
+) -> Status
+{
+    auto frame = takeSubmittedFrame();
+    if (!frame && externalFrameSet_)
+    {
+        std::unique_lock lock(submittedMutex_);
+        frameSubmitted_.wait_for(lock, stop, frameRetryWait, [this]() -> bool {
+            return submitted_.has_value();
+        });
+        frame = std::exchange(submitted_, std::nullopt);
+    }
+
+    if (!frame)
+    {
+        return externalFrameSet_ ? Status::Ok : Status::InvalidFrame;
+    }
+
+    const Status status = processor_.setFrame(*frame);
+    externalFrameSet_ = externalFrameSet_ || status == Status::Ok;
+    return status;
+}
+
+auto Session::captureFrame(
+    const std::stop_token& stop
+) -> bool
+{
+    const Status status = processor_.frameSource() == FrameSourceKind::External
+                              ? captureExternalFrame(stop)
+                              : capture_.capture(processor_);
     if (status == Status::Ok)
     {
         if (options_.onFrameCaptured)
@@ -311,51 +375,15 @@ auto Session::process(
     if (status == Status::Ok)
     {
         readResults(due);
-        return status;
     }
-
-    if (status != Status::UnsupportedFeature)
-    {
-        return status;
-    }
-
-    Status combined = Status::Ok;
-    for (const DetectionType feature : singleDetectionTypes)
-    {
-        if (!hasAny(due, feature))
-        {
-            continue;
-        }
-
-        const Status single = update(feature);
-        if (single == Status::Ok)
-        {
-            readResults(feature);
-        }
-        else if (single == Status::UnsupportedFeature)
-        {
-            markUnsupported(feature);
-        }
-        else
-        {
-            combined = single;
-        }
-    }
-
-    return combined;
+    return status;
 }
 
 auto Session::update(
     DetectionType features
 ) -> Status
 {
-    if (!hasAny(features, imageDetectionTypes))
-    {
-        return processor_.update(features);
-    }
-
-    return processor_.copyFrame(frame_) ? processor_.updateFromFrame(features, frame_)
-                                        : Status::InvalidFrame;
+    return processor_.updateFromCurrentFrame(features);
 }
 
 void Session::readResults(
@@ -387,6 +415,7 @@ void Session::resetInactive(
     DetectionType active
 )
 {
+    active = active | ~supportedFeatures();
     if (!hasAny(active, DetectionType::Emotions))
     {
         emotions_ = {};
@@ -413,16 +442,16 @@ void Session::markUnsupported(
     switch (feature)
     {
     case DetectionType::Emotions:
-        emotions_ = {.status = EmotionStatus::UnsupportedFeature, .scores = {}};
+        emotions_ = {.status = EmotionStatus::UnsupportedFeature};
         break;
     case DetectionType::EyeTracking:
-        eyeTracking_ = {.status = EyeTrackingStatus::Disabled};
+        eyeTracking_ = {.status = EyeTrackingStatus::UnsupportedFeature};
         break;
     case DetectionType::SpeechToText:
-        speechToText_ = {.status = SpeechToTextStatus::Disabled, .text = {}};
+        speechToText_ = {.status = SpeechToTextStatus::UnsupportedFeature, .text = {}};
         break;
     case DetectionType::HeartRate:
-        heartRate_ = {.status = HeartRateStatus::NoData};
+        heartRate_ = {.status = HeartRateStatus::UnsupportedFeature};
         break;
     case DetectionType::None:
         break;
@@ -440,8 +469,50 @@ void Session::publish(
     std::string message
 )
 {
-    auto snapshot = std::make_shared<const Snapshot>(Snapshot{
-        .sequence = ++sequence_,
+    const auto snapshot = store(std::move(message));
+    if (options_.onSnapshot)
+    {
+        options_.onSnapshot(snapshot);
+    }
+}
+
+void Session::publishFailure(
+    const std::string& message
+)
+{
+    try
+    {
+        publish(message);
+    }
+    catch (const std::exception& error)
+    {
+        store(message + ". Snapshot handler failed: " + error.what());
+    }
+    catch (...)
+    {
+        store(message + ". Snapshot handler failed");
+    }
+}
+
+auto Session::store(
+    std::string message
+) -> std::shared_ptr<const Snapshot>
+{
+    auto stored = snapshot(++sequence_, std::move(message));
+
+    {
+        const std::scoped_lock lock(latestMutex_);
+        latest_ = stored;
+    }
+    return stored;
+}
+
+auto Session::snapshot(
+    std::uint64_t sequence, std::string message
+) const -> std::shared_ptr<const Snapshot>
+{
+    return std::make_shared<const Snapshot>(Snapshot{
+        .sequence = sequence,
         .frameAvailable = frameAvailable_,
         .message = std::move(message),
         .emotions = emotions_,
@@ -449,16 +520,6 @@ void Session::publish(
         .speechToText = speechToText_,
         .heartRate = heartRate_,
     });
-
-    {
-        const std::scoped_lock lock(latestMutex_);
-        latest_ = snapshot;
-    }
-
-    if (options_.onSnapshot)
-    {
-        options_.onSnapshot(snapshot);
-    }
 }
 
 } // namespace ufeel

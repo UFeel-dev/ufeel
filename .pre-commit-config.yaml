@@ -1,0 +1,15 @@
+repos:
+  - repo: local
+    hooks:
+      - id: clang-format
+        name: clang-format
+        entry: clang-format -i
+        language: system
+        types_or: [c, c++]
+        exclude: ^3rdparty/
+
+      - id: dotnet-format
+        name: dotnet format
+        entry: dotnet format whitespace --folder --include
+        language: system
+        types: [c#]

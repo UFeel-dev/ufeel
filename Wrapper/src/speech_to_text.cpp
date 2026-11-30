@@ -3,11 +3,14 @@
 #include "internal/UFeelProcessor.hpp" // IWYU pragma: keep
 #include "ufeel.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
 #include <span>
+#include <string>
+#include <vector>
 
 using ufeel::internal::guarded;
 using ufeel::internal::guardedVoid;
@@ -15,6 +18,22 @@ using ufeel::internal::toUFeelStatus;
 
 namespace
 {
+
+auto toUFeelSpeechStatus(
+    SpeechToTextStatus status
+) -> int32_t
+{
+    switch (status)
+    {
+    case SpeechToTextStatus::Disabled:
+        return UFEEL_SPEECH_STATUS_DISABLED;
+    case SpeechToTextStatus::NoSpeech:
+        return UFEEL_SPEECH_STATUS_NO_SPEECH;
+    case SpeechToTextStatus::Valid:
+        return UFEEL_SPEECH_STATUS_VALID;
+    }
+    return UFEEL_SPEECH_STATUS_INTERNAL_ERROR;
+}
 
 void clearSpeechPayload(
     UFeelSpeechToTextResult& result
@@ -90,6 +109,59 @@ auto ufeel_set_speech_to_text_enabled(
     );
 }
 
+auto ufeel_set_speech_vocabulary(
+    UFeelProcessor* processor, const char* const* utf8Phrases, int32_t count
+) -> int32_t
+{
+    return guarded(
+        "ufeel_set_speech_vocabulary",
+        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
+        [processor, utf8Phrases, count] -> int32_t {
+            if (processor == nullptr)
+            {
+                return UFEEL_STATUS_INVALID_PROCESSOR;
+            }
+            if (count < 0 || (count > 0 && utf8Phrases == nullptr))
+            {
+                return UFEEL_STATUS_INVALID_ARGUMENT;
+            }
+
+            std::vector<std::string> phrases;
+            phrases.reserve(static_cast<std::size_t>(count));
+            for (const char* phrase : std::span(utf8Phrases, static_cast<std::size_t>(count)))
+            {
+                if (phrase == nullptr)
+                {
+                    return UFEEL_STATUS_INVALID_ARGUMENT;
+                }
+                phrases.emplace_back(phrase);
+            }
+
+            return toUFeelStatus(processor->processor->setSpeechVocabulary(phrases));
+        }
+    );
+}
+
+auto ufeel_set_speech_clear_delay(
+    UFeelProcessor* processor, int32_t milliseconds
+) -> int32_t
+{
+    return guarded(
+        "ufeel_set_speech_clear_delay",
+        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
+        [processor, milliseconds] -> int32_t {
+            if (processor == nullptr)
+            {
+                return UFEEL_STATUS_INVALID_PROCESSOR;
+            }
+
+            return toUFeelStatus(
+                processor->processor->setSpeechClearDelay(std::chrono::milliseconds(milliseconds))
+            );
+        }
+    );
+}
+
 auto ufeel_get_speech_to_text_result(
     UFeelProcessor* processor, UFeelSpeechToTextResult* result
 ) -> int32_t
@@ -108,7 +180,7 @@ auto ufeel_get_speech_to_text_result(
                 return UFEEL_STATUS_INVALID_PROCESSOR;
             }
             const auto& speech = processor->processor->getSpeechToText();
-            result->status = static_cast<int32_t>(speech.status);
+            result->status = toUFeelSpeechStatus(speech.status);
             result->speech = processor->allocator->duplicateString(speech.text);
             if (result->speech == nullptr)
             {
