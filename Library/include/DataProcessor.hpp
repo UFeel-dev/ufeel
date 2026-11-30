@@ -8,9 +8,11 @@
 #include "HeartRate/HeartRateDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "Utils/FrameSource.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/videoio.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -63,7 +65,7 @@ struct SpeechToTextResult
 struct DataProcessorDevices
 {
     std::function<bool(cv::Mat&)> frameReader;
-    int cameraIndex = 0;
+    FrameSource frameSource;
     std::unique_ptr<AudioSource> audioSource;
     std::vector<std::unique_ptr<HeartRateSource>> heartRateSources;
 };
@@ -104,6 +106,7 @@ public:
 
     [[nodiscard]] static auto isBuiltIn(uint32_t detectionType) -> bool;
     [[nodiscard]] auto isSupported(uint32_t detectionType) const -> bool;
+    [[nodiscard]] auto supportedDetections() const -> uint32_t;
 
     auto updateFrame() -> DataProcessorStatus;
     auto setFrame(const cv::Mat& frame) -> DataProcessorStatus;
@@ -157,6 +160,8 @@ public:
     [[nodiscard]] auto loadEmotionCalibrationProfile(const std::string& path) -> bool;
 
     void toggleSpeechToText(bool state);
+    auto setSpeechVocabulary(const std::vector<std::string>& phrases) -> DataProcessorStatus;
+    auto setSpeechClearDelay(std::chrono::milliseconds delay) -> DataProcessorStatus;
 
 private:
 
@@ -176,6 +181,7 @@ private:
     HeartRateResult heartRate_{};
     bool speechToTextEnabled_ = false;
     std::uint32_t supportedDetections_;
+    bool externalFrames_ = false;
 
 #if UFEEL_ENABLE_EMOTIONS
     std::unique_ptr<EmotionDetector> emotionDetector_;

@@ -5,6 +5,8 @@
 #include "Emotions/EmotionResult.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/SpeechToTextDetector.hpp"
+#include "Utils/FrameSource.hpp"
+#include "Utils/VideoFileReader.hpp"
 #if UFEEL_ENABLE_EYE_TRACKING
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
@@ -14,6 +16,7 @@
 #include "HeartRate/HeartRateSource.hpp"
 #endif
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <iostream>
@@ -88,7 +91,9 @@ DataProcessor::DataProcessor(
     const std::string& modelDirectory, const std::string& speechModelPath, int cameraIndex
 )
     : DataProcessor(
-          modelDirectory, speechModelPath, DataProcessorDevices{.cameraIndex = cameraIndex}
+          modelDirectory,
+          speechModelPath,
+          DataProcessorDevices{.frameSource = FrameSource{.cameraIndex = cameraIndex}}
       )
 {
 }
@@ -148,15 +153,35 @@ DataProcessor::DataProcessor(
         return;
     }
 
-    if (!cap_.open(devices.cameraIndex))
+    const auto& source = devices.frameSource;
+    switch (source.kind)
     {
-        std::cerr << "[ERROR] Cannot open camera capture_id=" << devices.cameraIndex << "\n";
+    case FrameSourceKind::Camera:
+        if (!cap_.open(source.cameraIndex))
+        {
+            std::cerr << "[ERROR] Cannot open camera capture_id=" << source.cameraIndex << "\n";
+        }
+        frameReader_ = [this](cv::Mat& frame) -> bool { return cap_.read(frame); };
+        break;
+    case FrameSourceKind::VideoFile: {
+        auto reader = std::make_shared<VideoFileReader>(source.videoPath, source.loop);
+        frameReader_ = [reader](cv::Mat& frame) -> bool { return reader->read(frame); };
+        break;
     }
-    frameReader_ = [this](cv::Mat& frame) -> bool { return cap_.read(frame); };
+    case FrameSourceKind::External:
+        externalFrames_ = true;
+        frameReader_ = [](cv::Mat&) -> bool { return false; };
+        break;
+    }
 }
 
 auto DataProcessor::updateFrame() -> DataProcessorStatus
 {
+    if (externalFrames_)
+    {
+        return DataProcessorStatus::FrameUnavailable;
+    }
+
     cv::Mat capturedFrame;
     if (!frameReader_(capturedFrame) || capturedFrame.empty())
     {
@@ -199,6 +224,11 @@ auto DataProcessor::isSupported(
 ) const -> bool
 {
     return (detectionType & ~supportedDetections_) == 0;
+}
+
+auto DataProcessor::supportedDetections() const -> uint32_t
+{
+    return supportedDetections_;
 }
 
 auto DataProcessor::getFrame() const -> cv::Mat
@@ -759,4 +789,43 @@ DataProcessor::~DataProcessor()
     {
         cap_.release();
     }
+}
+
+auto DataProcessor::setSpeechVocabulary(
+    [[maybe_unused]] const std::vector<std::string>& phrases
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_SPEECH_TO_TEXT
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+
+    return speechToTextDetector_->setVocabulary(phrases) ? DataProcessorStatus::Ok
+                                                         : DataProcessorStatus::InvalidArgument;
+#endif
+}
+
+auto DataProcessor::setSpeechClearDelay(
+    std::chrono::milliseconds delay
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_SPEECH_TO_TEXT
+    static_cast<void>(delay);
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+    if (delay < std::chrono::milliseconds::zero())
+    {
+        return DataProcessorStatus::InvalidArgument;
+    }
+
+    speechToTextDetector_->setTextLifetime(delay);
+    return DataProcessorStatus::Ok;
+#endif
 }

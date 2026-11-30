@@ -12,12 +12,14 @@
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Model/Frame.hpp"
+#include "ufeel/Model/FrameSource.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
 #include "ufeel/Model/Status.hpp"
 #include "ufeel/Native/Error.hpp"
 #include "ufeel/Native/Processor.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <gtest/gtest.h>
 #include <optional>
@@ -235,16 +237,13 @@ TEST(
 }
 
 TEST(
-    ProcessorTest, RejectsUnknownNativeStatuses
+    ProcessorTest, ReadsUnknownBackendStatusesAsInternalErrors
 )
 {
     auto [backend, processor] = makeFakeProcessor();
     backend->eyeTracking.status = static_cast<::EyeTrackingStatus>(2);
 
-    EXPECT_EQ(
-        errorStatus([&processor] -> void { static_cast<void>(processor.eyeTracking()); }),
-        ufeel::Status::InternalError
-    );
+    EXPECT_EQ(processor.eyeTracking().status, ufeel::EyeTrackingStatus::InternalError);
 }
 
 TEST(
@@ -477,5 +476,56 @@ TEST(
     EXPECT_FALSE(processor.loadEmotionCalibrationProfile("profile.txt"));
     EXPECT_THROW(
         static_cast<void>(processor.loadEmotionCalibrationProfile("")), std::invalid_argument
+    );
+}
+
+TEST(
+    ProcessorTest, ReadsEmotionProbabilitiesAndTheFaceBox
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    backend->emotions.scores = {{"happy", 0.6F}, {"neutral", 0.4F}};
+    backend->emotions.face = EmotionFaceBox{.x = 0.1F, .y = 0.2F, .width = 0.3F, .height = 0.4F};
+
+    const auto emotions = processor.emotions();
+
+    EXPECT_FLOAT_EQ(emotions.probabilities.at("happy"), 0.6F);
+    EXPECT_FLOAT_EQ(emotions.probabilities.at("neutral"), 0.4F);
+    ASSERT_TRUE(emotions.face.has_value());
+    EXPECT_EQ(
+        emotions.face.value(), (ufeel::FaceBox{.x = 0.1F, .y = 0.2F, .width = 0.3F, .height = 0.4F})
+    );
+}
+
+TEST(
+    ProcessorTest, ReportsTheSupportedFeatures
+)
+{
+    auto [backend, processor] = makeFakeProcessor(ufeel::FrameSourceKind::Camera, Speech);
+
+    EXPECT_EQ(
+        processor.supportedFeatures(),
+        ufeel::DetectionType::Emotions | ufeel::DetectionType::EyeTracking |
+            ufeel::DetectionType::HeartRate
+    );
+}
+
+TEST(
+    ProcessorTest, ForwardsTheSpeechSettings
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    EXPECT_TRUE(processor.setSpeechVocabulary({"open the door", "turn on the light"}));
+    EXPECT_EQ(
+        backend->speechVocabulary, (std::vector<std::string>{"open the door", "turn on the light"})
+    );
+    backend->speechVocabularyStatus = DataProcessorStatus::InvalidArgument;
+    EXPECT_FALSE(processor.setSpeechVocabulary({"qxzvwk"}));
+
+    processor.setSpeechClearDelay(std::chrono::milliseconds(1500));
+    EXPECT_EQ(backend->speechClearDelay, std::chrono::milliseconds(1500));
+    EXPECT_THROW(
+        processor.setSpeechClearDelay(std::chrono::milliseconds(-1)), std::invalid_argument
     );
 }

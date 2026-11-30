@@ -29,8 +29,12 @@ namespace UFeel
         private readonly AutoResetEvent wake = new(false);
         private readonly Thread thread;
 
-        private UFeelSnapshot latest = UFeelSnapshot.Initial;
-        private int supported = (int)DetectionTypes.All;
+        private readonly object submittedGate = new();
+
+        private UFeelSnapshot latest;
+        private int supported;
+        private FrameData? submitted;
+        private bool externalFrameSet;
         private volatile bool speechEnabled;
         private volatile string? selectedMicrophoneId;
         private volatile bool stopping;
@@ -56,6 +60,16 @@ namespace UFeel
             Scheduler = scheduler ?? FeatureScheduler.CreateDefault();
             Demand = demand ?? FeatureDemand.CreateDefault();
             thread = new Thread(Run) { IsBackground = true, Name = "UFeel session" };
+
+            DetectionType available = processor.SupportedFeatures;
+            supported = (int)available;
+            foreach (DetectionType feature in DetectionTypes.Each)
+            {
+                if (!available.Includes(feature))
+                    MarkUnsupported(feature);
+            }
+
+            latest = Snapshot(0, null);
         }
 
         /// <summary>Raised on the session thread after each published snapshot.</summary>
@@ -69,7 +83,7 @@ namespace UFeel
 
         public UFeelSnapshot Latest => Volatile.Read(ref latest);
 
-        /// <summary>Gets the features built into the native library, discovered while running.</summary>
+        /// <summary>Gets the features the processor can run.</summary>
         public DetectionType SupportedFeatures => (DetectionType)Volatile.Read(ref supported);
 
         public bool IsSpeechToTextEnabled => speechEnabled;
@@ -78,6 +92,21 @@ namespace UFeel
         public string? SelectedMicrophoneId => selectedMicrophoneId;
 
         public void Start() => thread.Start();
+
+        /// <summary>
+        /// With an external frame source, the newest submitted frame is processed and older ones are dropped.
+        /// The session keeps the frame: do not reuse its buffer.
+        /// </summary>
+        public void SubmitFrame(FrameData frame)
+        {
+            if (frame is null)
+                throw new ArgumentNullException(nameof(frame));
+
+            lock (submittedGate)
+                submitted = frame;
+
+            wake.Set();
+        }
 
         /// <summary>Runs on the session thread, between two processing steps.</summary>
         public Task<T> ExecuteAsync<T>(Func<UFeelProcessor, T> command)
@@ -274,7 +303,9 @@ namespace UFeel
 
         private bool CaptureFrame()
         {
-            UFeelStatus status = capture.Capture(processor);
+            UFeelStatus status = processor.FrameSource.Kind == FrameSourceKind.External
+                ? CaptureExternalFrame()
+                : capture.Capture(processor);
             if (status == UFeelStatus.Ok)
             {
                 frameObserver?.OnFrameCaptured(processor);
@@ -290,39 +321,41 @@ namespace UFeel
             return false;
         }
 
-        private UFeelStatus Process(DetectionType due)
+        private UFeelStatus CaptureExternalFrame()
         {
-            UFeelStatus status = Update(due);
-            if (status == UFeelStatus.Ok)
+            FrameData? frame = TakeSubmittedFrame();
+            if (frame is null && externalFrameSet)
             {
-                ReadResults(due);
-                return status;
+                wake.WaitOne(FrameRetryWait);
+                frame = TakeSubmittedFrame();
             }
 
-            if (status != UFeelStatus.UnsupportedFeature)
-                return status;
+            if (frame is null)
+                return externalFrameSet ? UFeelStatus.Ok : UFeelStatus.InvalidFrame;
 
-            // * a combined call fails as a whole, so we retry each feature to find the missing ones
-            // TODO: update the native library to return a bitmask of unsupported features instead of failing the whole call
-            UFeelStatus combined = UFeelStatus.Ok;
-            foreach (DetectionType feature in DetectionTypes.Each)
-            {
-                if (!due.Includes(feature))
-                    continue;
-
-                UFeelStatus single = Update(feature);
-                if (single == UFeelStatus.Ok)
-                    ReadResults(feature);
-                else if (single == UFeelStatus.UnsupportedFeature)
-                    MarkUnsupported(feature);
-                else
-                    combined = single;
-            }
-
-            return combined;
+            UFeelStatus status = processor.SetFrame(frame);
+            externalFrameSet |= status == UFeelStatus.Ok;
+            return status;
         }
 
-        private UFeelStatus Update(DetectionType features) => processor.UpdateFromCurrentFrame(features);
+        private FrameData? TakeSubmittedFrame()
+        {
+            lock (submittedGate)
+            {
+                FrameData? frame = submitted;
+                submitted = null;
+                return frame;
+            }
+        }
+
+        private UFeelStatus Process(DetectionType due)
+        {
+            UFeelStatus status = processor.UpdateFromCurrentFrame(due);
+            if (status == UFeelStatus.Ok)
+                ReadResults(due);
+
+            return status;
+        }
 
         private void ReadResults(DetectionType features)
         {
@@ -345,6 +378,8 @@ namespace UFeel
 
         private void ResetInactive(DetectionType active)
         {
+            active |= ~SupportedFeatures;
+
             if (!active.Includes(DetectionType.Emotions))
                 emotions = UFeelSnapshot.Initial.Emotions;
 
@@ -369,13 +404,13 @@ namespace UFeel
                     emotions = EmotionResult.Unavailable(EmotionStatus.UnsupportedFeature);
                     break;
                 case DetectionType.EyeTracking:
-                    eyeTracking = EyeTrackingResult.Unavailable(EyeTrackingStatus.Disabled);
+                    eyeTracking = EyeTrackingResult.Unavailable(EyeTrackingStatus.UnsupportedFeature);
                     break;
                 case DetectionType.SpeechToText:
-                    speechToText = SpeechToTextResult.Unavailable(SpeechToTextStatus.Disabled);
+                    speechToText = SpeechToTextResult.Unavailable(SpeechToTextStatus.UnsupportedFeature);
                     break;
                 case DetectionType.HeartRate:
-                    heartRate = HeartRateResult.Unavailable(HeartRateStatus.NoData);
+                    heartRate = HeartRateResult.Unavailable(HeartRateStatus.UnsupportedFeature);
                     break;
             }
         }
@@ -407,17 +442,21 @@ namespace UFeel
 
         private UFeelSnapshot Store(string? message)
         {
-            UFeelSnapshot snapshot = new(
-                ++sequence,
+            UFeelSnapshot snapshot = Snapshot(++sequence, message);
+            Volatile.Write(ref latest, snapshot);
+            return snapshot;
+        }
+
+        private UFeelSnapshot Snapshot(long number, string? message)
+        {
+            return new UFeelSnapshot(
+                number,
                 frameAvailable,
                 message,
                 emotions,
                 eyeTracking,
                 speechToText,
                 heartRate);
-
-            Volatile.Write(ref latest, snapshot);
-            return snapshot;
         }
 
         private interface IPendingCommand

@@ -23,6 +23,22 @@ auto values(
     return {first, first + output.total()};
 }
 
+auto normalizedBox(
+    const cv::Rect2f& box, const cv::Size& size
+) -> cv::Rect2f
+{
+    const cv::Rect2f frame(
+        0.0F, 0.0F, static_cast<float>(size.width), static_cast<float>(size.height)
+    );
+    const cv::Rect2f visible = box & frame;
+    return {
+        visible.x / frame.width,
+        visible.y / frame.height,
+        visible.width / frame.width,
+        visible.height / frame.height,
+    };
+}
+
 } // namespace
 
 InferencePipeline::InferencePipeline(
@@ -54,7 +70,7 @@ auto InferencePipeline::predict(
     const cv::Mat& image
 ) -> std::optional<EmotionPrediction>
 {
-    const auto face = faceCrop_(image);
+    const auto face = faceCrop_.crop(image);
     if (!face)
     {
         return std::nullopt;
@@ -62,7 +78,7 @@ auto InferencePipeline::predict(
 
     net_.setInput(
         cv::dnn::blobFromImage(
-            *face, 1.0, cv::Size(inputSize_, inputSize_), cv::Scalar(), true, false
+            face->image, 1.0, cv::Size(inputSize_, inputSize_), cv::Scalar(), true, false
         )
     );
     std::vector<cv::Mat> outputs;
@@ -72,7 +88,11 @@ auto InferencePipeline::predict(
     {
         throw std::runtime_error("Emotion model output does not match its classes");
     }
-    EmotionPrediction prediction{.probabilities = values(outputs.front()), .features = {}};
+    EmotionPrediction prediction{
+        .probabilities = values(outputs.front()),
+        .features = {},
+        .faceBox = normalizedBox(face->box, image.size()),
+    };
 
     if (outputNames_.size() > 1)
     {

@@ -19,12 +19,14 @@
 #include "ufeel/Model/EyeTrackingResult.hpp"                          // IWYU pragma: export
 #include "ufeel/Model/Flags.hpp"                                      // IWYU pragma: export
 #include "ufeel/Model/Frame.hpp"                                      // IWYU pragma: export
+#include "ufeel/Model/FrameSource.hpp"                                // IWYU pragma: export
 #include "ufeel/Model/HeartRateResult.hpp"                            // IWYU pragma: export
 #include "ufeel/Model/Microphone.hpp"                                 // IWYU pragma: export
 #include "ufeel/Model/SpeechToTextResult.hpp"                         // IWYU pragma: export
 #include "ufeel/Model/Status.hpp"                                     // IWYU pragma: export
 #include "ufeel/Native/Error.hpp"                                     // IWYU pragma: export
 #include "ufeel/Native/Processor.hpp"                                 // IWYU pragma: export
+#include "ufeel/Native/Version.hpp"                                   // IWYU pragma: export
 #include "ufeel/Pipeline/Clock.hpp"                                   // IWYU pragma: export
 #include "ufeel/Pipeline/EyeTrackingSmoother.hpp"                     // IWYU pragma: export
 #include "ufeel/Pipeline/FeatureDemand.hpp"                           // IWYU pragma: export

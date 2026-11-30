@@ -14,9 +14,22 @@ namespace UFeel.Interop
         internal const string Library = "ufeel_wrapper";
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ufeel_get_version();
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr ufeel_create(
             [MarshalAs(UnmanagedType.LPUTF8Str)] string modelDirectory,
-            [MarshalAs(UnmanagedType.LPUTF8Str)] string? speechModelPath);
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string? speechModelPath,
+            in NativeFrameSource frameSource);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_get_supported_features(IntPtr processor, out int features);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_set_speech_vocabulary(IntPtr processor, IntPtr[]? phrases, int count);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_set_speech_clear_delay(IntPtr processor, int milliseconds);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void ufeel_destroy(IntPtr processor);

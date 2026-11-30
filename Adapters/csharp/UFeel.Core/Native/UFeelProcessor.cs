@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Text;
 using UFeel.Interop;
 using UFeel.Native;
 
@@ -20,18 +21,20 @@ namespace UFeel
 
         private IntPtr handle;
 
-        public UFeelProcessor(UFeelPackageLayout layout)
-            : this(layout.ModelDirectory, layout.SpeechModelPath)
+        public UFeelProcessor(UFeelPackageLayout layout, FrameSource? frameSource = null)
+            : this(layout.ModelDirectory, layout.SpeechModelPath, frameSource)
         {
         }
 
-        public UFeelProcessor(string modelDirectory, string? speechModelPath)
+        public UFeelProcessor(string modelDirectory, string? speechModelPath, FrameSource? frameSource = null)
         {
             RequirePath(modelDirectory, nameof(modelDirectory));
+            NativeVersion.EnsureCompatible();
 
-            handle = NativeMethods.ufeel_create(modelDirectory, speechModelPath);
+            FrameSource = frameSource ?? FrameSource.Camera();
+            handle = Create(modelDirectory, speechModelPath, FrameSource);
             if (handle == IntPtr.Zero)
-                throw new InvalidOperationException("Failed to create the native UFeel processor.");
+                throw new InvalidOperationException("Failed to create the native UFeel processor: check the models and the frame source.");
 
             try
             {
@@ -45,6 +48,20 @@ namespace UFeel
             {
                 Dispose();
                 throw;
+            }
+        }
+
+        public FrameSource FrameSource { get; }
+
+        /// <summary>Gets the features this processor can run: built into the library and, for speech-to-text, created with a speech model.</summary>
+        public DetectionType SupportedFeatures
+        {
+            get
+            {
+                UFeelException.ThrowIfFailed(
+                    (UFeelStatus)NativeMethods.ufeel_get_supported_features(Handle, out int features),
+                    "read the supported features");
+                return (DetectionType)features & DetectionTypes.All;
             }
         }
 
@@ -80,6 +97,33 @@ namespace UFeel
                 };
 
                 return (UFeelStatus)NativeMethods.ufeel_update_from_frame(processor, (int)detection, in nativeFrame);
+            }
+            finally
+            {
+                pinned.Free();
+            }
+        }
+
+        /// <summary>Copies the frame into the processor, for <see cref="UpdateFromCurrentFrame"/>.</summary>
+        public UFeelStatus SetFrame(FrameData frame)
+        {
+            if (frame is null)
+                throw new ArgumentNullException(nameof(frame));
+
+            GCHandle pinned = GCHandle.Alloc(frame.Buffer, GCHandleType.Pinned);
+            try
+            {
+                NativeFrame nativeFrame = new()
+                {
+                    Data = pinned.AddrOfPinnedObject(),
+                    Width = frame.Width,
+                    Height = frame.Height,
+                    Channels = frame.Channels,
+                    Stride = frame.Stride,
+                    DataSize = (ulong)frame.Buffer.Length,
+                };
+
+                return (UFeelStatus)NativeMethods.ufeel_set_frame(Handle, in nativeFrame);
             }
             finally
             {
@@ -123,6 +167,43 @@ namespace UFeel
             UFeelException.ThrowIfFailed(
                 (UFeelStatus)NativeMethods.ufeel_set_speech_to_text_enabled(Handle, enabled ? 1 : 0),
                 "change the speech-to-text state");
+        }
+
+        /// <summary>
+        /// Restricts recognition to these phrases, lowercase words of the speech model. Empty restores free dictation.
+        /// False when no phrase can be recognized: the previous vocabulary stays.
+        /// </summary>
+        public bool SetSpeechVocabulary(IReadOnlyList<string> phrases)
+        {
+            if (phrases is null)
+                throw new ArgumentNullException(nameof(phrases));
+
+            IntPtr[] native = new IntPtr[phrases.Count];
+            try
+            {
+                for (int i = 0; i < native.Length; i++)
+                    native[i] = Utf8(phrases[i] ?? throw new ArgumentException("A phrase is null.", nameof(phrases)));
+
+                UFeelStatus status = (UFeelStatus)NativeMethods.ufeel_set_speech_vocabulary(
+                    Handle, native.Length > 0 ? native : null, native.Length);
+                return TrueUnless(status, UFeelStatus.InvalidArgument, "set the speech vocabulary");
+            }
+            finally
+            {
+                foreach (IntPtr phrase in native)
+                    Marshal.FreeHGlobal(phrase);
+            }
+        }
+
+        /// <summary>Sets how long a recognized text stays in the result after it was heard.</summary>
+        public void SetSpeechClearDelay(TimeSpan delay)
+        {
+            if (delay < TimeSpan.Zero || delay.TotalMilliseconds > int.MaxValue)
+                throw new ArgumentOutOfRangeException(nameof(delay));
+
+            UFeelException.ThrowIfFailed(
+                (UFeelStatus)NativeMethods.ufeel_set_speech_clear_delay(Handle, (int)delay.TotalMilliseconds),
+                "set the speech clear delay");
         }
 
         public void SetEyeTrackingHeadWeight(float weight)
@@ -381,6 +462,36 @@ namespace UFeel
 
                 return handle;
             }
+        }
+
+        private static IntPtr Create(string modelDirectory, string? speechModelPath, FrameSource source)
+        {
+            IntPtr videoPath = source.VideoPath is null ? IntPtr.Zero : Utf8(source.VideoPath);
+            try
+            {
+                NativeFrameSource native = new()
+                {
+                    Kind = (int)source.Kind,
+                    CameraIndex = source.CameraIndex,
+                    VideoPath = videoPath,
+                    Loop = source.Loop ? 1 : 0,
+                };
+
+                return NativeMethods.ufeel_create(modelDirectory, speechModelPath, in native);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(videoPath);
+            }
+        }
+
+        private static IntPtr Utf8(string text)
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(text);
+            IntPtr native = Marshal.AllocHGlobal(bytes.Length + 1);
+            Marshal.Copy(bytes, 0, native, bytes.Length);
+            Marshal.WriteByte(native, bytes.Length, 0);
+            return native;
         }
 
         private static bool TrueUnless(UFeelStatus status, UFeelStatus failure, string operation)

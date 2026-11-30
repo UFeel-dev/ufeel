@@ -19,7 +19,7 @@ public:
 
     using Clock = std::chrono::steady_clock;
 
-    static constexpr std::chrono::seconds kTextLifetime{3};
+    static constexpr std::chrono::milliseconds kDefaultTextLifetime{3000};
 
     explicit SpeechToTextDetector(const std::string& modelPath);
     SpeechToTextDetector(const std::string& modelPath, std::unique_ptr<AudioSource> audioSource);
@@ -39,6 +39,11 @@ public:
     auto selectMicrophone(const std::string& id) -> bool;
     [[nodiscard]] auto microphonesChanged() -> bool;
 
+    /** Restarts a running capture. False, keeping the previous vocabulary, when no phrase can be
+     * recognized. */
+    [[nodiscard]] auto setVocabulary(const std::vector<std::string>& phrases) -> bool;
+    void setTextLifetime(std::chrono::milliseconds lifetime);
+
     [[nodiscard]]
     auto process(Clock::time_point now = Clock::now()) const -> std::string;
 
@@ -53,6 +58,7 @@ private:
     mutable std::mutex textMutex_;
     std::string currentText_;
     Clock::time_point textUpdatedAt_;
+    std::chrono::milliseconds textLifetime_ = kDefaultTextLifetime;
 
     void start();
     void stop();

@@ -7,6 +7,8 @@
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/Flags.hpp"
+#include "ufeel/Model/Frame.hpp"
+#include "ufeel/Model/FrameSource.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
 #include "ufeel/Native/Processor.hpp"
@@ -14,12 +16,14 @@
 #include "ufeel/Pipeline/Snapshot.hpp"
 
 #include <atomic>
+#include <cstdint>
 #include <future>
 #include <gtest/gtest.h>
 #include <memory>
 #include <stdexcept>
 #include <thread>
 #include <utility>
+#include <vector>
 
 TEST(
     SessionTest, PublishesPinnedFeatureResults
@@ -76,24 +80,55 @@ TEST(
 }
 
 TEST(
-    SessionTest, StopsRequestingUnsupportedFeatures
+    SessionTest, ReportsUnsupportedFeaturesFromTheStart
 )
 {
-    auto [backend, processor] = makeFakeProcessor();
-    backend->updateStatus = DataProcessorStatus::UnsupportedFeature;
+    auto [backend, processor] =
+        makeFakeProcessor(ufeel::FrameSourceKind::Camera, HeartRate | Speech);
     ufeel::Session session(std::move(processor));
-    session.demand().pin(ufeel::DetectionType::HeartRate | ufeel::DetectionType::SpeechToText);
 
-    session.start();
-
-    ASSERT_TRUE(eventually([&session] -> bool {
-        return !ufeel::hasAny(session.supportedFeatures(), ufeel::DetectionType::HeartRate);
-    }));
+    EXPECT_FALSE(ufeel::hasAny(session.supportedFeatures(), ufeel::DetectionType::HeartRate));
     EXPECT_FALSE(ufeel::hasAny(session.supportedFeatures(), ufeel::DetectionType::SpeechToText));
     EXPECT_TRUE(ufeel::hasAll(session.supportedFeatures(), ufeel::imageDetectionTypes));
-    EXPECT_TRUE(eventually([&session] -> bool {
-        return session.latest()->heartRate.status == ufeel::HeartRateStatus::NoData;
+    EXPECT_EQ(session.latest()->sequence, 0U);
+    EXPECT_EQ(session.latest()->heartRate.status, ufeel::HeartRateStatus::UnsupportedFeature);
+    EXPECT_EQ(session.latest()->speechToText.status, ufeel::SpeechToTextStatus::UnsupportedFeature);
+
+    session.demand().pin(ufeel::DetectionType::HeartRate | ufeel::DetectionType::Emotions);
+    backend->frame = cv::Mat(4, 4, CV_8UC3, cv::Scalar::all(10));
+    session.start();
+
+    ASSERT_TRUE(eventually([&session] -> bool { return session.latest()->emotions.isValid(); }));
+    EXPECT_EQ(session.latest()->heartRate.status, ufeel::HeartRateStatus::UnsupportedFeature);
+}
+
+TEST(
+    SessionTest, ProcessesSubmittedFramesOfAnExternalSource
+)
+{
+    auto [backend, processor] = makeFakeProcessor(ufeel::FrameSourceKind::External);
+    backend->updateFrameStatus = DataProcessorStatus::FrameUnavailable;
+    ufeel::Session session(std::move(processor));
+    session.demand().pin(ufeel::DetectionType::Emotions);
+
+    session.start();
+    ASSERT_TRUE(eventually([&session] -> bool {
+        return session.latest()->emotions.status == ufeel::EmotionStatus::FrameUnavailable &&
+               session.latest()->sequence > 0;
     }));
+
+    session.submitFrame(
+        ufeel::Frame{
+            .data = std::vector<std::uint8_t>(48, 10),
+            .width = 4,
+            .height = 4,
+            .channels = 3,
+            .stride = 12,
+        }
+    );
+
+    ASSERT_TRUE(eventually([&session] -> bool { return session.latest()->emotions.isValid(); }));
+    EXPECT_TRUE(session.latest()->frameAvailable);
 }
 
 TEST(

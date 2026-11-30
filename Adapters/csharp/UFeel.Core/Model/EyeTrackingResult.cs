@@ -95,15 +95,16 @@ namespace UFeel
 
     public enum EyeTrackingStatus
     {
-        NotCalibrated = 0,
-        FaceUnavailable = 1,
-        LowQuality = 3,
-        Calibrating = 4,
-        Valid = 5,
-        Disabled = 6,
-        FrameUnavailable = 7,
-        InvalidProcessor = 8,
-        InternalError = 9,
+        InternalError = 0,
+        InvalidProcessor = 1,
+        UnsupportedFeature = 2,
+        Disabled = 3,
+        FrameUnavailable = 4,
+        FaceUnavailable = 5,
+        Calibrating = 6,
+        Valid = 7,
+        NotCalibrated = 8,
+        LowQuality = 9,
     }
 
     [Flags]

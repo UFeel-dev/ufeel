@@ -569,12 +569,48 @@ TEST_F(
     const auto now = SpeechToTextDetector::Clock::now();
 
     EXPECT_EQ(detector.process(now), "hello");
-    EXPECT_TRUE(detector
-                    .process(now + SpeechToTextDetector::kTextLifetime + std::chrono::seconds(1))
-                    .empty());
+    EXPECT_TRUE(
+        detector.process(now + SpeechToTextDetector::kDefaultTextLifetime + std::chrono::seconds(1))
+            .empty()
+    );
 
     detector.toggle(false);
     EXPECT_EQ(detector.process(), "final sentence");
+}
+
+TEST_F(
+    TestSpeechToTextDetector, TextLifetimeIsConfigurable
+)
+{
+    auto audioSource =
+        std::make_unique<WavAudioSource>(std::vector<int16_t>(AudioCapture::framesPerBuffer));
+    auto* audio = audioSource.get();
+    SpeechToTextDetector detector(modelPath_, std::move(audioSource));
+    detector.setTextLifetime(std::chrono::milliseconds(100));
+
+    detector.toggle(true);
+    ASSERT_TRUE(audio->waitUntilDrained());
+    const auto now = SpeechToTextDetector::Clock::now();
+
+    EXPECT_EQ(detector.process(now), "hello");
+    EXPECT_TRUE(detector.process(now + std::chrono::milliseconds(200)).empty());
+    detector.toggle(false);
+}
+
+TEST_F(
+    TestSpeechToTextDetector, VocabularyChangeKeepsTheCaptureRunning
+)
+{
+    auto audioSource =
+        std::make_unique<WavAudioSource>(std::vector<int16_t>(AudioCapture::framesPerBuffer));
+    auto* audio = audioSource.get();
+    SpeechToTextDetector detector(modelPath_, std::move(audioSource));
+
+    detector.toggle(true);
+    EXPECT_TRUE(detector.setVocabulary({"open the door"}));
+
+    EXPECT_TRUE(audio->waitUntilDrained());
+    detector.toggle(false);
 }
 
 TEST_F(

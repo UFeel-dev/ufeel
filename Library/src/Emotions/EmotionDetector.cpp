@@ -130,6 +130,12 @@ auto EmotionDetector::track(
 ) const -> EmotionResult
 {
     EmotionResult result;
+    if (prediction)
+    {
+        const auto& box = prediction->faceBox;
+        result.face =
+            EmotionFaceBox{.x = box.x, .y = box.y, .width = box.width, .height = box.height};
+    }
     if (calibrationActive_)
     {
         result.status = prediction ? EmotionStatus::Calibrating : EmotionStatus::FaceUnavailable;
@@ -141,6 +147,11 @@ auto EmotionDetector::track(
     {
         probabilities = calibrationModel_ ? calibrationModel_->probabilities(prediction->features)
                                           : prediction->probabilities;
+        const auto count = std::min(probabilities->size(), spec_.classes.size());
+        for (std::size_t index = 0; index < count; ++index)
+        {
+            result.scores.emplace(spec_.classes.at(index), probabilities->at(index));
+        }
     }
     result.emotions = tracker.update(probabilities, elapsed);
     if (!probabilities)

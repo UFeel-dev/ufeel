@@ -110,7 +110,7 @@ TEST(
 )
 {
     const std::unique_ptr<UFeelProcessor, ProcessorDeleter> processor(
-        ufeel_create(UFEEL_TEST_MODEL_DIR, UFEEL_TEST_SPEECH_MODEL_DIR)
+        ufeel_create(UFEEL_TEST_MODEL_DIR, UFEEL_TEST_SPEECH_MODEL_DIR, nullptr)
     );
     ASSERT_NE(processor, nullptr);
     const std::unique_ptr<UFeelEmotionsResult, EmotionResultDeleter> emotions(
@@ -127,7 +127,7 @@ TEST(
     constexpr int channels = 3;
     constexpr int stride = width * channels;
     std::array<std::uint8_t, static_cast<std::size_t>(height * stride)> pixels{};
-    UFeelFrame input{
+    const UFeelFrame input{
         .data = pixels.data(),
         .width = width,
         .height = height,
@@ -165,7 +165,7 @@ TEST(
     );
     gazeCallbackStatus() = -1;
     ufeel_get_eye_tracking_result_from_frame(processor.get(), nullptr, recordEyeTrackingResult);
-    EXPECT_EQ(gazeCallbackStatus(), UFEEL_GAZE_STATUS_FRAME_UNAVAILABLE);
+    EXPECT_EQ(gazeCallbackStatus(), UFEEL_EYE_TRACKING_STATUS_FRAME_UNAVAILABLE);
     EXPECT_EQ(
         ufeel_update_from_frame(processor.get(), 1 << 8, &input), UFEEL_STATUS_INVALID_ARGUMENT
     );
@@ -289,7 +289,7 @@ TEST(
     );
     gazeCallbackStatus() = -1;
     ufeel_get_eye_tracking_result_from_frame(processor.get(), &input, recordEyeTrackingResult);
-    EXPECT_EQ(gazeCallbackStatus(), UFEEL_GAZE_STATUS_FACE_UNAVAILABLE);
+    EXPECT_EQ(gazeCallbackStatus(), UFEEL_EYE_TRACKING_STATUS_FACE_UNAVAILABLE);
 
     UFeelEyeTrackingCalibrationProgress progress{};
     EXPECT_EQ(
@@ -370,7 +370,7 @@ TEST(
 )
 {
     const std::unique_ptr<UFeelProcessor, ProcessorDeleter> processor(
-        ufeel_create(UFEEL_TEST_MODEL_DIR, UFEEL_TEST_SPEECH_MODEL_DIR)
+        ufeel_create(UFEEL_TEST_MODEL_DIR, UFEEL_TEST_SPEECH_MODEL_DIR, nullptr)
     );
     ASSERT_NE(processor, nullptr);
 

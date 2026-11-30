@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 class SpeechRecognizer
 {
@@ -30,11 +31,26 @@ public:
     /** Keeps the current recognizer on failure. */
     [[nodiscard]] auto setSampleRate(double sampleRate) -> bool;
 
+    /** Empty restores free dictation. Phrases with a word missing from the model are dropped.
+     * False, keeping the current recognizer, when no phrase is left. */
+    [[nodiscard]] auto setVocabulary(const std::vector<std::string>& phrases) -> bool;
+
+    [[nodiscard]] static auto grammarJson(const std::vector<std::string>& phrases) -> std::string;
+
 private:
 
     VoskModel* model_ = nullptr;
     VoskRecognizer* recognizer_ = nullptr;
     double sampleRate_ = AudioSource::defaultSampleRate;
+    std::string grammar_;
+
+    [[nodiscard]] auto knownPhrases(const std::vector<std::string>& phrases) const
+        -> std::vector<std::string>;
+
+    [[nodiscard]] auto createRecognizer(double sampleRate, const std::string& grammar) const
+        -> VoskRecognizer*;
+
+    static auto removeUnknownWords(const std::string& text) -> std::string;
 
     static auto extractText(const char* json, const char* key) -> std::string;
 

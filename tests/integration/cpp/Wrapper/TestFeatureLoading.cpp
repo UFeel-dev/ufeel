@@ -69,6 +69,8 @@ constexpr std::array kExportedFunctions{
     "ufeel_get_microphones_changed",
     "ufeel_get_microphones_result",
     "ufeel_get_speech_to_text_result",
+    "ufeel_get_supported_features",
+    "ufeel_get_version",
     "ufeel_load_emotion_calibration_profile",
     "ufeel_load_eye_tracking_calibration_profile",
     "ufeel_save_emotion_calibration_profile",
@@ -78,7 +80,9 @@ constexpr std::array kExportedFunctions{
     "ufeel_set_eye_tracking_head_weight",
     "ufeel_set_frame",
     "ufeel_set_microphone",
+    "ufeel_set_speech_clear_delay",
     "ufeel_set_speech_to_text_enabled",
+    "ufeel_set_speech_vocabulary",
     "ufeel_update",
     "ufeel_update_emotions",
     "ufeel_update_emotions_from_frame",
@@ -90,6 +94,9 @@ constexpr std::array kExportedFunctions{
     "ufeel_update_heart_rate",
     "ufeel_update_speech_to_text",
 };
+
+constexpr UFeelFrameSource kExternalFrames{
+    .kind = UFEEL_FRAME_SOURCE_EXTERNAL, .cameraIndex = 0, .utf8VideoPath = nullptr, .loop = 0};
 
 struct Feature
 {
@@ -168,7 +175,7 @@ TEST(
     ASSERT_NE(updateFromFrame, nullptr);
 
     const std::unique_ptr<UFeelProcessor, decltype(destroy)> processor(
-        create(UFEEL_TEST_MODEL_DIR, UFEEL_TEST_SPEECH_MODEL_DIR), destroy
+        create(UFEEL_TEST_MODEL_DIR, UFEEL_TEST_SPEECH_MODEL_DIR, &kExternalFrames), destroy
     );
     ASSERT_NE(processor, nullptr);
 
@@ -184,12 +191,19 @@ TEST(
         .dataSize = pixels.size(),
     };
 
+    const auto supportedFeatures =
+        resolve<decltype(&ufeel_get_supported_features)>(library, "ufeel_get_supported_features");
+    ASSERT_NE(supportedFeatures, nullptr);
+    int32_t supported = -1;
+    ASSERT_EQ(supportedFeatures(processor.get(), &supported), UFEEL_STATUS_OK);
+
     for (const auto& feature : kFeatures)
     {
         EXPECT_EQ(
             updateFromFrame(processor.get(), feature.flag, &frame),
             feature.enabled ? UFEEL_STATUS_OK : UFEEL_STATUS_UNSUPPORTED_FEATURE
         ) << feature.name;
+        EXPECT_EQ((supported & feature.flag) != 0, feature.enabled) << feature.name;
     }
 
     const auto createMicrophones = resolve<decltype(&ufeel_create_microphones_result)>(
@@ -241,7 +255,7 @@ TEST(
     ASSERT_NE(cancelEyeTracking, nullptr);
 
     const std::unique_ptr<UFeelProcessor, decltype(destroy)> processor(
-        create(UFEEL_TEST_MODEL_DIR, UFEEL_TEST_SPEECH_MODEL_DIR), destroy
+        create(UFEEL_TEST_MODEL_DIR, UFEEL_TEST_SPEECH_MODEL_DIR, &kExternalFrames), destroy
     );
     ASSERT_NE(processor, nullptr);
 

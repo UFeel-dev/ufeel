@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.24)
 
-project(ufeel_detection_library LANGUAGES CXX)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" UFEEL_VERSION LIMIT_COUNT 1)
+string(STRIP "${UFEEL_VERSION}" UFEEL_VERSION)
+if(NOT UFEEL_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)(-[0-9A-Za-z.-]+)?$")
+    message(FATAL_ERROR "VERSION must be MAJOR.MINOR.PATCH[-PRERELEASE], got '${UFEEL_VERSION}'")
+endif()
+
+project(ufeel_detection_library VERSION "${CMAKE_MATCH_1}" LANGUAGES CXX)
 
 add_link_options("-Wl,--disable-new-dtags")
 
@@ -193,6 +199,7 @@ endif()
 
 add_library(ufeel_detection_library STATIC
     ${LIBRARY_DIR}/src/DataProcessor.cpp
+    ${LIBRARY_DIR}/src/Utils/VideoFileReader.cpp
 )
 
 set(UFEEL_FEATURE_TARGETS)

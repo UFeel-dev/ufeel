@@ -120,7 +120,7 @@ TEST(
 {
     auto devices = makeDevices();
     devices.frameReader = nullptr;
-    devices.cameraIndex = 999999;
+    devices.frameSource.cameraIndex = 999999;
     auto processor = createProcessor(std::move(devices));
     const cv::Mat frame(8, 8, CV_8UC3, cv::Scalar(0, 0, 0));
     ASSERT_EQ(processor.setFrame(frame), DataProcessorStatus::Ok);

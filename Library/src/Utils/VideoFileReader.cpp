@@ -1,0 +1,88 @@
+#include "Utils/VideoFileReader.hpp"
+
+#include "opencv2/core/mat.hpp"
+#include "opencv2/videoio.hpp"
+
+#include <chrono>
+#include <cmath>
+#include <stdexcept>
+#include <string>
+#include <thread>
+
+namespace
+{
+
+constexpr double kFallbackFramesPerSecond = 30.0;
+constexpr std::chrono::seconds kMaximumDelay{1};
+
+} // namespace
+
+VideoFileReader::VideoFileReader(
+    const std::string& path, bool loop
+)
+    : loop_(loop)
+{
+    if (path.empty() || !capture_.open(path))
+    {
+        throw std::runtime_error("Cannot open the video file '" + path + "'");
+    }
+
+    double framesPerSecond = capture_.get(cv::CAP_PROP_FPS);
+    if (!std::isfinite(framesPerSecond) || framesPerSecond <= 0.0)
+    {
+        framesPerSecond = kFallbackFramesPerSecond;
+    }
+    period_ = std::chrono::duration_cast<Clock::duration>(
+        std::chrono::duration<double>(1.0 / framesPerSecond)
+    );
+    restartClock();
+}
+
+auto VideoFileReader::read(
+    cv::Mat& frame
+) -> bool
+{
+    const auto due = start_ + (frameIndex_ * period_);
+    const auto now = Clock::now();
+    if (now < due)
+    {
+        std::this_thread::sleep_until(due);
+    }
+    else if (now - due > kMaximumDelay)
+    {
+        start_ = now - (frameIndex_ * period_);
+    }
+
+    if (readNext(frame))
+    {
+        ++frameIndex_;
+        return true;
+    }
+
+    if (!loop_ || !capture_.set(cv::CAP_PROP_POS_FRAMES, 0.0) || !readNext(frame))
+    {
+        return false;
+    }
+
+    restartClock();
+    ++frameIndex_;
+    return true;
+}
+
+auto VideoFileReader::framePeriod() const -> Clock::duration
+{
+    return period_;
+}
+
+auto VideoFileReader::readNext(
+    cv::Mat& frame
+) -> bool
+{
+    return capture_.read(frame) && !frame.empty();
+}
+
+void VideoFileReader::restartClock()
+{
+    start_ = Clock::now();
+    frameIndex_ = 0;
+}
