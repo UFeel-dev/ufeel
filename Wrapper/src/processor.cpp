@@ -245,6 +245,18 @@ public:
         processor_.setEyeTrackingHeadWeight(weight);
     }
 
+    [[nodiscard]] auto correctEyeTrackingDrift(
+        float x, float y
+    ) -> bool override
+    {
+        return processor_.correctEyeTrackingDrift(x, y);
+    }
+
+    void resetEyeTrackingDriftCorrection() override
+    {
+        processor_.resetEyeTrackingDriftCorrection();
+    }
+
     [[nodiscard]] auto getEyeTrackingCalibrationProgress() const
         -> EyeTrackingCalibrationProgress override
     {

@@ -319,6 +319,8 @@ TEST(
     EXPECT_FALSE(processor.finishEyeTrackingCalibration());
     EXPECT_FALSE(processor.saveEyeTrackingCalibrationProfile("/missing/path/profile.json"));
     EXPECT_FALSE(processor.loadEyeTrackingCalibrationProfile("/missing/path/profile.json"));
+    EXPECT_FALSE(processor.correctEyeTrackingDrift(0.5F, 0.5F));
+    processor.resetEyeTrackingDriftCorrection();
 }
 
 TEST(

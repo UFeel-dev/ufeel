@@ -2,6 +2,8 @@
 #include "TestHarness/Ui.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Native/Processor.hpp"
+#include "ufeel/Pipeline/Session.hpp"
 #include "ufeel/Text/Text.hpp"
 
 #include <algorithm>
@@ -113,6 +115,20 @@ void Harness::drawResults(
         bounds.width
     );
     resultsHeight_ = y - top;
+}
+
+void Harness::correctEyeTrackingDrift()
+{
+    if (pendingDriftCorrection_.valid())
+    {
+        return;
+    }
+    const Vector2 pointer = GetMousePosition();
+    const float x = std::clamp(pointer.x / static_cast<float>(GetScreenWidth()), 0.0F, 1.0F);
+    const float y = std::clamp(pointer.y / static_cast<float>(GetScreenHeight()), 0.0F, 1.0F);
+    pendingDriftCorrection_ = session_->execute([x, y](ufeel::Processor& processor) -> bool {
+        return processor.correctEyeTrackingDrift(x, y);
+    });
 }
 
 void Harness::drawGazeMarker() const

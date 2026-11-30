@@ -213,6 +213,24 @@ namespace UFeel
                 "set the eye-tracking head weight");
         }
 
+        /// <summary>The player looks at these normalized screen coordinates now. False without a calibration or a recent estimate.</summary>
+        public bool CorrectEyeTrackingDrift(float screenX, float screenY)
+        {
+            UFeelStatus status = (UFeelStatus)NativeMethods.ufeel_correct_eye_tracking_drift(Handle, screenX, screenY);
+            if (status == UFeelStatus.InvalidState)
+                return false;
+
+            UFeelException.ThrowIfFailed(status, "correct the eye-tracking drift");
+            return true;
+        }
+
+        public void ResetEyeTrackingDriftCorrection()
+        {
+            UFeelException.ThrowIfFailed(
+                (UFeelStatus)NativeMethods.ufeel_reset_eye_tracking_drift_correction(Handle),
+                "reset the eye-tracking drift correction");
+        }
+
         /// <summary>Restarts a running capture to rescan the devices. Empty without speech-to-text support.</summary>
         public IReadOnlyList<MicrophoneDevice> GetMicrophones() => microphones.Read(Handle);
 

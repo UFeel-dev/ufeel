@@ -617,6 +617,26 @@ void DataProcessor::setEyeTrackingHeadWeight(
 #endif
 }
 
+auto DataProcessor::correctEyeTrackingDrift(
+    float x, float y
+) -> bool
+{
+#if !UFEEL_ENABLE_EYE_TRACKING
+    static_cast<void>(x);
+    static_cast<void>(y);
+    return false;
+#else
+    return eyeTrackingDetector_->correctDrift(x, y);
+#endif
+}
+
+void DataProcessor::resetEyeTrackingDriftCorrection()
+{
+#if UFEEL_ENABLE_EYE_TRACKING
+    eyeTrackingDetector_->resetDriftCorrection();
+#endif
+}
+
 auto DataProcessor::getEyeTrackingCalibrationProgress() const -> EyeTrackingCalibrationProgress
 {
 #if !UFEEL_ENABLE_EYE_TRACKING

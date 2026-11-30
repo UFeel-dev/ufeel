@@ -353,6 +353,12 @@ TEST(
     EXPECT_EQ(
         ufeel_set_eye_tracking_head_weight(&test.processor, 0.0F), UFEEL_STATUS_INTERNAL_ERROR
     );
+    EXPECT_EQ(
+        ufeel_correct_eye_tracking_drift(&test.processor, 0.5F, 0.5F), UFEEL_STATUS_INTERNAL_ERROR
+    );
+    EXPECT_EQ(
+        ufeel_reset_eye_tracking_drift_correction(&test.processor), UFEEL_STATUS_INTERNAL_ERROR
+    );
     UFeelEyeTrackingCalibrationProgress progress{};
     EXPECT_EQ(
         ufeel_get_eye_tracking_calibration_progress(&test.processor, &progress),
@@ -497,6 +503,8 @@ TEST(
              ufeel_get_eye_tracking_calibration_diagnostics(processor, &eyeTrackingDiagnostics),
              ufeel_save_eye_tracking_calibration_profile(processor, "profile"),
              ufeel_load_eye_tracking_calibration_profile(processor, "profile"),
+             ufeel_correct_eye_tracking_drift(processor, 0.5F, 0.5F),
+             ufeel_reset_eye_tracking_drift_correction(processor),
          })
     {
         EXPECT_EQ(status, UFEEL_STATUS_UNSUPPORTED_FEATURE);
@@ -780,6 +788,20 @@ TEST(
         ufeel_set_eye_tracking_head_weight(&test.processor, 1.5F), UFEEL_STATUS_INVALID_ARGUMENT
     );
     EXPECT_FLOAT_EQ(test.backend->headWeight, 0.5F);
+
+    EXPECT_EQ(ufeel_correct_eye_tracking_drift(&test.processor, 0.25F, 0.75F), UFEEL_STATUS_OK);
+    EXPECT_FLOAT_EQ(test.backend->driftX, 0.25F);
+    EXPECT_FLOAT_EQ(test.backend->driftY, 0.75F);
+    test.backend->driftCorrected = false;
+    EXPECT_EQ(
+        ufeel_correct_eye_tracking_drift(&test.processor, 0.5F, 0.5F), UFEEL_STATUS_INVALID_STATE
+    );
+    EXPECT_EQ(
+        ufeel_correct_eye_tracking_drift(&test.processor, 1.5F, 0.5F), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_FLOAT_EQ(test.backend->driftX, 0.5F);
+    EXPECT_EQ(ufeel_reset_eye_tracking_drift_correction(&test.processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(test.backend->driftResets, 1);
 
     eyeTrackingCallbackValue() = {};
     ufeel_get_eye_tracking_result_from_frame(&test.processor, nullptr, recordEyeTrackingResult);

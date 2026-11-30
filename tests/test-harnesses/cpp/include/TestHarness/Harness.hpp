@@ -55,6 +55,7 @@ private:
     void drawResults(Rectangle bounds, bool interactive);
     void drawBottomBar(Rectangle bounds, float statusWidth, bool interactive);
     void drawGazeMarker() const;
+    void correctEyeTrackingDrift();
 
     void toggleEyeTrackingCalibration();
     void updateEyeTrackingCalibration();
@@ -91,6 +92,7 @@ private:
     std::future<std::vector<ufeel::Microphone>> pendingMicrophones_;
     std::future<bool> pendingSelection_;
     std::future<bool> pendingEmotionReset_;
+    std::future<bool> pendingDriftCorrection_;
     std::string selectingName_;
     std::vector<ufeel::Microphone> microphones_;
     std::string eyeTrackingDiagnostics_ = "No eye-tracking calibration yet.";

@@ -143,6 +143,8 @@ public:
     [[nodiscard]] auto finishEyeTrackingCalibration() -> bool;
     void cancelEyeTrackingCalibration();
     void setEyeTrackingHeadWeight(float weight);
+    [[nodiscard]] auto correctEyeTrackingDrift(float x, float y) -> bool;
+    void resetEyeTrackingDriftCorrection();
     [[nodiscard]] auto getEyeTrackingCalibrationProgress() const -> EyeTrackingCalibrationProgress;
     [[nodiscard]] auto getEyeTrackingCalibrationDiagnostics() const
         -> EyeTrackingCalibrationDiagnostics;

@@ -66,6 +66,8 @@ public:
     [[nodiscard]] auto setSpeechVocabulary(const std::vector<std::string>& phrases) -> bool;
     void setSpeechClearDelay(std::chrono::milliseconds delay);
     void setEyeTrackingHeadWeight(float weight);
+    [[nodiscard]] auto correctEyeTrackingDrift(float screenX, float screenY) -> bool;
+    void resetEyeTrackingDriftCorrection();
 
     [[nodiscard]] auto microphones() -> std::vector<Microphone>;
     [[nodiscard]] auto selectMicrophone(const std::string& id) -> bool;

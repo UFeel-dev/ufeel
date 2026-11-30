@@ -76,6 +76,8 @@ public:
     [[nodiscard]] virtual auto finishEyeTrackingCalibration() -> bool = 0;
     virtual void cancelEyeTrackingCalibration() = 0;
     virtual void setEyeTrackingHeadWeight(float weight) = 0;
+    [[nodiscard]] virtual auto correctEyeTrackingDrift(float x, float y) -> bool = 0;
+    virtual void resetEyeTrackingDriftCorrection() = 0;
     [[nodiscard]] virtual auto getEyeTrackingCalibrationProgress() const
         -> EyeTrackingCalibrationProgress = 0;
     [[nodiscard]] virtual auto getEyeTrackingCalibrationDiagnostics() const

@@ -706,6 +706,30 @@ void Processor::setEyeTrackingHeadWeight(
     );
 }
 
+auto Processor::correctEyeTrackingDrift(
+    float screenX, float screenY
+) -> bool
+{
+    constexpr std::string_view operation = "correct the eye-tracking drift";
+
+    const Status status =
+        checkStatus(ufeel_correct_eye_tracking_drift(handle(), screenX, screenY), operation);
+    if (status == Status::InvalidState)
+    {
+        return false;
+    }
+    throwUnless(status, operation);
+    return true;
+}
+
+void Processor::resetEyeTrackingDriftCorrection()
+{
+    require(
+        ufeel_reset_eye_tracking_drift_correction(handle()),
+        "reset the eye-tracking drift correction"
+    );
+}
+
 auto Processor::microphones() -> std::vector<Microphone>
 {
     constexpr std::string_view operation = "list the microphones";

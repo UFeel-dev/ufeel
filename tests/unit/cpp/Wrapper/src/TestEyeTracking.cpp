@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <gtest/gtest.h>
 #include <limits>
+#include <utility>
 
 namespace
 {
@@ -38,6 +39,10 @@ TEST(
     EXPECT_EQ(ufeel_finish_eye_tracking_calibration(nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(ufeel_cancel_eye_tracking_calibration(nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(ufeel_set_eye_tracking_head_weight(nullptr, 0.0F), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_EQ(
+        ufeel_correct_eye_tracking_drift(nullptr, 0.5F, 0.5F), UFEEL_STATUS_INVALID_PROCESSOR
+    );
+    EXPECT_EQ(ufeel_reset_eye_tracking_drift_correction(nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(ufeel_get_eye_tracking_result(nullptr, nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(
         ufeel_get_eye_tracking_calibration_progress(nullptr, nullptr),
@@ -111,6 +116,18 @@ TEST(
         UFEEL_STATUS_INVALID_ARGUMENT
     );
     EXPECT_EQ(ufeel_set_eye_tracking_head_weight(processor, -0.1F), UFEEL_STATUS_INVALID_ARGUMENT);
+    for (const auto& [screenX, screenY] : {
+             std::pair{std::numeric_limits<float>::quiet_NaN(), 0.5F},
+             std::pair{0.5F, std::numeric_limits<float>::infinity()},
+             std::pair{-0.1F, 0.5F},
+             std::pair{0.5F, 1.1F},
+         })
+    {
+        EXPECT_EQ(
+            ufeel_correct_eye_tracking_drift(processor, screenX, screenY),
+            UFEEL_STATUS_INVALID_ARGUMENT
+        );
+    }
 }
 
 TEST(

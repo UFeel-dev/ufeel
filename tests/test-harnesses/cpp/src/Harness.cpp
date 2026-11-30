@@ -187,6 +187,10 @@ void Harness::update()
             eyeTrackingCalibration_->cancel();
             emotionCalibration_->cancel();
         }
+        if (key == KEY_D && snapshot_->eyeTracking.isValid())
+        {
+            correctEyeTrackingDrift();
+        }
     }
 
     if (microphonesChanged_.exchange(false))
@@ -204,6 +208,10 @@ void Harness::update()
             idleStatus_ = "Microphone \"" + selectingName_ + "\" is no longer available";
             refreshMicrophones();
         }
+    });
+    poll(pendingDriftCorrection_, [this](bool corrected) -> void {
+        idleStatus_ = corrected ? "Eye-tracking drift corrected toward the pointer"
+                                : "No recent eye-tracking estimate to correct";
     });
     poll(pendingEmotionReset_, [this](bool profileRemoved) -> void {
         emotionCalibrated_ = false;

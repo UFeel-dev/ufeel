@@ -41,6 +41,7 @@ internal sealed partial class MainWindow : Window
         EyeTrackingCalibrationCanvas.SizeChanged += (_, _) => UpdateEyeTrackingCalibrationMarker();
         EyeTrackingCanvas.SizeChanged += (_, _) => UpdateEyeTrackingMarker();
         KeyDown += MainWindow_OnKeyDown;
+        PointerMoved += MainWindow_OnPointerMoved;
         Closed += OnClosed;
 
         session.Start();

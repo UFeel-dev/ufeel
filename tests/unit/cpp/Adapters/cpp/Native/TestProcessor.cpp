@@ -301,6 +301,29 @@ TEST(
 }
 
 TEST(
+    ProcessorTest, CorrectsAndResetsEyeTrackingDrift
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    EXPECT_TRUE(processor.correctEyeTrackingDrift(0.25F, 0.75F));
+    EXPECT_FLOAT_EQ(backend->driftX, 0.25F);
+    EXPECT_FLOAT_EQ(backend->driftY, 0.75F);
+
+    backend->driftCorrected = false;
+    EXPECT_FALSE(processor.correctEyeTrackingDrift(0.5F, 0.5F));
+    EXPECT_EQ(
+        errorStatus([&processor] -> void {
+            static_cast<void>(processor.correctEyeTrackingDrift(2.0F, 0.5F));
+        }),
+        ufeel::Status::InvalidArgument
+    );
+
+    processor.resetEyeTrackingDriftCorrection();
+    EXPECT_EQ(backend->driftResets, 1);
+}
+
+TEST(
     ProcessorTest, ListsAndSelectsMicrophones
 )
 {

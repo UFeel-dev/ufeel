@@ -124,6 +124,10 @@ public:
     std::chrono::milliseconds speechClearDelay{-1};
     bool throwOnEyeTrackingCalibration = false;
     float headWeight = -1.0F;
+    bool driftCorrected = true;
+    float driftX = -1.0F;
+    float driftY = -1.0F;
+    int driftResets = 0;
     bool throwUnknownOnEyeTrackingCalibration = false;
 
     [[nodiscard]] auto isSupported(
@@ -382,6 +386,22 @@ public:
     {
         throwIfEnabled(throwOnEyeTrackingCalibration);
         headWeight = weight;
+    }
+
+    [[nodiscard]] auto correctEyeTrackingDrift(
+        float x, float y
+    ) -> bool override
+    {
+        throwIfEnabled(throwOnEyeTrackingCalibration);
+        driftX = x;
+        driftY = y;
+        return driftCorrected;
+    }
+
+    void resetEyeTrackingDriftCorrection() override
+    {
+        throwIfEnabled(throwOnEyeTrackingCalibration);
+        ++driftResets;
     }
 
     [[nodiscard]] auto getEyeTrackingCalibrationProgress() const
