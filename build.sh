@@ -19,6 +19,7 @@ clean=false
 command=""
 declare -a cmake_extra=()
 declare -a adapters=()
+declare -a speech_languages=()
 declare -A feature_state=(
     [emotions]=ON
     [eye-tracking]=ON
@@ -64,6 +65,7 @@ Options:
   --without FEATURE       Disable this feature (repeatable)
   --all-features          Enable every feature
   --adapter ADAPTER       Also package this language adapter (repeatable)
+  --speech-language LANG  Package only this speech model language, e.g. fr or en-us (repeatable)
   -h, --help              Show this help
 
 Features:
@@ -212,6 +214,14 @@ parse_args()
             --adapter=*)
                 add_adapter "${1#*=}"
                 ;;
+            --speech-language)
+                (($# >= 2)) || error "--speech-language requires a language"
+                speech_languages+=("$2")
+                shift
+                ;;
+            --speech-language=*)
+                speech_languages+=("${1#*=}")
+                ;;
             --)
                 shift
                 cmake_extra+=("$@")
@@ -356,6 +366,15 @@ configure_project()
         "${launcher[@]}" "$@"
 }
 
+speech_languages_value()
+{
+    if ((${#speech_languages[@]})); then
+        (IFS=';'; printf '%s' "${speech_languages[*]}")
+    else
+        printf all
+    fi
+}
+
 configure()
 {
     local directory="${1:-$(build_dir "$configuration")}"
@@ -366,6 +385,7 @@ configure()
         "-DCMAKE_BUILD_TYPE=$configuration" \
         -DUFEEL_BUILD_TESTS=OFF \
         "-DUFEEL_ADAPTERS=$(IFS=';'; printf '%s' "${adapters[*]}")" \
+        "-DUFEEL_SPEECH_LANGUAGES=$(speech_languages_value)" \
         "${options[@]}" "${cmake_extra[@]}"
 }
 
