@@ -78,6 +78,10 @@ target_include_directories(run_wrapper_integration_tests SYSTEM PRIVATE
     "${TFLITE_DIR}/include"
 )
 
+target_compile_definitions(run_wrapper_integration_tests PRIVATE
+    UFEEL_TEST_MODEL_DIR="${CMAKE_SOURCE_DIR}/models"
+)
+
 target_link_libraries(
     run_wrapper_integration_tests
     PRIVATE

@@ -249,13 +249,17 @@ target_link_libraries(ufeel_detection_library
         $<$<BOOL:${UFEEL_ENABLE_HEART_RATE}>:ufeel_feature_heart_rate>
 )
 
-target_compile_definitions(ufeel_detection_library
-    PUBLIC
+add_library(ufeel_feature_flags INTERFACE)
+
+target_compile_definitions(ufeel_feature_flags
+    INTERFACE
         UFEEL_ENABLE_EMOTIONS=$<BOOL:${UFEEL_ENABLE_EMOTIONS}>
         UFEEL_ENABLE_EYE_TRACKING=$<BOOL:${UFEEL_ENABLE_EYE_TRACKING}>
         UFEEL_ENABLE_SPEECH_TO_TEXT=$<BOOL:${UFEEL_ENABLE_SPEECH_TO_TEXT}>
         UFEEL_ENABLE_HEART_RATE=$<BOOL:${UFEEL_ENABLE_HEART_RATE}>
 )
+
+target_link_libraries(ufeel_detection_library PUBLIC ufeel_feature_flags)
 
 if(UFEEL_ENABLE_EMOTIONS)
     target_link_libraries(ufeel_feature_emotions

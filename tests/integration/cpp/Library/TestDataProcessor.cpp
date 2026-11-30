@@ -9,7 +9,6 @@
 #include "Library/HeartRate/TestSupport/LocalHttpServer.hpp"
 #include "Library/SpeechToText/TestSupport/WavAudioSource.hpp"
 #include "Library/TestSupport/Fixtures.hpp"
-#include "SpeechToText/AudioCapture.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "opencv2/core/mat.hpp"
 
@@ -55,6 +54,20 @@ auto watchSources() -> std::vector<std::unique_ptr<HeartRateSource>>
     std::vector<std::unique_ptr<HeartRateSource>> sources;
     sources.push_back(std::make_unique<WatchHeartRateSource>(0));
     return sources;
+}
+
+auto createProcessorWithoutSpeech(
+    std::function<bool(cv::Mat&)> frameReader
+) -> DataProcessor
+{
+    return {
+        UFEEL_TEST_MODEL_DIR,
+        "",
+        DataProcessorDevices{
+            .frameReader = std::move(frameReader),
+            .heartRateSources = watchSources(),
+        },
+    };
 }
 
 auto createProcessor(
@@ -241,4 +254,41 @@ TEST(
 
     EXPECT_EQ(result.status, HeartRateStatus::Valid);
     EXPECT_EQ(result.bpm, 84U);
+}
+
+TEST(
+    DataProcessorFixtureTest, ProcessesTheCurrentFrameWithoutCapturingAnother
+)
+{
+    auto processor = createProcessor({loadFaceFrame(), makeBlankFrame()});
+
+    EXPECT_EQ(processor.updateFromCurrentFrame(Emotions), DataProcessorStatus::FrameUnavailable);
+    EXPECT_EQ(processor.getEmotions().status, EmotionStatus::FrameUnavailable);
+
+    ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+    ASSERT_EQ(processor.updateFromCurrentFrame(Emotions), DataProcessorStatus::Ok);
+    EXPECT_TRUE(processor.getEmotions().facePresent());
+    ASSERT_EQ(processor.updateFromCurrentFrame(Emotions), DataProcessorStatus::Ok);
+    EXPECT_TRUE(processor.getEmotions().facePresent());
+
+    ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+    ASSERT_EQ(processor.updateFromCurrentFrame(Emotions), DataProcessorStatus::Ok);
+    EXPECT_FALSE(processor.getEmotions().facePresent());
+}
+
+TEST(
+    DataProcessorFixtureTest, RunsWithoutASpeechModel
+)
+{
+    auto processor = createProcessorWithoutSpeech(frameSequence({loadFaceFrame()}));
+
+    EXPECT_FALSE(processor.isSupported(Speech));
+    EXPECT_TRUE(processor.isSupported(Emotions | EyeTracking | HeartRate));
+    EXPECT_EQ(processor.update(Speech), DataProcessorStatus::UnsupportedFeature);
+    EXPECT_EQ(processor.updateSpeechToText(), DataProcessorStatus::UnsupportedFeature);
+    EXPECT_EQ(processor.updateMicrophones(), DataProcessorStatus::UnsupportedFeature);
+    EXPECT_EQ(processor.selectMicrophone(""), DataProcessorStatus::UnsupportedFeature);
+    processor.toggleSpeechToText(true);
+    EXPECT_EQ(processor.getSpeechToText().status, SpeechToTextStatus::Disabled);
+    EXPECT_EQ(processor.update(Emotions), DataProcessorStatus::Ok);
 }

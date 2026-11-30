@@ -154,6 +154,20 @@ public:
         return updateStatus;
     }
 
+    auto updateFromCurrentFrame(
+        std::uint32_t detectionType
+    ) -> DataProcessorStatus override
+    {
+        if (hasDetection(detectionType, Emotions) || hasDetection(detectionType, EyeTracking))
+        {
+            if (frame.empty())
+            {
+                return DataProcessorStatus::FrameUnavailable;
+            }
+        }
+        return updateStatus;
+    }
+
     auto updateFrame() -> DataProcessorStatus override
     {
         return updateFrameStatus;

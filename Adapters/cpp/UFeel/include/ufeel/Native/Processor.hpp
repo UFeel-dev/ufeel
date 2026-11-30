@@ -38,6 +38,7 @@ public:
 
     [[nodiscard]] auto update(DetectionType features) -> Status;
     [[nodiscard]] auto updateFromFrame(DetectionType features, const Frame& frame) -> Status;
+    [[nodiscard]] auto updateFromCurrentFrame(DetectionType features) -> Status;
     [[nodiscard]] auto updateFrame() -> Status;
 
     [[nodiscard]] auto frameSize() -> std::optional<FrameSize>;

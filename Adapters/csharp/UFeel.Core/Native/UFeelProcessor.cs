@@ -25,12 +25,9 @@ namespace UFeel
         {
         }
 
-        // TODO: remove the speech model path when the native library is built without speech support, or allow passing null/empty in that case
-        // * -> (currently always requires a valid path).
-        public UFeelProcessor(string modelDirectory, string speechModelPath)
+        public UFeelProcessor(string modelDirectory, string? speechModelPath)
         {
             RequirePath(modelDirectory, nameof(modelDirectory));
-            RequirePath(speechModelPath, nameof(speechModelPath));
 
             handle = NativeMethods.ufeel_create(modelDirectory, speechModelPath);
             if (handle == IntPtr.Zero)
@@ -55,6 +52,12 @@ namespace UFeel
         public UFeelStatus Update(DetectionType detection)
         {
             return (UFeelStatus)NativeMethods.ufeel_update(Handle, (int)detection);
+        }
+
+        /// <summary>Image features use the frame from the last <see cref="UpdateFrame"/> without copying it.</summary>
+        public UFeelStatus UpdateFromCurrentFrame(DetectionType detection)
+        {
+            return (UFeelStatus)NativeMethods.ufeel_update_from_current_frame(Handle, (int)detection);
         }
 
         public UFeelStatus UpdateFromFrame(DetectionType detection, FrameData frame)

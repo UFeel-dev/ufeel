@@ -167,7 +167,12 @@ void Session::run(
         }
         catch (const std::exception& error)
         {
-            publish(error.what());
+            publishFailure(error.what());
+            waitForCommands(stop, errorRetryWait);
+        }
+        catch (...)
+        {
+            publishFailure("Unknown error");
             waitForCommands(stop, errorRetryWait);
         }
     }
@@ -349,13 +354,7 @@ auto Session::update(
     DetectionType features
 ) -> Status
 {
-    if (!hasAny(features, imageDetectionTypes))
-    {
-        return processor_.update(features);
-    }
-
-    return processor_.copyFrame(frame_) ? processor_.updateFromFrame(features, frame_)
-                                        : Status::InvalidFrame;
+    return processor_.updateFromCurrentFrame(features);
 }
 
 void Session::readResults(
@@ -440,6 +439,35 @@ void Session::publish(
     std::string message
 )
 {
+    const auto snapshot = store(std::move(message));
+    if (options_.onSnapshot)
+    {
+        options_.onSnapshot(snapshot);
+    }
+}
+
+void Session::publishFailure(
+    const std::string& message
+)
+{
+    try
+    {
+        publish(message);
+    }
+    catch (const std::exception& error)
+    {
+        store(message + ". Snapshot handler failed: " + error.what());
+    }
+    catch (...)
+    {
+        store(message + ". Snapshot handler failed");
+    }
+}
+
+auto Session::store(
+    std::string message
+) -> std::shared_ptr<const Snapshot>
+{
     auto snapshot = std::make_shared<const Snapshot>(Snapshot{
         .sequence = ++sequence_,
         .frameAvailable = frameAvailable_,
@@ -454,11 +482,7 @@ void Session::publish(
         const std::scoped_lock lock(latestMutex_);
         latest_ = snapshot;
     }
-
-    if (options_.onSnapshot)
-    {
-        options_.onSnapshot(snapshot);
-    }
+    return snapshot;
 }
 
 } // namespace ufeel

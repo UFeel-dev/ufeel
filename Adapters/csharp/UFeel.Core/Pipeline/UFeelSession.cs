@@ -196,7 +196,7 @@ namespace UFeel
 #pragma warning disable CA1031, EPC12
                 catch (Exception exception)
                 {
-                    Publish(exception.Message);
+                    PublishFailure(exception.Message);
                     wake.WaitOne(ErrorRetryWait);
                 }
 #pragma warning restore CA1031, EPC12
@@ -322,14 +322,7 @@ namespace UFeel
             return combined;
         }
 
-        private UFeelStatus Update(DetectionType features)
-        {
-            if (!features.Includes(DetectionTypes.Image))
-                return processor.Update(features);
-
-            FrameData? frame = processor.GetFrame();
-            return frame is null ? UFeelStatus.InvalidFrame : processor.UpdateFromFrame(features, frame);
-        }
+        private UFeelStatus Update(DetectionType features) => processor.UpdateFromCurrentFrame(features);
 
         private void ReadResults(DetectionType features)
         {
@@ -394,6 +387,26 @@ namespace UFeel
 
         private void Publish(string? message)
         {
+            UFeelSnapshot snapshot = Store(message);
+            SnapshotPublished?.Invoke(snapshot);
+        }
+
+        private void PublishFailure(string message)
+        {
+            try
+            {
+                Publish(message);
+            }
+#pragma warning disable CA1031, EPC12
+            catch (Exception exception)
+            {
+                Store($"{message}. Snapshot handler failed: {exception.Message}");
+            }
+#pragma warning restore CA1031, EPC12
+        }
+
+        private UFeelSnapshot Store(string? message)
+        {
             UFeelSnapshot snapshot = new(
                 ++sequence,
                 frameAvailable,
@@ -404,7 +417,7 @@ namespace UFeel
                 heartRate);
 
             Volatile.Write(ref latest, snapshot);
-            SnapshotPublished?.Invoke(snapshot);
+            return snapshot;
         }
 
         private interface IPendingCommand

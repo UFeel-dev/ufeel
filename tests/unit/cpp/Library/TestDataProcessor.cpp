@@ -77,7 +77,7 @@ TEST(
     DataProcessorTest, SupportsEveryFeatureWhenAllAreBuilt
 )
 {
-    EXPECT_TRUE(DataProcessor::isSupported(Emotions | EyeTracking | Speech | HeartRate));
+    EXPECT_TRUE(DataProcessor::isBuiltIn(Emotions | EyeTracking | Speech | HeartRate));
 }
 
 TEST(

@@ -19,7 +19,6 @@
 #include "ufeel/Native/Processor.hpp"
 
 #include <cstdint>
-#include <filesystem>
 #include <gtest/gtest.h>
 #include <optional>
 #include <stdexcept>
@@ -54,7 +53,6 @@ TEST(
 {
     EXPECT_THROW(static_cast<void>(ufeel::Processor::adopt(nullptr)), std::invalid_argument);
     EXPECT_THROW(ufeel::Processor("", "speech"), std::invalid_argument);
-    EXPECT_THROW(ufeel::Processor("models", std::filesystem::path()), std::invalid_argument);
 }
 
 TEST(

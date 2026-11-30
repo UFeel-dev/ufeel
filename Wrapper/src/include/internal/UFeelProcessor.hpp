@@ -36,6 +36,7 @@ public:
     virtual auto update(std::uint32_t detectionType) -> DataProcessorStatus = 0;
     virtual auto updateFromFrame(std::uint32_t detectionType, const cv::Mat& frame)
         -> DataProcessorStatus = 0;
+    virtual auto updateFromCurrentFrame(std::uint32_t detectionType) -> DataProcessorStatus = 0;
     virtual auto updateFrame() -> DataProcessorStatus = 0;
     virtual auto setFrame(const cv::Mat& frame) -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getFrame() const -> cv::Mat = 0;

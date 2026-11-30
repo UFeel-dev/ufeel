@@ -85,6 +85,7 @@ constexpr std::array kExportedFunctions{
     "ufeel_update_eye_tracking",
     "ufeel_update_eye_tracking_from_frame",
     "ufeel_update_frame",
+    "ufeel_update_from_current_frame",
     "ufeel_update_from_frame",
     "ufeel_update_heart_rate",
     "ufeel_update_speech_to_text",

@@ -16,7 +16,7 @@ namespace UFeel.Interop
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr ufeel_create(
             [MarshalAs(UnmanagedType.LPUTF8Str)] string modelDirectory,
-            [MarshalAs(UnmanagedType.LPUTF8Str)] string speechModelPath);
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string? speechModelPath);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void ufeel_destroy(IntPtr processor);
@@ -27,6 +27,9 @@ namespace UFeel.Interop
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_update_from_frame(
             IntPtr processor, int detectionType, in NativeFrame frame);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_update_from_current_frame(IntPtr processor, int detectionType);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_update_frame(IntPtr processor);

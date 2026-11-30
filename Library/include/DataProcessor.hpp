@@ -18,17 +18,9 @@
 #include <string>
 #include <vector>
 
-#ifndef UFEEL_ENABLE_EMOTIONS
-#define UFEEL_ENABLE_EMOTIONS 1
-#endif
-#ifndef UFEEL_ENABLE_EYE_TRACKING
-#define UFEEL_ENABLE_EYE_TRACKING 1
-#endif
-#ifndef UFEEL_ENABLE_SPEECH_TO_TEXT
-#define UFEEL_ENABLE_SPEECH_TO_TEXT 1
-#endif
-#ifndef UFEEL_ENABLE_HEART_RATE
-#define UFEEL_ENABLE_HEART_RATE 1
+#if !defined(UFEEL_ENABLE_EMOTIONS) || !defined(UFEEL_ENABLE_EYE_TRACKING) ||                      \
+    !defined(UFEEL_ENABLE_SPEECH_TO_TEXT) || !defined(UFEEL_ENABLE_HEART_RATE)
+#error "Link ufeel_detection_library or ufeel_feature_flags to get the UFEEL_ENABLE_* definitions"
 #endif
 
 class EmotionDetector;
@@ -110,7 +102,8 @@ public:
     DataProcessor(DataProcessor&&) = delete;
     auto operator=(DataProcessor&&) -> DataProcessor& = delete;
 
-    [[nodiscard]] static auto isSupported(uint32_t detectionType) -> bool;
+    [[nodiscard]] static auto isBuiltIn(uint32_t detectionType) -> bool;
+    [[nodiscard]] auto isSupported(uint32_t detectionType) const -> bool;
 
     auto updateFrame() -> DataProcessorStatus;
     auto setFrame(const cv::Mat& frame) -> DataProcessorStatus;
@@ -118,6 +111,7 @@ public:
 
     auto updateFromFrame(uint32_t detectionType, const cv::Mat& image) -> DataProcessorStatus;
     auto update(uint32_t detectionType) -> DataProcessorStatus;
+    auto updateFromCurrentFrame(uint32_t detectionType) -> DataProcessorStatus;
 
     auto updateEmotions() -> DataProcessorStatus;
     auto updateEmotionsFromFrame(const cv::Mat& frame) -> DataProcessorStatus;
@@ -166,6 +160,10 @@ public:
 
 private:
 
+    [[nodiscard]] auto validateDetectionType(uint32_t detectionType) const -> DataProcessorStatus;
+    void markFrameUnavailable(uint32_t detectionType);
+    void processCurrentFrame(uint32_t detectionType);
+
     cv::VideoCapture cap_;
     std::function<bool(cv::Mat&)> frameReader_;
     cv::Mat frame_;
@@ -177,6 +175,7 @@ private:
     bool microphonesChanged_ = false;
     HeartRateResult heartRate_{};
     bool speechToTextEnabled_ = false;
+    std::uint32_t supportedDetections_;
 
 #if UFEEL_ENABLE_EMOTIONS
     std::unique_ptr<EmotionDetector> emotionDetector_;

@@ -4,7 +4,6 @@
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
-#include "ufeel/Model/Frame.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
@@ -42,7 +41,7 @@ struct SessionOptions
     FeatureIntervals intervals = FeatureIntervals();
     Clock::duration demandTimeout = std::chrono::seconds(2);
 
-    // ! called on the session thread: they must not block or throw.
+    // ! called on the session thread: they must not block.
     std::function<void(Processor&)> onFrameCaptured = nullptr;
     std::function<void(const std::shared_ptr<const Snapshot>&)> onSnapshot = nullptr;
     std::function<void()> onMicrophonesChanged = nullptr;
@@ -99,6 +98,8 @@ private:
 
     [[nodiscard]] auto frameMessage(bool needsFrames) const -> std::string;
     void publish(std::string message);
+    void publishFailure(const std::string& message);
+    auto store(std::string message) -> std::shared_ptr<const Snapshot>;
 
     Processor processor_;
     SessionOptions options_;
@@ -106,7 +107,6 @@ private:
     FeatureScheduler scheduler_;
     LatestFrameCapture capture_;
     EyeTrackingSmoother smoother_;
-    Frame frame_;
 
     EmotionResult emotions_;
     EyeTrackingResult eyeTracking_;

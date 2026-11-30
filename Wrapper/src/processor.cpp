@@ -47,7 +47,7 @@ public:
         std::uint32_t detectionType
     ) const -> bool override
     {
-        return DataProcessor::isSupported(detectionType);
+        return processor_.isSupported(detectionType);
     }
 
     auto update(
@@ -62,6 +62,13 @@ public:
     ) -> DataProcessorStatus override
     {
         return processor_.updateFromFrame(detectionType, frame);
+    }
+
+    auto updateFromCurrentFrame(
+        std::uint32_t detectionType
+    ) -> DataProcessorStatus override
+    {
+        return processor_.updateFromCurrentFrame(detectionType);
     }
 
     auto updateFrame() -> DataProcessorStatus override
@@ -347,8 +354,7 @@ auto ufeel_create(
     const char* utf8ModelDirectory, const char* utf8SpeechModelPath
 ) -> UFeelProcessor*
 {
-    if (utf8ModelDirectory == nullptr || utf8ModelDirectory[0] == '\0' ||
-        utf8SpeechModelPath == nullptr || utf8SpeechModelPath[0] == '\0')
+    if (utf8ModelDirectory == nullptr || utf8ModelDirectory[0] == '\0')
     {
         return nullptr;
     }
@@ -357,7 +363,10 @@ auto ufeel_create(
         "ufeel_create",
         static_cast<UFeelProcessor*>(nullptr),
         [utf8ModelDirectory, utf8SpeechModelPath] -> UFeelProcessor* {
-            return new (std::nothrow) UFeelProcessor(utf8ModelDirectory, utf8SpeechModelPath);
+            return new (std::nothrow) UFeelProcessor(
+                utf8ModelDirectory,
+                utf8SpeechModelPath != nullptr ? utf8SpeechModelPath : std::string()
+            );
         }
     );
 }
@@ -409,6 +418,24 @@ auto ufeel_update_from_frame(
             return toUFeelStatus(
                 processor->processor->updateFromFrame(detectionType, frameConverted)
             );
+        }
+    );
+}
+
+auto ufeel_update_from_current_frame(
+    UFeelProcessor* processor, int32_t detectionType
+) -> int32_t
+{
+    if (processor == nullptr)
+    {
+        return UFEEL_STATUS_INVALID_PROCESSOR;
+    }
+
+    return guarded(
+        "ufeel_update_from_current_frame",
+        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
+        [processor, detectionType] -> int32_t {
+            return toUFeelStatus(processor->processor->updateFromCurrentFrame(detectionType));
         }
     );
 }

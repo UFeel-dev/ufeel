@@ -4,14 +4,39 @@
 #include <cstdint>
 #include <gtest/gtest.h>
 
+#ifndef UFEEL_TEST_MODEL_DIR
+#define UFEEL_TEST_MODEL_DIR ""
+#endif // UFEEL_TEST_MODEL_DIR
+
 TEST(
     ProcessorApiTest, CreateRejectsMissingPaths
 )
 {
     EXPECT_EQ(ufeel_create(nullptr, "speech"), nullptr);
     EXPECT_EQ(ufeel_create("", "speech"), nullptr);
-    EXPECT_EQ(ufeel_create("models", nullptr), nullptr);
-    EXPECT_EQ(ufeel_create("models", ""), nullptr);
+}
+
+TEST(
+    ProcessorApiTest, CreateWithoutSpeechModelReportsSpeechUnsupported
+)
+{
+    for (const char* speechModel : {static_cast<const char*>(nullptr), ""})
+    {
+        UFeelProcessor* processor = ufeel_create(UFEEL_TEST_MODEL_DIR, speechModel);
+        ASSERT_NE(processor, nullptr);
+
+        EXPECT_EQ(ufeel_update(processor, 1 << 2), UFEEL_STATUS_UNSUPPORTED_FEATURE);
+        EXPECT_EQ(ufeel_update_speech_to_text(processor), UFEEL_STATUS_UNSUPPORTED_FEATURE);
+        EXPECT_EQ(ufeel_set_speech_to_text_enabled(processor, 1), UFEEL_STATUS_OK);
+        EXPECT_EQ(ufeel_update_speech_to_text(processor), UFEEL_STATUS_UNSUPPORTED_FEATURE);
+        int32_t changed = 1;
+        EXPECT_EQ(
+            ufeel_get_microphones_changed(processor, &changed), UFEEL_STATUS_UNSUPPORTED_FEATURE
+        );
+        EXPECT_EQ(changed, 0);
+
+        ufeel_destroy(processor);
+    }
 }
 
 TEST(
@@ -28,6 +53,7 @@ TEST(
     EXPECT_EQ(ufeel_update(nullptr, 0), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(ufeel_update_from_frame(nullptr, 0, nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(ufeel_update_frame(nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_EQ(ufeel_update_from_current_frame(nullptr, 0), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(ufeel_set_frame(nullptr, nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(ufeel_get_frame(nullptr), nullptr);
     EXPECT_EQ(ufeel_get_frame_info(nullptr, nullptr), UFEEL_STATUS_INVALID_PROCESSOR);

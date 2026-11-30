@@ -3,7 +3,7 @@
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "Wrapper/support/ProcessorBackendFake.hpp"
-#include "internal/UFeelProcessor.hpp"
+#include "internal/WrapperAllocator.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "ufeel.h"
@@ -191,6 +191,14 @@ TEST(
     EXPECT_EQ(info.stride, 6);
     EXPECT_EQ(info.dataSize, pixels.size());
     EXPECT_EQ(info.data, nullptr);
+
+    test.backend->frame.release();
+    EXPECT_EQ(
+        ufeel_update_from_current_frame(&test.processor, Emotions), UFEEL_STATUS_INVALID_FRAME
+    );
+    EXPECT_EQ(ufeel_update_from_current_frame(&test.processor, HeartRate), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_set_frame(&test.processor, &frame), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_update_from_current_frame(&test.processor, Emotions), UFEEL_STATUS_OK);
 
     std::array<std::uint8_t, 12> output{};
     EXPECT_EQ(ufeel_copy_frame(&test.processor, output.data(), 12), UFEEL_STATUS_OK);

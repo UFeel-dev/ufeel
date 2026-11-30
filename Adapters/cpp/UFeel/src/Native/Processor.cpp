@@ -281,7 +281,6 @@ auto createNative(
 ) -> UFeelProcessor*
 {
     requirePath(modelDirectory, "model directory");
-    requirePath(speechModelPath, "speech model path");
 
     const std::string models = toUtf8(modelDirectory);
     auto* handle = ufeel_create(models.c_str(), toUtf8(speechModelPath).c_str());
@@ -384,6 +383,16 @@ auto Processor::updateFromFrame(
     return checkStatus(
         ufeel_update_from_frame(handle(), static_cast<std::int32_t>(features), &native),
         "update the processor from a frame"
+    );
+}
+
+auto Processor::updateFromCurrentFrame(
+    DetectionType features
+) -> Status
+{
+    return checkStatus(
+        ufeel_update_from_current_frame(handle(), static_cast<std::int32_t>(features)),
+        "update the processor from the current frame"
     );
 }
 

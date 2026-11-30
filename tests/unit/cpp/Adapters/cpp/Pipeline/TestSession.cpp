@@ -11,10 +11,12 @@
 #include "ufeel/Model/SpeechToTextResult.hpp"
 #include "ufeel/Native/Processor.hpp"
 #include "ufeel/Pipeline/Session.hpp"
+#include "ufeel/Pipeline/Snapshot.hpp"
 
 #include <atomic>
 #include <future>
 #include <gtest/gtest.h>
+#include <memory>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -212,4 +214,49 @@ TEST(
     session.start();
 
     EXPECT_TRUE(eventually([&notified] -> bool { return notified.load(); }));
+}
+
+TEST(
+    SessionTest, KeepsRunningWhenTheSnapshotCallbackThrows
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    ufeel::Session session(
+        std::move(processor),
+        {
+            .onSnapshot = [](const std::shared_ptr<const ufeel::Snapshot>&) -> void {
+                throw std::runtime_error("snapshot handler failed");
+            },
+        }
+    );
+    session.demand().pin(ufeel::DetectionType::HeartRate);
+
+    session.start();
+
+    ASSERT_TRUE(eventually([&session] -> bool {
+        return session.latest()->message ==
+               "snapshot handler failed. Snapshot handler failed: snapshot handler failed";
+    }));
+    EXPECT_EQ(session.execute([](ufeel::Processor&) -> int { return 1; }).get(), 1);
+}
+
+TEST(
+    SessionTest, KeepsRunningWhenTheSnapshotCallbackThrowsAnUnknownType
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    ufeel::Session session(
+        std::move(processor),
+        {
+            .onSnapshot = [](const std::shared_ptr<const ufeel::Snapshot>&) -> void { throw 1; },
+        }
+    );
+    session.demand().pin(ufeel::DetectionType::HeartRate);
+
+    session.start();
+
+    ASSERT_TRUE(eventually([&session] -> bool {
+        return session.latest()->message == "Unknown error. Snapshot handler failed";
+    }));
+    EXPECT_EQ(session.execute([](ufeel::Processor&) -> int { return 1; }).get(), 1);
 }
