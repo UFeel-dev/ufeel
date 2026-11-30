@@ -12,6 +12,17 @@
 namespace my
 {
 
+struct FaceRegion
+{
+    cv::Point2f center;
+    float size = 0.0F;
+    float angle = 0.0F;
+
+    [[nodiscard]] auto empty() const -> bool;
+    [[nodiscard]] auto boundingRect() const -> cv::Rect;
+    [[nodiscard]] auto imageToCrop(cv::Size outputSize) const -> cv::Mat;
+};
+
 /*
 A model wrapper to use Mediapipe Face Detector.
 This class is non-copyable.
@@ -50,6 +61,8 @@ public:
     */
     [[nodiscard]] virtual auto getFaceRoi() const -> cv::Rect;
 
+    [[nodiscard]] auto getFaceRegion() const -> FaceRegion;
+
     /*
     Override function from ModelLoader.
     (Note: index does not matter, the model always load to InputTensor(0))
@@ -62,11 +75,6 @@ public:
     */
     void runInference() override;
 
-    /*
-    Crop input frame at roi (padding if need)
-    */
-    [[nodiscard]] auto cropFrame(const cv::Rect& roi) const -> cv::Mat;
-
 protected:
 
     [[nodiscard]] virtual auto
@@ -78,7 +86,7 @@ private:
     /*
     Convert Detection box back to original size
     */
-    [[nodiscard]] auto calculateRoiFromDetection(const Detection& detection) const -> cv::Rect;
+    [[nodiscard]] auto calculateRegionFromDetection(const Detection& detection) const -> FaceRegion;
 
     /*
     Help getting Region of Interest from model outputs
@@ -89,7 +97,10 @@ private:
     Save some informations
     */
     cv::Mat originImage_;
-    cv::Rect roi_;
+    FaceRegion region_;
+    float letterboxScale_ = 1.0F;
+    cv::Point2f letterboxPadding_;
+    cv::Size2f inputSize_;
 };
 
 } // namespace my
