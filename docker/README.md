@@ -31,3 +31,5 @@ DISPLAY_MODE=headless ./docker/run.sh ./build.sh all    # headless build
 UFEEL_DOCKER_NETWORK=host ./docker/run.sh               # host networking
 UFEEL_DOCKER_GPUS=all ./docker/run.sh                   # NVIDIA GPUs (needs the NVIDIA Container Toolkit)
 ```
+
+On exit, files the container created in the repository are given back to the repository owner.

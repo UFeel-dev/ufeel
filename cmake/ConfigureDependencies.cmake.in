@@ -1,4 +1,6 @@
 set(PATCHELF_EXECUTABLE "@PATCHELF_EXECUTABLE@")
+set(OBJCOPY_EXECUTABLE "@CMAKE_OBJCOPY@")
+set(SPLIT_DEBUG_INFO "@UFEEL_SPLIT_DEBUG_INFO@")
 set(PACKAGE_DIR "${CMAKE_INSTALL_PREFIX}")
 set(DEPENDENCIES_DIR "${PACKAGE_DIR}/dependencies")
 
@@ -49,6 +51,31 @@ foreach(LIB IN LISTS BUNDLED_LIBS)
         endif()
     endif()
 endforeach()
+
+if(SPLIT_DEBUG_INFO)
+    if(NOT EXISTS "${OBJCOPY_EXECUTABLE}")
+        message(FATAL_ERROR "objcopy not found: ${OBJCOPY_EXECUTABLE}")
+    endif()
+
+    set(WRAPPER "${PACKAGE_DIR}/libufeel_wrapper.so")
+    set(DEBUG_FILE "${PACKAGE_DIR}/.debug/libufeel_wrapper.so.debug")
+    file(MAKE_DIRECTORY "${PACKAGE_DIR}/.debug")
+
+    foreach(ARGUMENTS
+        "--only-keep-debug;${WRAPPER};${DEBUG_FILE}"
+        "--strip-debug;--add-gnu-debuglink=${DEBUG_FILE};${WRAPPER}"
+    )
+        execute_process(
+            COMMAND "${OBJCOPY_EXECUTABLE}" ${ARGUMENTS}
+            RESULT_VARIABLE RESULT
+            ERROR_VARIABLE OBJCOPY_ERROR
+        )
+
+        if(NOT RESULT EQUAL 0)
+            message(FATAL_ERROR "Failed to split the wrapper debug info: ${OBJCOPY_ERROR}")
+        endif()
+    endforeach()
+endif()
 
 if(@UFEEL_ENABLE_SPEECH_TO_TEXT@ AND
    NOT EXISTS "${DEPENDENCIES_DIR}/libportaudio.so.2")

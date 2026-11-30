@@ -8,9 +8,11 @@
 #include "HeartRate/HeartRateDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "Utils/FrameSource.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/videoio.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -18,17 +20,9 @@
 #include <string>
 #include <vector>
 
-#ifndef UFEEL_ENABLE_EMOTIONS
-#define UFEEL_ENABLE_EMOTIONS 1
-#endif
-#ifndef UFEEL_ENABLE_EYE_TRACKING
-#define UFEEL_ENABLE_EYE_TRACKING 1
-#endif
-#ifndef UFEEL_ENABLE_SPEECH_TO_TEXT
-#define UFEEL_ENABLE_SPEECH_TO_TEXT 1
-#endif
-#ifndef UFEEL_ENABLE_HEART_RATE
-#define UFEEL_ENABLE_HEART_RATE 1
+#if !defined(UFEEL_ENABLE_EMOTIONS) || !defined(UFEEL_ENABLE_EYE_TRACKING) ||                      \
+    !defined(UFEEL_ENABLE_SPEECH_TO_TEXT) || !defined(UFEEL_ENABLE_HEART_RATE)
+#error "Link ufeel_detection_library or ufeel_feature_flags to get the UFEEL_ENABLE_* definitions"
 #endif
 
 class EmotionDetector;
@@ -71,7 +65,7 @@ struct SpeechToTextResult
 struct DataProcessorDevices
 {
     std::function<bool(cv::Mat&)> frameReader;
-    int cameraIndex = 0;
+    FrameSource frameSource;
     std::unique_ptr<AudioSource> audioSource;
     std::vector<std::unique_ptr<HeartRateSource>> heartRateSources;
 };
@@ -110,7 +104,9 @@ public:
     DataProcessor(DataProcessor&&) = delete;
     auto operator=(DataProcessor&&) -> DataProcessor& = delete;
 
-    [[nodiscard]] static auto isSupported(uint32_t detectionType) -> bool;
+    [[nodiscard]] static auto isBuiltIn(uint32_t detectionType) -> bool;
+    [[nodiscard]] auto isSupported(uint32_t detectionType) const -> bool;
+    [[nodiscard]] auto supportedDetections() const -> uint32_t;
 
     auto updateFrame() -> DataProcessorStatus;
     auto setFrame(const cv::Mat& frame) -> DataProcessorStatus;
@@ -118,6 +114,7 @@ public:
 
     auto updateFromFrame(uint32_t detectionType, const cv::Mat& image) -> DataProcessorStatus;
     auto update(uint32_t detectionType) -> DataProcessorStatus;
+    auto updateFromCurrentFrame(uint32_t detectionType) -> DataProcessorStatus;
 
     auto updateEmotions() -> DataProcessorStatus;
     auto updateEmotionsFromFrame(const cv::Mat& frame) -> DataProcessorStatus;
@@ -163,8 +160,14 @@ public:
     [[nodiscard]] auto loadEmotionCalibrationProfile(const std::string& path) -> bool;
 
     void toggleSpeechToText(bool state);
+    auto setSpeechVocabulary(const std::vector<std::string>& phrases) -> DataProcessorStatus;
+    auto setSpeechClearDelay(std::chrono::milliseconds delay) -> DataProcessorStatus;
 
 private:
+
+    [[nodiscard]] auto validateDetectionType(uint32_t detectionType) const -> DataProcessorStatus;
+    void markFrameUnavailable(uint32_t detectionType);
+    void processCurrentFrame(uint32_t detectionType);
 
     cv::VideoCapture cap_;
     std::function<bool(cv::Mat&)> frameReader_;
@@ -177,6 +180,8 @@ private:
     bool microphonesChanged_ = false;
     HeartRateResult heartRate_{};
     bool speechToTextEnabled_ = false;
+    std::uint32_t supportedDetections_;
+    bool externalFrames_ = false;
 
 #if UFEEL_ENABLE_EMOTIONS
     std::unique_ptr<EmotionDetector> emotionDetector_;

@@ -93,39 +93,75 @@ auto EmotionDetector::process(
     }
 
     const auto prediction = pipeline_->predict(toBgr(image));
-    const auto elapsed = lastUpdate_ ? std::chrono::duration<double>(now - *lastUpdate_)
-                                     : std::chrono::duration<double>::zero();
+    const auto elapsed = elapsedSinceLastUpdate(now);
     lastUpdate_ = now;
-
-    EmotionResult result;
     if (calibrationActive_)
     {
         collectCalibrationSample(prediction, now);
+    }
+
+    const auto result = track(prediction, tracker_, elapsed);
+    frameChecker_.setFrame(image);
+    frameChecker_.setResult(result);
+    return result;
+}
+
+auto EmotionDetector::preview(
+    const cv::Mat& image, Clock::time_point now
+) -> EmotionResult
+{
+    const auto prediction = pipeline_->predict(toBgr(image));
+    auto tracker = tracker_;
+    return track(prediction, tracker, elapsedSinceLastUpdate(now));
+}
+
+auto EmotionDetector::elapsedSinceLastUpdate(
+    Clock::time_point now
+) const -> std::chrono::duration<double>
+{
+    return lastUpdate_ ? std::chrono::duration<double>(now - *lastUpdate_)
+                       : std::chrono::duration<double>::zero();
+}
+
+auto EmotionDetector::track(
+    const std::optional<EmotionPrediction>& prediction,
+    EmotionTracker& tracker,
+    std::chrono::duration<double> elapsed
+) const -> EmotionResult
+{
+    EmotionResult result;
+    if (prediction)
+    {
+        const auto& box = prediction->faceBox;
+        result.face =
+            EmotionFaceBox{.x = box.x, .y = box.y, .width = box.width, .height = box.height};
+    }
+    if (calibrationActive_)
+    {
         result.status = prediction ? EmotionStatus::Calibrating : EmotionStatus::FaceUnavailable;
+        return result;
+    }
+
+    std::optional<std::vector<float>> probabilities;
+    if (prediction)
+    {
+        probabilities = calibrationModel_ ? calibrationModel_->probabilities(prediction->features)
+                                          : prediction->probabilities;
+        const auto count = std::min(probabilities->size(), spec_.classes.size());
+        for (std::size_t index = 0; index < count; ++index)
+        {
+            result.scores.emplace(spec_.classes.at(index), probabilities->at(index));
+        }
+    }
+    result.emotions = tracker.update(probabilities, elapsed);
+    if (!probabilities)
+    {
+        result.status = EmotionStatus::FaceUnavailable;
     }
     else
     {
-        std::optional<std::vector<float>> probabilities;
-        if (prediction)
-        {
-            probabilities = calibrationModel_
-                                ? calibrationModel_->probabilities(prediction->features)
-                                : prediction->probabilities;
-        }
-        result.emotions = tracker_.update(probabilities, elapsed);
-        if (!probabilities)
-        {
-            result.status = EmotionStatus::FaceUnavailable;
-        }
-        else
-        {
-            result.status =
-                result.emotions.empty() ? EmotionStatus::NoEmotion : EmotionStatus::Valid;
-        }
+        result.status = result.emotions.empty() ? EmotionStatus::NoEmotion : EmotionStatus::Valid;
     }
-
-    frameChecker_.setFrame(image);
-    frameChecker_.setResult(result);
     return result;
 }
 

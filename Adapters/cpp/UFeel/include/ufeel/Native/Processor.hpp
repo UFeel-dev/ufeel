@@ -9,11 +9,13 @@
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Frame.hpp"
+#include "ufeel/Model/FrameSource.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
 #include "ufeel/Model/Status.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -29,16 +31,25 @@ class Processor
 {
 public:
 
-    explicit Processor(const PackageLayout& layout);
+    explicit Processor(const PackageLayout& layout, const FrameSource& frameSource = {});
     Processor(
-        const std::filesystem::path& modelDirectory, const std::filesystem::path& speechModelPath
+        const std::filesystem::path& modelDirectory,
+        const std::filesystem::path& speechModelPath,
+        const FrameSource& frameSource = {}
     );
 
-    [[nodiscard]] static auto adopt(UFeelProcessor* handle) -> Processor;
+    [[nodiscard]] static auto
+    adopt(UFeelProcessor* handle, FrameSourceKind frameSource = FrameSourceKind::Camera)
+        -> Processor;
+
+    [[nodiscard]] auto frameSource() const -> FrameSourceKind;
+    [[nodiscard]] auto supportedFeatures() -> DetectionType;
 
     [[nodiscard]] auto update(DetectionType features) -> Status;
     [[nodiscard]] auto updateFromFrame(DetectionType features, const Frame& frame) -> Status;
+    [[nodiscard]] auto updateFromCurrentFrame(DetectionType features) -> Status;
     [[nodiscard]] auto updateFrame() -> Status;
+    [[nodiscard]] auto setFrame(const Frame& frame) -> Status;
 
     [[nodiscard]] auto frameSize() -> std::optional<FrameSize>;
     [[nodiscard]] auto copyFrame(Frame& destination) -> bool;
@@ -51,6 +62,9 @@ public:
     [[nodiscard]] auto heartRate() -> HeartRateResult;
 
     void setSpeechToTextEnabled(bool enabled);
+    /** Empty restores free dictation. False when no phrase uses a word of the speech model. */
+    [[nodiscard]] auto setSpeechVocabulary(const std::vector<std::string>& phrases) -> bool;
+    void setSpeechClearDelay(std::chrono::milliseconds delay);
     void setEyeTrackingHeadWeight(float weight);
 
     [[nodiscard]] auto microphones() -> std::vector<Microphone>;
@@ -83,11 +97,12 @@ private:
         void operator()(UFeelProcessor* handle) const noexcept;
     };
 
-    explicit Processor(UFeelProcessor* handle);
+    Processor(UFeelProcessor* handle, FrameSourceKind frameSource);
 
     [[nodiscard]] auto handle() const -> UFeelProcessor*;
 
     std::unique_ptr<UFeelProcessor, Destroy> handle_;
+    FrameSourceKind frameSource_;
 };
 
 } // namespace ufeel

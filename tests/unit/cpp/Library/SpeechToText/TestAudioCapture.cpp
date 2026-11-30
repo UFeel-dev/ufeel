@@ -194,10 +194,10 @@ TEST_F(
     auto microphones = capture.microphones();
 
     ASSERT_EQ(microphones.size(), 2U);
-    EXPECT_EQ(microphones[0].name, "Built-in");
-    EXPECT_FALSE(microphones[0].isDefault);
-    EXPECT_EQ(microphones[1].name, "USB");
-    EXPECT_TRUE(microphones[1].isDefault);
+    EXPECT_EQ(microphones.at(0).name, "Built-in");
+    EXPECT_FALSE(microphones.at(0).isDefault);
+    EXPECT_EQ(microphones.at(1).name, "USB");
+    EXPECT_TRUE(microphones.at(1).isDefault);
 
     ASSERT_TRUE(capture.start());
     EXPECT_EQ(PortAudioFake::openedDevice(), 2);
@@ -206,7 +206,7 @@ TEST_F(
     PortAudioFake::setDefaultInputDevice(0);
     microphones = capture.microphones();
     ASSERT_EQ(microphones.size(), 2U);
-    EXPECT_TRUE(microphones[0].isDefault);
+    EXPECT_TRUE(microphones.at(0).isDefault);
 
     ASSERT_TRUE(capture.start());
     EXPECT_EQ(PortAudioFake::openedDevice(), 1);
@@ -276,7 +276,7 @@ TEST_F(
     capture.stop();
     const auto microphones = capture.microphones();
     ASSERT_EQ(microphones.size(), 2U);
-    EXPECT_EQ(microphones[1].name, "New");
+    EXPECT_EQ(microphones.at(1).name, "New");
 }
 
 TEST_F(
@@ -311,12 +311,12 @@ TEST_F(
     const auto microphones = capture.microphones();
 
     ASSERT_EQ(microphones.size(), 2U);
-    EXPECT_EQ(microphones[0].id, "alsa_input.dmic");
-    EXPECT_EQ(microphones[0].name, "Digital Microphone");
-    EXPECT_FALSE(microphones[0].isDefault);
-    EXPECT_EQ(microphones[1].id, "bluez_input.headset");
-    EXPECT_EQ(microphones[1].name, "Headset");
-    EXPECT_TRUE(microphones[1].isDefault);
+    EXPECT_EQ(microphones.at(0).id, "alsa_input.dmic");
+    EXPECT_EQ(microphones.at(0).name, "Digital Microphone");
+    EXPECT_FALSE(microphones.at(0).isDefault);
+    EXPECT_EQ(microphones.at(1).id, "bluez_input.headset");
+    EXPECT_EQ(microphones.at(1).name, "Headset");
+    EXPECT_TRUE(microphones.at(1).isDefault);
 
     ASSERT_TRUE(capture.start());
     EXPECT_EQ(PortAudioFake::openedDevice(), 0);
@@ -375,9 +375,9 @@ TEST_F(
     const auto microphones = capture.microphones();
 
     ASSERT_EQ(microphones.size(), 1U);
-    EXPECT_EQ(microphones[0].id, "hw:0,0");
-    EXPECT_EQ(microphones[0].name, "hw:0,0");
-    EXPECT_TRUE(microphones[0].isDefault);
+    EXPECT_EQ(microphones.at(0).id, "hw:0,0");
+    EXPECT_EQ(microphones.at(0).name, "hw:0,0");
+    EXPECT_TRUE(microphones.at(0).isDefault);
 }
 
 TEST_F(

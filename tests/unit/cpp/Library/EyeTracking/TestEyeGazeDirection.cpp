@@ -128,10 +128,10 @@ TEST(
 
     auto const range = EyeGazeDirection::fitRange(targets);
     ASSERT_TRUE(range.has_value());
-    EXPECT_NEAR(range->neutralX, neutralX, 1.0e-6);
-    EXPECT_NEAR(range->neutralY, neutralY, 1.0e-6);
-    EXPECT_NEAR(range->rangeX, rangeX, 1.0e-6);
-    EXPECT_NEAR(range->rangeY, rangeY, 1.0e-6);
+    EXPECT_NEAR(range.value().neutralX, neutralX, 1.0e-6);
+    EXPECT_NEAR(range.value().neutralY, neutralY, 1.0e-6);
+    EXPECT_NEAR(range.value().rangeX, rangeX, 1.0e-6);
+    EXPECT_NEAR(range.value().rangeY, rangeY, 1.0e-6);
 
     Feed feed;
     feed.direction.applyRange(range);

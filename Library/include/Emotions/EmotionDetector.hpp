@@ -37,6 +37,8 @@ public:
 
     [[nodiscard]] auto process(const cv::Mat& image, Clock::time_point now = Clock::now())
         -> EmotionResult;
+    [[nodiscard]] auto preview(const cv::Mat& image, Clock::time_point now = Clock::now())
+        -> EmotionResult;
 
     [[nodiscard]] auto classes() const -> const std::vector<std::string>&;
 
@@ -54,6 +56,13 @@ public:
 
 private:
 
+    [[nodiscard]] auto elapsedSinceLastUpdate(Clock::time_point now) const
+        -> std::chrono::duration<double>;
+    [[nodiscard]] auto track(
+        const std::optional<EmotionPrediction>& prediction,
+        EmotionTracker& tracker,
+        std::chrono::duration<double> elapsed
+    ) const -> EmotionResult;
     void collectCalibrationSample(
         const std::optional<EmotionPrediction>& prediction, Clock::time_point now
     );

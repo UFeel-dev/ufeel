@@ -2,19 +2,21 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 namespace UFeel
 {
+    [SuppressMessage("Design", "CA1027", Justification = "Values mirror UFeelEmotionsStatus in ufeel.h.")]
     public enum EmotionStatus
     {
-        FaceUnavailable = 0,
-        Valid = 1,
-        FrameUnavailable = 2,
-        InvalidProcessor = 3,
-        InternalError = 4,
-        UnsupportedFeature = 5,
-        NoEmotion = 6,
-        Calibrating = 7,
+        InternalError = 0,
+        InvalidProcessor = 1,
+        UnsupportedFeature = 2,
+        FrameUnavailable = 4,
+        FaceUnavailable = 5,
+        Calibrating = 6,
+        Valid = 7,
+        NoEmotion = 8,
     }
 
     public enum EmotionType
@@ -35,18 +37,31 @@ namespace UFeel
             new Dictionary<string, float>();
 
         private readonly IReadOnlyDictionary<string, float>? scores;
+        private readonly IReadOnlyDictionary<string, float>? probabilities;
 
-        public EmotionResult(EmotionStatus status, IReadOnlyDictionary<string, float> scores)
+        public EmotionResult(
+            EmotionStatus status,
+            IReadOnlyDictionary<string, float> scores,
+            IReadOnlyDictionary<string, float>? probabilities = null,
+            FaceBox? face = null)
         {
             Status = status;
             this.scores = scores;
+            this.probabilities = probabilities;
+            Face = face;
             Dominant = FindDominant(scores);
         }
 
         public EmotionStatus Status { get; }
 
-        /// <summary>Gets the scores keyed by native label, lowercase (e.g. "happy").</summary>
+        /// <summary>Gets the smoothed emotions that passed their threshold, keyed by native label, lowercase (e.g. "happy").</summary>
         public IReadOnlyDictionary<string, float> Scores => scores ?? NoScores;
+
+        /// <summary>Gets every emotion's probability for the processed frame, keyed like <see cref="Scores"/>.</summary>
+        public IReadOnlyDictionary<string, float> Probabilities => probabilities ?? NoScores;
+
+        /// <summary>Gets the detected face, null without one.</summary>
+        public FaceBox? Face { get; }
 
         /// <summary>Gets the dominant emotion, null without a valid face.</summary>
         public EmotionType? Dominant { get; }

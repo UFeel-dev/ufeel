@@ -1,0 +1,4 @@
+InheritParentConfig: true
+
+CheckOptions:
+  bugprone-unchecked-optional-access.IgnoreValueCalls: true

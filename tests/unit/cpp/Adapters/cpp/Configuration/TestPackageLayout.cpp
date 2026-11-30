@@ -42,7 +42,7 @@ TEST(
 }
 
 TEST(
-    PackageLayoutTest, FallsBackToTheModelDirectoryWithoutASpeechModel
+    PackageLayoutTest, HasNoSpeechModelPathWithoutASpeechModel
 )
 {
     const TemporaryDirectory package;
@@ -51,7 +51,7 @@ TEST(
     const auto german =
         ufeel::PackageLayout::fromRoot(package.path(), ufeel::SpeechLanguage::German);
 
-    EXPECT_EQ(german.speechModelPath, package.path() / "models");
+    EXPECT_TRUE(german.speechModelPath.empty());
 }
 
 TEST(
@@ -63,7 +63,7 @@ TEST(
     const auto layout = ufeel::PackageLayout::fromRoot(package.path());
 
     EXPECT_EQ(layout.modelDirectory, package.path());
-    EXPECT_EQ(layout.speechModelPath, package.path());
+    EXPECT_TRUE(layout.speechModelPath.empty());
 }
 
 TEST(

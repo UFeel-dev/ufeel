@@ -77,7 +77,7 @@ TEST(
     DataProcessorTest, SupportsEveryFeatureWhenAllAreBuilt
 )
 {
-    EXPECT_TRUE(DataProcessor::isSupported(Emotions | EyeTracking | Speech | HeartRate));
+    EXPECT_TRUE(DataProcessor::isBuiltIn(Emotions | EyeTracking | Speech | HeartRate));
 }
 
 TEST(
@@ -120,7 +120,7 @@ TEST(
 {
     auto devices = makeDevices();
     devices.frameReader = nullptr;
-    devices.cameraIndex = 999999;
+    devices.frameSource.cameraIndex = 999999;
     auto processor = createProcessor(std::move(devices));
     const cv::Mat frame(8, 8, CV_8UC3, cv::Scalar(0, 0, 0));
     ASSERT_EQ(processor.setFrame(frame), DataProcessorStatus::Ok);

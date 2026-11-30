@@ -5,6 +5,7 @@
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "Utils/FrameSource.hpp"
 #include "internal/ErrorHandling.hpp"
 #include "internal/FrameConversion.hpp"
 #include "internal/UFeelProcessor.hpp"
@@ -13,6 +14,7 @@
 #include "opencv2/imgproc.hpp"
 #include "ufeel.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -20,6 +22,7 @@
 #include <limits>
 #include <memory>
 #include <new>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -37,9 +40,13 @@ class DataProcessorBackend final : public ufeel::internal::ProcessorBackend
 public:
 
     DataProcessorBackend(
-        const std::string& modelDirectory, const std::string& speechModelPath
+        const std::string& modelDirectory,
+        const std::string& speechModelPath,
+        const FrameSource& frameSource
     )
-        : processor_(modelDirectory, speechModelPath)
+        : processor_(
+              modelDirectory, speechModelPath, DataProcessorDevices{.frameSource = frameSource}
+          )
     {
     }
 
@@ -47,7 +54,26 @@ public:
         std::uint32_t detectionType
     ) const -> bool override
     {
-        return DataProcessor::isSupported(detectionType);
+        return processor_.isSupported(detectionType);
+    }
+
+    [[nodiscard]] auto supportedDetections() const -> std::uint32_t override
+    {
+        return processor_.supportedDetections();
+    }
+
+    auto setSpeechVocabulary(
+        const std::vector<std::string>& phrases
+    ) -> DataProcessorStatus override
+    {
+        return processor_.setSpeechVocabulary(phrases);
+    }
+
+    auto setSpeechClearDelay(
+        std::chrono::milliseconds delay
+    ) -> DataProcessorStatus override
+    {
+        return processor_.setSpeechClearDelay(delay);
     }
 
     auto update(
@@ -62,6 +88,13 @@ public:
     ) -> DataProcessorStatus override
     {
         return processor_.updateFromFrame(detectionType, frame);
+    }
+
+    auto updateFromCurrentFrame(
+        std::uint32_t detectionType
+    ) -> DataProcessorStatus override
+    {
+        return processor_.updateFromCurrentFrame(detectionType);
     }
 
     auto updateFrame() -> DataProcessorStatus override
@@ -298,9 +331,13 @@ private:
 } // namespace
 
 UFeelProcessor::UFeelProcessor(
-    const std::string& modelDirectory, const std::string& speechModelPath
+    const std::string& modelDirectory,
+    const std::string& speechModelPath,
+    const FrameSource& frameSource
 )
-    : processor(std::make_unique<DataProcessorBackend>(modelDirectory, speechModelPath))
+    : processor(
+          std::make_unique<DataProcessorBackend>(modelDirectory, speechModelPath, frameSource)
+      )
 {
 }
 
@@ -337,18 +374,56 @@ auto tightFrameLayout(
     return true;
 }
 
+auto toFrameSource(
+    const UFeelFrameSource* source
+) -> std::optional<FrameSource>
+{
+    if (source == nullptr)
+    {
+        return FrameSource{};
+    }
+
+    switch (source->kind)
+    {
+    case UFEEL_FRAME_SOURCE_CAMERA:
+        if (source->cameraIndex < 0)
+        {
+            return std::nullopt;
+        }
+        return FrameSource{.kind = FrameSourceKind::Camera, .cameraIndex = source->cameraIndex};
+    case UFEEL_FRAME_SOURCE_VIDEO_FILE:
+        if (source->utf8VideoPath == nullptr || source->utf8VideoPath[0] == '\0')
+        {
+            return std::nullopt;
+        }
+        return FrameSource{
+            .kind = FrameSourceKind::VideoFile,
+            .videoPath = source->utf8VideoPath,
+            .loop = source->loop != 0,
+        };
+    case UFEEL_FRAME_SOURCE_EXTERNAL:
+        return FrameSource{.kind = FrameSourceKind::External};
+    default:
+        return std::nullopt;
+    }
+}
+
 } // namespace
 
 extern "C" {
 
-// TODO: make it possible to choose the frame reader (OpenCV cap.read() by default)
+auto ufeel_get_version() -> const char*
+{
+    return UFEEL_VERSION;
+}
 
 auto ufeel_create(
-    const char* utf8ModelDirectory, const char* utf8SpeechModelPath
+    const char* utf8ModelDirectory,
+    const char* utf8SpeechModelPath,
+    const UFeelFrameSource* frameSource
 ) -> UFeelProcessor*
 {
-    if (utf8ModelDirectory == nullptr || utf8ModelDirectory[0] == '\0' ||
-        utf8SpeechModelPath == nullptr || utf8SpeechModelPath[0] == '\0')
+    if (utf8ModelDirectory == nullptr || utf8ModelDirectory[0] == '\0')
     {
         return nullptr;
     }
@@ -356,8 +431,39 @@ auto ufeel_create(
     return guarded(
         "ufeel_create",
         static_cast<UFeelProcessor*>(nullptr),
-        [utf8ModelDirectory, utf8SpeechModelPath] -> UFeelProcessor* {
-            return new (std::nothrow) UFeelProcessor(utf8ModelDirectory, utf8SpeechModelPath);
+        [utf8ModelDirectory, utf8SpeechModelPath, frameSource] -> UFeelProcessor* {
+            const auto source = toFrameSource(frameSource);
+            if (!source)
+            {
+                return nullptr;
+            }
+            return new (std::nothrow) UFeelProcessor(
+                utf8ModelDirectory,
+                utf8SpeechModelPath != nullptr ? utf8SpeechModelPath : std::string(),
+                *source
+            );
+        }
+    );
+}
+
+auto ufeel_get_supported_features(
+    UFeelProcessor* processor, int32_t* features
+) -> int32_t
+{
+    return guarded(
+        "ufeel_get_supported_features",
+        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
+        [processor, features] -> int32_t {
+            if (processor == nullptr)
+            {
+                return UFEEL_STATUS_INVALID_PROCESSOR;
+            }
+            if (features == nullptr)
+            {
+                return UFEEL_STATUS_INVALID_ARGUMENT;
+            }
+            *features = static_cast<int32_t>(processor->processor->supportedDetections());
+            return UFEEL_STATUS_OK;
         }
     );
 }
@@ -409,6 +515,24 @@ auto ufeel_update_from_frame(
             return toUFeelStatus(
                 processor->processor->updateFromFrame(detectionType, frameConverted)
             );
+        }
+    );
+}
+
+auto ufeel_update_from_current_frame(
+    UFeelProcessor* processor, int32_t detectionType
+) -> int32_t
+{
+    if (processor == nullptr)
+    {
+        return UFEEL_STATUS_INVALID_PROCESSOR;
+    }
+
+    return guarded(
+        "ufeel_update_from_current_frame",
+        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
+        [processor, detectionType] -> int32_t {
+            return toUFeelStatus(processor->processor->updateFromCurrentFrame(detectionType));
         }
     );
 }

@@ -5,6 +5,7 @@
 #include "Library/TestSupport/Fixtures.hpp"
 #include "nlohmann/json.hpp"
 #include "opencv2/core.hpp"
+#include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/imgproc.hpp"
 
@@ -125,7 +126,7 @@ auto expression(
     std::size_t variant
 ) -> cv::Mat
 {
-    const auto face = loadFaceFrame();
+    auto face = loadFaceFrame();
     cv::Mat result;
     switch (variant)
     {
@@ -177,7 +178,7 @@ auto calibrate(
     }
     for (std::size_t label = 0; label < detector.classes().size(); ++label)
     {
-        if (!detector.setCalibrationTarget(detector.classes()[label], now))
+        if (!detector.setCalibrationTarget(detector.classes().at(label), now))
         {
             return false;
         }
@@ -257,7 +258,7 @@ TEST(
     EXPECT_GT(detector.calibrationDiagnostics().meanAccuracy, 0.9);
     for (std::size_t label = 0; label < detector.classes().size(); ++label)
     {
-        EXPECT_EQ(settledEmotion(detector, expression(label), now), detector.classes()[label]);
+        EXPECT_EQ(settledEmotion(detector, expression(label), now), detector.classes().at(label));
     }
 }
 
@@ -375,7 +376,7 @@ TEST(
     ASSERT_TRUE(detector.loadCalibrationProfile(profile));
 
     EXPECT_TRUE(detector.isCalibrated());
-    EXPECT_EQ(settledEmotion(detector, expression(3), now), detector.classes()[3]);
+    EXPECT_EQ(settledEmotion(detector, expression(3), now), detector.classes().at(3));
 }
 
 TEST(
@@ -400,4 +401,38 @@ TEST(
     );
     auto now = Clock::now();
     EXPECT_EQ(settledEmotion(detector, loadFaceFrame(), now), "happy");
+}
+
+TEST(
+    EmotionDetectorCalibrationTest, PreviewsDoNotRecordCalibrationSamples
+)
+{
+    EmotionDetector detector(emotionModelDirectory());
+    const auto start = Clock::now();
+    ASSERT_TRUE(detector.beginCalibration());
+    ASSERT_TRUE(detector.setCalibrationTarget("happy", start));
+
+    EXPECT_EQ(
+        detector.preview(loadFaceFrame(), start + std::chrono::seconds(2)).status,
+        EmotionStatus::Calibrating
+    );
+    EXPECT_EQ(detector.calibrationProgress().samplesForCurrentTarget, 0U);
+
+    static_cast<void>(detector.process(loadFaceFrame(), start + std::chrono::seconds(2)));
+    EXPECT_EQ(detector.calibrationProgress().samplesForCurrentTarget, 1U);
+}
+
+TEST(
+    EmotionDetectorTest, PreviewMatchesProcessingWithoutAdvancingTheTracker
+)
+{
+    EmotionDetector detector(emotionModelDirectory());
+    const auto start = Clock::now();
+
+    const auto preview = detector.preview(loadFaceFrame(), start);
+    static_cast<void>(detector.preview(makeBlankFrame(), start + std::chrono::seconds(5)));
+    const auto processed = detector.process(loadFaceFrame(), start);
+
+    EXPECT_EQ(preview.status, processed.status);
+    EXPECT_EQ(preview.emotions, processed.emotions);
 }

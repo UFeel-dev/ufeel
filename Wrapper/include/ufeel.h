@@ -53,9 +53,46 @@ typedef enum
     UFEEL_STATUS_EMOTION_PROFILE_FAILED = 14,
 } UFeelStatus;
 
+/** Feature flags for the detectionType parameters and ufeel_get_supported_features(). */
+typedef enum
+{
+    UFEEL_DETECTION_EMOTIONS = 1 << 0,
+    UFEEL_DETECTION_EYE_TRACKING = 1 << 1,
+    UFEEL_DETECTION_SPEECH_TO_TEXT = 1 << 2,
+    UFEEL_DETECTION_HEART_RATE = 1 << 3
+} UFeelDetectionType;
+
+typedef enum
+{
+    UFEEL_FRAME_SOURCE_CAMERA = 0,
+    UFEEL_FRAME_SOURCE_VIDEO_FILE = 1,
+    UFEEL_FRAME_SOURCE_EXTERNAL = 2
+} UFeelFrameSourceKind;
+
+/** Where image frames come from. CAMERA opens cameraIndex. VIDEO_FILE plays utf8VideoPath at its
+ * frame rate, again from the start when loop is non-zero. EXTERNAL opens no device: frames come
+ * from ufeel_set_frame() or the *_from_frame functions, and ufeel_update_frame() returns
+ * UFEEL_STATUS_INVALID_FRAME. */
+typedef struct
+{
+    int32_t kind;
+    int32_t cameraIndex;
+    const char* utf8VideoPath;
+    int32_t loop;
+} UFeelFrameSource;
+
+/** A region of the frame, normalized to 0..1 with the origin at the top-left corner. */
+typedef struct
+{
+    float x;
+    float y;
+    float width;
+    float height;
+} UFeelRect;
+
 //? EMOTIONS
 
-/** One named emotion and its computed score. Release the array with ufeel_free_emotions(). */
+/** One named emotion and its score, owned by the result that holds it. */
 typedef struct
 {
     char* name;
@@ -65,26 +102,32 @@ typedef struct
 /** Status describing whether an emotion result is usable. FACE_UNAVAILABLE means no face was
  * detected in the frame. NO_EMOTION means a face is visible but no emotion passed its threshold.
  * VALID means a face is visible and at least one emotion is active. CALIBRATING means a face is
- * visible while an emotion calibration records it, so no emotion is reported. */
+ * visible while an emotion calibration records it, so no emotion is reported. The feature status
+ * enums give a shared name the same value. */
 typedef enum
 {
-    UFEEL_EMOTIONS_STATUS_FACE_UNAVAILABLE = 0, // TODO: keep the same position for similar names
-    UFEEL_EMOTIONS_STATUS_VALID = 1,
-    UFEEL_EMOTIONS_STATUS_FRAME_UNAVAILABLE = 2,
-    UFEEL_EMOTIONS_STATUS_INVALID_PROCESSOR = 3,
-    UFEEL_EMOTIONS_STATUS_INTERNAL_ERROR = 4,
-    UFEEL_EMOTIONS_STATUS_UNSUPPORTED_FEATURE = 5,
-    UFEEL_EMOTIONS_STATUS_NO_EMOTION = 6,
-    UFEEL_EMOTIONS_STATUS_CALIBRATING = 7
+    UFEEL_EMOTIONS_STATUS_INTERNAL_ERROR = 0,
+    UFEEL_EMOTIONS_STATUS_INVALID_PROCESSOR = 1,
+    UFEEL_EMOTIONS_STATUS_UNSUPPORTED_FEATURE = 2,
+    UFEEL_EMOTIONS_STATUS_FRAME_UNAVAILABLE = 4,
+    UFEEL_EMOTIONS_STATUS_FACE_UNAVAILABLE = 5,
+    UFEEL_EMOTIONS_STATUS_CALIBRATING = 6,
+    UFEEL_EMOTIONS_STATUS_VALID = 7,
+    UFEEL_EMOTIONS_STATUS_NO_EMOTION = 8
 } UFeelEmotionsStatus;
 
-/** Estimated emotions and diagnostics for the current video frame. `status` is a
- * UFeelEmotionsStatus value. */
+/** `status` is a UFeelEmotionsStatus value. `emotions` holds the smoothed emotions that passed
+ * their threshold. `scores` holds every class's probability for the processed frame, after the
+ * personal calibration when one is active. `face` is set when `hasFace` is non-zero. */
 typedef struct
 {
     int32_t status;
     int32_t count;
     UFeelPair* emotions;
+    int32_t scoreCount;
+    UFeelPair* scores;
+    int32_t hasFace;
+    UFeelRect face;
 } UFeelEmotionsResult;
 
 /** One target per acted emotion. */
@@ -117,26 +160,27 @@ typedef struct
 /** Status describing whether an eye-tracking estimate is currently usable. */
 typedef enum
 {
-    UFEEL_GAZE_STATUS_NOT_CALIBRATED = 0,
-    UFEEL_GAZE_STATUS_FACE_UNAVAILABLE = 1,
-    UFEEL_GAZE_STATUS_LOW_QUALITY = 3,
-    UFEEL_GAZE_STATUS_CALIBRATING = 4,
-    UFEEL_GAZE_STATUS_VALID = 5,
-    UFEEL_GAZE_STATUS_DISABLED = 6,
-    UFEEL_GAZE_STATUS_FRAME_UNAVAILABLE = 7,
-    UFEEL_GAZE_STATUS_INVALID_PROCESSOR = 8,
-    UFEEL_GAZE_STATUS_INTERNAL_ERROR = 9
+    UFEEL_EYE_TRACKING_STATUS_INTERNAL_ERROR = 0,
+    UFEEL_EYE_TRACKING_STATUS_INVALID_PROCESSOR = 1,
+    UFEEL_EYE_TRACKING_STATUS_UNSUPPORTED_FEATURE = 2,
+    UFEEL_EYE_TRACKING_STATUS_DISABLED = 3,
+    UFEEL_EYE_TRACKING_STATUS_FRAME_UNAVAILABLE = 4,
+    UFEEL_EYE_TRACKING_STATUS_FACE_UNAVAILABLE = 5,
+    UFEEL_EYE_TRACKING_STATUS_CALIBRATING = 6,
+    UFEEL_EYE_TRACKING_STATUS_VALID = 7,
+    UFEEL_EYE_TRACKING_STATUS_NOT_CALIBRATED = 8,
+    UFEEL_EYE_TRACKING_STATUS_LOW_QUALITY = 9
 } UFeelEyeTrackingStatus;
 
 /** Bit flags indicating the estimated eye_tracking direction. Multiple flags may be set. */
 typedef enum
 {
-    UFEEL_GAZE_DIRECTION_NONE = 0,
-    UFEEL_GAZE_DIRECTION_LEFT = 1 << 0,
-    UFEEL_GAZE_DIRECTION_RIGHT = 1 << 1,
-    UFEEL_GAZE_DIRECTION_UP = 1 << 2,
-    UFEEL_GAZE_DIRECTION_DOWN = 1 << 3,
-    UFEEL_GAZE_DIRECTION_CENTER = 1 << 4
+    UFEEL_EYE_TRACKING_DIRECTION_NONE = 0,
+    UFEEL_EYE_TRACKING_DIRECTION_LEFT = 1 << 0,
+    UFEEL_EYE_TRACKING_DIRECTION_RIGHT = 1 << 1,
+    UFEEL_EYE_TRACKING_DIRECTION_UP = 1 << 2,
+    UFEEL_EYE_TRACKING_DIRECTION_DOWN = 1 << 3,
+    UFEEL_EYE_TRACKING_DIRECTION_CENTER = 1 << 4
 } UFeelEyeTrackingDirection;
 
 typedef enum
@@ -204,13 +248,15 @@ typedef struct
 
 typedef enum
 {
-    UFEEL_SPEECH_STATUS_DISABLED = 0,
-    UFEEL_SPEECH_STATUS_NO_SPEECH = 1,
-    UFEEL_SPEECH_STATUS_VALID = 2
+    UFEEL_SPEECH_STATUS_INTERNAL_ERROR = 0,
+    UFEEL_SPEECH_STATUS_UNSUPPORTED_FEATURE = 2,
+    UFEEL_SPEECH_STATUS_DISABLED = 3,
+    UFEEL_SPEECH_STATUS_VALID = 7,
+    UFEEL_SPEECH_STATUS_NO_SPEECH = 8
 } UFeelSpeechStatus;
 
-/** Latest speech transcription and its UFeelSpeechStatus value. The text is cleared 3 seconds
- * after the last recognized speech. TODO: provide option to configure clear timer. */
+/** Latest speech transcription and its UFeelSpeechStatus value. The text is cleared after the
+ * delay set with ufeel_set_speech_clear_delay() (3 seconds by default). */
 typedef struct
 {
     int32_t status;
@@ -236,11 +282,13 @@ typedef struct
 
 typedef enum
 {
-    UFEEL_HEARTRATE_STATUS_JSON_PARSE_ERROR = 0,
-    UFEEL_HEARTRATE_STATUS_JSON_PARSE_OUT_OF_RANGE = 1,
-    UFEEL_HEARTRATE_STATUS_REQUEST_FAILED = 2,
-    UFEEL_HEARTRATE_STATUS_VALID = 3,
-    UFEEL_HEARTRATE_STATUS_NO_DATA = 4,
+    UFEEL_HEARTRATE_STATUS_INTERNAL_ERROR = 0,
+    UFEEL_HEARTRATE_STATUS_UNSUPPORTED_FEATURE = 2,
+    UFEEL_HEARTRATE_STATUS_VALID = 7,
+    UFEEL_HEARTRATE_STATUS_NO_DATA = 8,
+    UFEEL_HEARTRATE_STATUS_REQUEST_FAILED = 9,
+    UFEEL_HEARTRATE_STATUS_JSON_PARSE_ERROR = 10,
+    UFEEL_HEARTRATE_STATUS_JSON_PARSE_OUT_OF_RANGE = 11
 } UFeelHeartRateStatus;
 
 typedef struct
@@ -249,10 +297,23 @@ typedef struct
     uint32_t bpm;
 } UFeelHeartRateResult;
 
-/** Creates a processor. Returns NULL if initialization fails. */
+/** Returns the library version, "MAJOR.MINOR.PATCH" with an optional "-PRERELEASE" suffix. The
+ * string is static. */
+UFEEL_API const char* ufeel_get_version(void);
+
+/** Creates a processor. utf8SpeechModelPath may be NULL or empty: speech-to-text then reports
+ * UFEEL_STATUS_UNSUPPORTED_FEATURE. frameSource may be NULL for camera 0. Returns NULL if
+ * initialization fails, including a video file that cannot be opened. */
 UFEEL_API UFeelProcessor* ufeel_create(
-    const char* utf8ModelDirectory, const char* utf8SpeechModelPath
-); // ! the speech model path should be allowed to be NULL if speech is disabled
+    const char* utf8ModelDirectory,
+    const char* utf8SpeechModelPath,
+    const UFeelFrameSource* frameSource
+);
+
+/** Sets features to the UFeelDetectionType flags this processor can run: built into the library
+ * and, for speech-to-text, created with a speech model. Requesting other features returns
+ * UFEEL_STATUS_UNSUPPORTED_FEATURE. */
+UFEEL_API int32_t ufeel_get_supported_features(UFeelProcessor* processor, int32_t* features);
 
 /** Destroys a processor created by ufeel_create(). Accepts NULL. */
 UFEEL_API void ufeel_destroy(UFeelProcessor* processor);
@@ -266,6 +327,9 @@ UFEEL_API int32_t ufeel_update(UFeelProcessor* processor, int32_t detectionType)
 UFEEL_API int32_t
 ufeel_update_from_frame(UFeelProcessor* processor, int32_t detectionType, const UFeelFrame* frame);
 
+/** Processes the requested features on the frame from the last ufeel_update_frame() or
+ * ufeel_set_frame() call, without capturing or copying it. Returns a UFeelStatus code. */
+UFEEL_API int32_t ufeel_update_from_current_frame(UFeelProcessor* processor, int32_t detectionType);
 /** Captures the next camera frame. Returns a UFeelStatus code. */
 UFEEL_API int32_t ufeel_update_frame(UFeelProcessor* processor);
 
@@ -314,11 +378,13 @@ UFEEL_API int32_t ufeel_get_emotions_result(UFeelProcessor* processor, UFeelEmot
 /** Processes the input frame for emotion detection and passes the result to the handler. The result
  * is only valid during the callback and is automatically freed afterward. */
 UFEEL_API void ufeel_get_emotions_result_from_frame(
-    UFeelProcessor* processor, UFeelFrame* frame, void (*handler)(UFeelEmotionsResult* emotions)
+    UFeelProcessor* processor,
+    const UFeelFrame* frame,
+    void (*handler)(UFeelEmotionsResult* emotions)
 );
 
 /** Create emotion results. */
-UFEEL_API UFeelEmotionsResult* ufeel_create_emotions_result();
+UFEEL_API UFeelEmotionsResult* ufeel_create_emotions_result(void);
 
 /** Releases emotion results returned by ufeel_get_emotions_result(). Accepts NULL. */
 UFEEL_API void ufeel_free_emotions_result(UFeelEmotionsResult* emotions);
@@ -389,7 +455,7 @@ ufeel_get_eye_tracking_result(UFeelProcessor* processor, UFeelEyeTrackingResult*
  * result is only valid during the callback and is automatically freed afterward. */
 UFEEL_API void ufeel_get_eye_tracking_result_from_frame(
     UFeelProcessor* processor,
-    UFeelFrame* frame,
+    const UFeelFrame* frame,
     void (*handler)(UFeelEyeTrackingResult* eye_tracking)
 );
 
@@ -412,7 +478,7 @@ UFEEL_API int32_t
 ufeel_load_eye_tracking_calibration_profile(UFeelProcessor* processor, const char* utf8Path);
 
 /** Create eye tracking results. */
-UFEEL_API UFeelEyeTrackingResult* ufeel_create_eye_tracking_result();
+UFEEL_API UFeelEyeTrackingResult* ufeel_create_eye_tracking_result(void);
 
 /** Releases eye-tracking results returned by ufeel_get_eye_tracking_result(). Accepts NULL. */
 UFEEL_API void ufeel_free_eye_tracking_result(UFeelEyeTrackingResult* eyetracking);
@@ -423,13 +489,23 @@ UFEEL_API int32_t ufeel_update_speech_to_text(UFeelProcessor* processor);
 /** Enables or disables speech-to-text processing. */
 UFEEL_API int32_t ufeel_set_speech_to_text_enabled(UFeelProcessor* processor, int32_t enabled);
 
+/** Restricts recognition to these phrases, lowercase words of the speech model. Speech that
+ * matches none of them gives no text. count 0 restores free dictation. Words missing from the
+ * model are ignored. Returns UFEEL_STATUS_INVALID_ARGUMENT when no phrase can be recognized. */
+UFEEL_API int32_t ufeel_set_speech_vocabulary(
+    UFeelProcessor* processor, const char* const* utf8Phrases, int32_t count
+);
+
+/** Sets how long a recognized text stays in the result after it was heard. */
+UFEEL_API int32_t ufeel_set_speech_clear_delay(UFeelProcessor* processor, int32_t milliseconds);
+
 /** Retrieves speech and status into a result created with
  * ufeel_create_speech_to_text_result(). Reusing a result releases its previous string. */
 UFEEL_API int32_t
 ufeel_get_speech_to_text_result(UFeelProcessor* processor, UFeelSpeechToTextResult* result);
 
 /** Create speech results. */
-UFEEL_API UFeelSpeechToTextResult* ufeel_create_speech_to_text_result();
+UFEEL_API UFeelSpeechToTextResult* ufeel_create_speech_to_text_result(void);
 
 /** Releases speech result returned by ufeel_get_speech_to_text_result(). Accepts NULL. */
 UFEEL_API void ufeel_free_speech_to_text_result(UFeelSpeechToTextResult* speech);
@@ -448,7 +524,7 @@ UFEEL_API int32_t ufeel_set_microphone(UFeelProcessor* processor, const char* ut
 UFEEL_API int32_t ufeel_get_microphones_changed(UFeelProcessor* processor, int32_t* changed);
 
 /** Create microphones results. */
-UFEEL_API UFeelMicrophonesResult* ufeel_create_microphones_result();
+UFEEL_API UFeelMicrophonesResult* ufeel_create_microphones_result(void);
 
 /** Releases microphones result returned by ufeel_get_microphones_result(). Accepts NULL. */
 UFEEL_API void ufeel_free_microphones_result(UFeelMicrophonesResult* microphones);
@@ -461,7 +537,7 @@ UFEEL_API int32_t
 ufeel_get_heart_rate_result(UFeelProcessor* processor, UFeelHeartRateResult* result);
 
 /** Create heartrate results. */
-UFEEL_API UFeelHeartRateResult* ufeel_create_heart_rate_result();
+UFEEL_API UFeelHeartRateResult* ufeel_create_heart_rate_result(void);
 
 /** Releases heart-rate result returned by ufeel_get_heart_rate_result(). Accepts NULL. */
 UFEEL_API void ufeel_free_heart_rate_result(UFeelHeartRateResult* heartrate);

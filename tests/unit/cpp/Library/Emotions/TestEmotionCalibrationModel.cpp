@@ -3,12 +3,12 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <gtest/gtest.h>
+#include <ios>
 #include <numeric>
 #include <string>
 #include <system_error>
@@ -18,7 +18,10 @@ namespace
 {
 
 constexpr std::size_t kFeatureSize = 16;
-const std::vector<std::string> kClasses{"angry", "happy", "sad"};
+auto classes() -> std::vector<std::string>
+{
+    return {"angry", "happy", "sad"};
+}
 
 auto randomVector(
     cv::RNG& random, double scale
@@ -41,7 +44,7 @@ auto clusteredTargets(
 {
     std::vector<EmotionCalibrationTarget> targets;
     centers.clear();
-    for (const auto& emotion : kClasses)
+    for (const auto& emotion : classes())
     {
         centers.push_back(randomVector(random, 1.0));
         EmotionCalibrationTarget target{.emotion = emotion, .samples = {}};
@@ -82,10 +85,10 @@ protected:
     [[nodiscard]] auto fitted() -> EmotionCalibrationModel
     {
         auto model = EmotionCalibrationModel::fit(
-            kClasses, clusteredTargets(random_, centers_), kFeatureSize, "model-a"
+            classes(), clusteredTargets(random_, centers_), kFeatureSize, "model-a"
         );
         EXPECT_TRUE(model.has_value());
-        return *model;
+        return model.value();
     }
 
     cv::RNG random_{7};
@@ -107,29 +110,29 @@ TEST_F(
 {
     EmotionCalibrationDiagnostics diagnostics;
     const auto model = EmotionCalibrationModel::fit(
-        kClasses, clusteredTargets(random_, centers_), kFeatureSize, "model-a", &diagnostics
+        classes(), clusteredTargets(random_, centers_), kFeatureSize, "model-a", &diagnostics
     );
 
     ASSERT_TRUE(model.has_value());
-    EXPECT_TRUE(model->isValid());
-    EXPECT_FLOAT_EQ(model->activationThreshold(), 0.4F);
-    for (std::size_t label = 0; label < kClasses.size(); ++label)
+    EXPECT_TRUE(model.value().isValid());
+    EXPECT_FLOAT_EQ(model.value().activationThreshold(), 0.4F);
+    for (std::size_t label = 0; label < classes().size(); ++label)
     {
         auto fresh = randomVector(random_, 0.3);
-        std::ranges::transform(fresh, centers_[label], fresh.begin(), std::plus<>());
-        const auto probabilities = model->probabilities(fresh);
+        std::ranges::transform(fresh, centers_.at(label), fresh.begin(), std::plus<>());
+        const auto probabilities = model.value().probabilities(fresh);
 
-        ASSERT_EQ(probabilities.size(), kClasses.size());
+        ASSERT_EQ(probabilities.size(), classes().size());
         EXPECT_EQ(argmax(probabilities), label);
         EXPECT_NEAR(std::accumulate(probabilities.begin(), probabilities.end(), 0.0F), 1.0F, 1e-5);
     }
     EXPECT_EQ(diagnostics.failureReason, EmotionCalibrationFailureReason::None);
-    EXPECT_EQ(diagnostics.targetCount, kClasses.size());
-    EXPECT_EQ(diagnostics.targetsWithEnoughSamples, kClasses.size());
+    EXPECT_EQ(diagnostics.targetCount, classes().size());
+    EXPECT_EQ(diagnostics.targetsWithEnoughSamples, classes().size());
     EXPECT_EQ(diagnostics.minimumSamples, 30U);
     EXPECT_GT(diagnostics.meanAccuracy, 0.9);
     ASSERT_TRUE(diagnostics.weakestTarget.has_value());
-    EXPECT_LT(*diagnostics.weakestTarget, kClasses.size());
+    EXPECT_LT(diagnostics.weakestTarget.value(), classes().size());
 }
 
 TEST_F(
@@ -148,17 +151,17 @@ TEST_F(
         }
     }
 
-    const auto model = EmotionCalibrationModel::fit(kClasses, targets, kFeatureSize, "model-a");
+    const auto model = EmotionCalibrationModel::fit(classes(), targets, kFeatureSize, "model-a");
     const auto scaledModel =
-        EmotionCalibrationModel::fit(kClasses, scaled, kFeatureSize, "model-a");
+        EmotionCalibrationModel::fit(classes(), scaled, kFeatureSize, "model-a");
 
     ASSERT_TRUE(model.has_value());
     ASSERT_TRUE(scaledModel.has_value());
-    const auto probabilities = model->probabilities(centers_.front());
-    const auto scaledProbabilities = scaledModel->probabilities(centers_.front());
-    for (std::size_t label = 0; label < kClasses.size(); ++label)
+    const auto probabilities = model.value().probabilities(centers_.front());
+    const auto scaledProbabilities = scaledModel.value().probabilities(centers_.front());
+    for (std::size_t label = 0; label < classes().size(); ++label)
     {
-        EXPECT_NEAR(probabilities[label], scaledProbabilities[label], 1e-4);
+        EXPECT_NEAR(probabilities.at(label), scaledProbabilities.at(label), 1e-4);
     }
 }
 
@@ -172,18 +175,18 @@ TEST_F(
     auto missing = targets;
     missing.pop_back();
     EXPECT_FALSE(
-        EmotionCalibrationModel::fit(kClasses, missing, kFeatureSize, "model-a", &diagnostics)
+        EmotionCalibrationModel::fit(classes(), missing, kFeatureSize, "model-a", &diagnostics)
     );
     EXPECT_EQ(diagnostics.failureReason, EmotionCalibrationFailureReason::MissingEmotions);
 
     auto tooShort = targets;
     tooShort.back().samples.resize(EMOTION_CALIBRATION_MINIMUM_SAMPLES_PER_TARGET - 1);
     EXPECT_FALSE(
-        EmotionCalibrationModel::fit(kClasses, tooShort, kFeatureSize, "model-a", &diagnostics)
+        EmotionCalibrationModel::fit(classes(), tooShort, kFeatureSize, "model-a", &diagnostics)
     );
     EXPECT_EQ(diagnostics.failureReason, EmotionCalibrationFailureReason::InsufficientSamples);
     EXPECT_EQ(diagnostics.minimumSamples, EMOTION_CALIBRATION_MINIMUM_SAMPLES_PER_TARGET - 1);
-    EXPECT_EQ(diagnostics.targetsWithEnoughSamples, kClasses.size() - 1);
+    EXPECT_EQ(diagnostics.targetsWithEnoughSamples, classes().size() - 1);
 }
 
 TEST_F(
@@ -195,7 +198,7 @@ TEST_F(
     EmotionCalibrationDiagnostics diagnostics;
 
     EXPECT_TRUE(
-        EmotionCalibrationModel::fit(kClasses, targets, kFeatureSize, "model-a", &diagnostics)
+        EmotionCalibrationModel::fit(classes(), targets, kFeatureSize, "model-a", &diagnostics)
     );
     EXPECT_EQ(diagnostics.minimumSamples, EMOTION_CALIBRATION_MAXIMUM_SAMPLES_PER_TARGET);
     EXPECT_EQ(diagnostics.maximumSamples, EMOTION_CALIBRATION_MAXIMUM_SAMPLES_PER_TARGET);
@@ -206,7 +209,7 @@ TEST_F(
 )
 {
     std::vector<EmotionCalibrationTarget> targets;
-    for (const auto& emotion : kClasses)
+    for (const auto& emotion : classes())
     {
         EmotionCalibrationTarget target{.emotion = emotion, .samples = {}};
         for (int index = 0; index < 30; ++index)
@@ -218,7 +221,7 @@ TEST_F(
     EmotionCalibrationDiagnostics diagnostics;
 
     EXPECT_FALSE(
-        EmotionCalibrationModel::fit(kClasses, targets, kFeatureSize, "model-a", &diagnostics)
+        EmotionCalibrationModel::fit(classes(), targets, kFeatureSize, "model-a", &diagnostics)
     );
     EXPECT_EQ(diagnostics.failureReason, EmotionCalibrationFailureReason::IndistinctExpressions);
     EXPECT_LT(diagnostics.meanAccuracy, 0.5);
@@ -232,7 +235,7 @@ TEST_F(
 
     EXPECT_FALSE(
         EmotionCalibrationModel::fit(
-            kClasses, clusteredTargets(random_, centers_), kFeatureSize, "", &diagnostics
+            classes(), clusteredTargets(random_, centers_), kFeatureSize, "", &diagnostics
         )
     );
     EXPECT_EQ(diagnostics.failureReason, EmotionCalibrationFailureReason::UnsupportedModel);
@@ -246,13 +249,13 @@ TEST_F(
     ASSERT_TRUE(model.save(profilePath()));
 
     EmotionCalibrationModel loaded;
-    ASSERT_TRUE(loaded.load(profilePath(), kClasses, kFeatureSize, "model-a"));
+    ASSERT_TRUE(loaded.load(profilePath(), classes(), kFeatureSize, "model-a"));
 
     const auto expected = model.probabilities(centers_.back());
     const auto actual = loaded.probabilities(centers_.back());
-    for (std::size_t label = 0; label < kClasses.size(); ++label)
+    for (std::size_t label = 0; label < classes().size(); ++label)
     {
-        EXPECT_NEAR(actual[label], expected[label], 1e-5);
+        EXPECT_NEAR(actual.at(label), expected.at(label), 1e-5);
     }
     EXPECT_FLOAT_EQ(loaded.activationThreshold(), model.activationThreshold());
 }
@@ -264,8 +267,8 @@ TEST_F(
     ASSERT_TRUE(fitted().save(profilePath()));
     EmotionCalibrationModel loaded;
 
-    EXPECT_FALSE(loaded.load(profilePath(), kClasses, kFeatureSize, "model-b"));
-    EXPECT_FALSE(loaded.load(profilePath(), kClasses, kFeatureSize + 1, "model-a"));
+    EXPECT_FALSE(loaded.load(profilePath(), classes(), kFeatureSize, "model-b"));
+    EXPECT_FALSE(loaded.load(profilePath(), classes(), kFeatureSize + 1, "model-a"));
     EXPECT_FALSE(
         loaded.load(profilePath(), {"angry", "happy", "surprised"}, kFeatureSize, "model-a")
     );
@@ -280,7 +283,7 @@ TEST_F(
     std::ofstream(profilePath(), std::ios::app) << "trailing data\n";
     EmotionCalibrationModel loaded;
 
-    EXPECT_FALSE(loaded.load(profilePath(), kClasses, kFeatureSize, "model-a"));
+    EXPECT_FALSE(loaded.load(profilePath(), classes(), kFeatureSize, "model-a"));
     EXPECT_FALSE(EmotionCalibrationModel().save(profilePath()));
 }
 

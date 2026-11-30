@@ -68,10 +68,27 @@ auto FaceCrop::operator()(
     const cv::Mat& image
 ) -> std::optional<cv::Mat>
 {
+    auto face = crop(image);
+    if (!face)
+    {
+        return std::nullopt;
+    }
+    return std::move(face->image);
+}
+
+auto FaceCrop::crop(
+    const cv::Mat& image
+) -> std::optional<CroppedFace>
+{
     const auto detection = detector_.detect(image);
     if (!detection)
     {
         return std::nullopt;
     }
-    return cropFace(image, *detection, size_, settings_);
+    auto face = cropFace(image, *detection, size_, settings_);
+    if (!face)
+    {
+        return std::nullopt;
+    }
+    return CroppedFace{.image = std::move(*face), .box = detection->box};
 }

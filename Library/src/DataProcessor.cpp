@@ -5,6 +5,8 @@
 #include "Emotions/EmotionResult.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/SpeechToTextDetector.hpp"
+#include "Utils/FrameSource.hpp"
+#include "Utils/VideoFileReader.hpp"
 #if UFEEL_ENABLE_EYE_TRACKING
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
@@ -14,6 +16,7 @@
 #include "HeartRate/HeartRateSource.hpp"
 #endif
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <iostream>
@@ -88,7 +91,9 @@ DataProcessor::DataProcessor(
     const std::string& modelDirectory, const std::string& speechModelPath, int cameraIndex
 )
     : DataProcessor(
-          modelDirectory, speechModelPath, DataProcessorDevices{.cameraIndex = cameraIndex}
+          modelDirectory,
+          speechModelPath,
+          DataProcessorDevices{.frameSource = FrameSource{.cameraIndex = cameraIndex}}
       )
 {
 }
@@ -112,6 +117,7 @@ DataProcessor::DataProcessor(
     DataProcessorDevices devices
 )
     : frameReader_(std::move(devices.frameReader))
+    , supportedDetections_(kSupportedDetectionMask)
 {
 #if UFEEL_ENABLE_EMOTIONS
     emotionDetector_ = std::make_unique<EmotionDetector>(modelDirectory);
@@ -120,11 +126,20 @@ DataProcessor::DataProcessor(
     eyeTrackingDetector_ = std::make_unique<EyeTrackingDetector>(modelDirectory);
 #endif
 #if UFEEL_ENABLE_SPEECH_TO_TEXT
-    speechToTextDetector_ = devices.audioSource
-                                ? std::make_unique<SpeechToTextDetector>(
-                                      speechModelPath, std::move(devices.audioSource)
-                                  )
-                                : std::make_unique<SpeechToTextDetector>(speechModelPath);
+    if (!speechModelPath.empty())
+    {
+        speechToTextDetector_ = devices.audioSource
+                                    ? std::make_unique<SpeechToTextDetector>(
+                                          speechModelPath, std::move(devices.audioSource)
+                                      )
+                                    : std::make_unique<SpeechToTextDetector>(speechModelPath);
+    }
+    else
+    {
+        supportedDetections_ &= ~static_cast<std::uint32_t>(Speech);
+    }
+#else
+    static_cast<void>(speechModelPath);
 #endif
 #if UFEEL_ENABLE_HEART_RATE
     heartRateSensorDetector_ =
@@ -138,15 +153,35 @@ DataProcessor::DataProcessor(
         return;
     }
 
-    if (!cap_.open(devices.cameraIndex))
+    const auto& source = devices.frameSource;
+    switch (source.kind)
     {
-        std::cerr << "[ERROR] Cannot open camera capture_id=" << devices.cameraIndex << "\n";
+    case FrameSourceKind::Camera:
+        if (!cap_.open(source.cameraIndex))
+        {
+            std::cerr << "[ERROR] Cannot open camera capture_id=" << source.cameraIndex << "\n";
+        }
+        frameReader_ = [this](cv::Mat& frame) -> bool { return cap_.read(frame); };
+        break;
+    case FrameSourceKind::VideoFile: {
+        auto reader = std::make_shared<VideoFileReader>(source.videoPath, source.loop);
+        frameReader_ = [reader](cv::Mat& frame) -> bool { return reader->read(frame); };
+        break;
     }
-    frameReader_ = [this](cv::Mat& frame) -> bool { return cap_.read(frame); };
+    case FrameSourceKind::External:
+        externalFrames_ = true;
+        frameReader_ = [](cv::Mat&) -> bool { return false; };
+        break;
+    }
 }
 
 auto DataProcessor::updateFrame() -> DataProcessorStatus
 {
+    if (externalFrames_)
+    {
+        return DataProcessorStatus::FrameUnavailable;
+    }
+
     cv::Mat capturedFrame;
     if (!frameReader_(capturedFrame) || capturedFrame.empty())
     {
@@ -177,11 +212,23 @@ auto DataProcessor::setFrame(
     return DataProcessorStatus::Ok;
 }
 
-auto DataProcessor::isSupported(
+auto DataProcessor::isBuiltIn(
     uint32_t detectionType
 ) -> bool
 {
     return (detectionType & ~kSupportedDetectionMask) == 0;
+}
+
+auto DataProcessor::isSupported(
+    uint32_t detectionType
+) const -> bool
+{
+    return (detectionType & ~supportedDetections_) == 0;
+}
+
+auto DataProcessor::supportedDetections() const -> uint32_t
+{
+    return supportedDetections_;
 }
 
 auto DataProcessor::getFrame() const -> cv::Mat
@@ -189,9 +236,9 @@ auto DataProcessor::getFrame() const -> cv::Mat
     return frame_;
 }
 
-auto DataProcessor::updateFromFrame(
-    uint32_t detectionType, const cv::Mat& image
-) -> DataProcessorStatus
+auto DataProcessor::validateDetectionType(
+    uint32_t detectionType
+) const -> DataProcessorStatus
 {
     if ((detectionType & ~kValidDetectionMask) != 0)
     {
@@ -200,6 +247,61 @@ auto DataProcessor::updateFromFrame(
     if (!isSupported(detectionType))
     {
         return DataProcessorStatus::UnsupportedFeature;
+    }
+    return DataProcessorStatus::Ok;
+}
+
+void DataProcessor::markFrameUnavailable(
+    [[maybe_unused]] uint32_t detectionType
+)
+{
+#if UFEEL_ENABLE_EMOTIONS
+    if (hasDetection(detectionType, Emotions))
+    {
+        emotions_ = {.status = EmotionStatus::FrameUnavailable};
+    }
+#endif
+#if UFEEL_ENABLE_EYE_TRACKING
+    if (hasDetection(detectionType, EyeTracking))
+    {
+        eyeTracking_ = {.status = EyeTrackingStatus::FrameUnavailable};
+    }
+#endif
+}
+
+void DataProcessor::processCurrentFrame(
+    uint32_t detectionType
+)
+{
+#if UFEEL_ENABLE_EMOTIONS
+    if (hasDetection(detectionType, Emotions))
+    {
+        emotions_ = emotionDetector_->process(frame_);
+    }
+#endif
+#if UFEEL_ENABLE_EYE_TRACKING
+    if (hasDetection(detectionType, EyeTracking))
+    {
+        eyeTracking_ = eyeTrackingDetector_->process(frame_);
+    }
+#endif
+    if (hasDetection(detectionType, Speech))
+    {
+        updateSpeechToText();
+    }
+    if (hasDetection(detectionType, HeartRate))
+    {
+        updateHeartRate();
+    }
+}
+
+auto DataProcessor::updateFromFrame(
+    uint32_t detectionType, const cv::Mat& image
+) -> DataProcessorStatus
+{
+    if (const auto status = validateDetectionType(detectionType); status != DataProcessorStatus::Ok)
+    {
+        return status;
     }
 
     if (needsVideoFrame(detectionType))
@@ -207,72 +309,31 @@ auto DataProcessor::updateFromFrame(
         const auto frameStatus = setFrame(image);
         if (frameStatus != DataProcessorStatus::Ok)
         {
-            if (hasDetection(detectionType, Emotions))
-            {
-#if UFEEL_ENABLE_EMOTIONS
-                emotions_ = {.status = EmotionStatus::FrameUnavailable};
-#endif
-            }
-            if (hasDetection(detectionType, EyeTracking))
-            {
-#if UFEEL_ENABLE_EYE_TRACKING
-                eyeTracking_ = {.status = EyeTrackingStatus::FrameUnavailable};
-#endif
-            }
+            markFrameUnavailable(detectionType);
             return frameStatus;
         }
     }
 
-    if (hasDetection(detectionType, Emotions))
+    processCurrentFrame(detectionType);
+    return DataProcessorStatus::Ok;
+}
+
+auto DataProcessor::updateFromCurrentFrame(
+    uint32_t detectionType
+) -> DataProcessorStatus
+{
+    if (const auto status = validateDetectionType(detectionType); status != DataProcessorStatus::Ok)
     {
-#if UFEEL_ENABLE_EMOTIONS
-        emotions_ = emotionDetector_->process(frame_);
-#else
-        return DataProcessorStatus::UnsupportedFeature;
-#endif
+        return status;
     }
 
-    if (hasDetection(detectionType, EyeTracking))
+    if (needsVideoFrame(detectionType) && frame_.empty())
     {
-#if UFEEL_ENABLE_EYE_TRACKING
-        eyeTracking_ = eyeTrackingDetector_->process(frame_);
-#else
-        return DataProcessorStatus::UnsupportedFeature;
-#endif
+        markFrameUnavailable(detectionType);
+        return DataProcessorStatus::FrameUnavailable;
     }
 
-    if (hasDetection(detectionType, Speech))
-    {
-#if UFEEL_ENABLE_SPEECH_TO_TEXT
-        const auto text = speechToTextDetector_->process();
-        SpeechToTextStatus status = SpeechToTextStatus::Valid;
-        if (!speechToTextEnabled_)
-        {
-            status = SpeechToTextStatus::Disabled;
-        }
-        else if (text.empty())
-        {
-            status = SpeechToTextStatus::NoSpeech;
-        }
-
-        speechToText_ = {
-            .status = status,
-            .text = speechToTextEnabled_ ? text : std::string{},
-        };
-#else
-        return DataProcessorStatus::UnsupportedFeature;
-#endif
-    }
-
-    if (hasDetection(detectionType, HeartRate))
-    {
-#if UFEEL_ENABLE_HEART_RATE
-        heartRate_ = heartRateSensorDetector_->process();
-#else
-        return DataProcessorStatus::UnsupportedFeature;
-#endif
-    }
-
+    processCurrentFrame(detectionType);
     return DataProcessorStatus::Ok;
 }
 
@@ -280,13 +341,9 @@ auto DataProcessor::update(
     uint32_t detectionType
 ) -> DataProcessorStatus
 {
-    if ((detectionType & ~kValidDetectionMask) != 0)
+    if (const auto status = validateDetectionType(detectionType); status != DataProcessorStatus::Ok)
     {
-        return DataProcessorStatus::InvalidDetectionType;
-    }
-    if (!isSupported(detectionType))
-    {
-        return DataProcessorStatus::UnsupportedFeature;
+        return status;
     }
 
     if (needsVideoFrame(detectionType))
@@ -294,23 +351,13 @@ auto DataProcessor::update(
         const auto frameStatus = updateFrame();
         if (frameStatus != DataProcessorStatus::Ok)
         {
-            if (hasDetection(detectionType, Emotions))
-            {
-#if UFEEL_ENABLE_EMOTIONS
-                emotions_ = {.status = EmotionStatus::FrameUnavailable};
-#endif
-            }
-            if (hasDetection(detectionType, EyeTracking))
-            {
-#if UFEEL_ENABLE_EYE_TRACKING
-                eyeTracking_ = {.status = EyeTrackingStatus::FrameUnavailable};
-#endif
-            }
+            markFrameUnavailable(detectionType);
             return frameStatus;
         }
     }
 
-    return updateFromFrame(detectionType, frame_);
+    processCurrentFrame(detectionType);
+    return DataProcessorStatus::Ok;
 }
 
 auto DataProcessor::updateEmotions() -> DataProcessorStatus
@@ -368,7 +415,7 @@ auto DataProcessor::getEmotionsFromFrame(
         return {.status = EmotionStatus::FrameUnavailable};
     }
 
-    return emotionDetector_->process(frame);
+    return emotionDetector_->preview(frame);
 #endif
 }
 
@@ -427,7 +474,7 @@ auto DataProcessor::getEyeTrackingFromFrame(
         return {.status = EyeTrackingStatus::FrameUnavailable};
     }
 
-    return eyeTrackingDetector_->process(frame);
+    return eyeTrackingDetector_->preview(frame);
 #endif
 }
 
@@ -436,6 +483,11 @@ auto DataProcessor::updateSpeechToText() -> DataProcessorStatus
 #if !UFEEL_ENABLE_SPEECH_TO_TEXT
     return DataProcessorStatus::UnsupportedFeature;
 #else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+
     const auto text = speechToTextDetector_->process();
     SpeechToTextStatus status = SpeechToTextStatus::Valid;
     if (!speechToTextEnabled_)
@@ -465,6 +517,11 @@ auto DataProcessor::updateMicrophones() -> DataProcessorStatus
 #if !UFEEL_ENABLE_SPEECH_TO_TEXT
     return DataProcessorStatus::UnsupportedFeature;
 #else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+
     microphones_ = speechToTextDetector_->microphones();
     return DataProcessorStatus::Ok;
 #endif
@@ -483,6 +540,11 @@ auto DataProcessor::selectMicrophone(
     static_cast<void>(id);
     return DataProcessorStatus::UnsupportedFeature;
 #else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+
     return speechToTextDetector_->selectMicrophone(id) ? DataProcessorStatus::Ok
                                                        : DataProcessorStatus::InvalidArgument;
 #endif
@@ -493,6 +555,11 @@ auto DataProcessor::updateMicrophonesChanged() -> DataProcessorStatus
 #if !UFEEL_ENABLE_SPEECH_TO_TEXT
     return DataProcessorStatus::UnsupportedFeature;
 #else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+
     microphonesChanged_ = speechToTextDetector_->microphonesChanged();
     return DataProcessorStatus::Ok;
 #endif
@@ -703,13 +770,16 @@ void DataProcessor::toggleSpeechToText(
     speechToTextEnabled_ = false;
     speechToText_ = {.status = SpeechToTextStatus::Disabled};
 #else
-    speechToTextEnabled_ = state;
-    if (!state)
+    speechToTextEnabled_ = state && speechToTextDetector_;
+    if (!speechToTextEnabled_)
     {
         speechToText_ = {.status = SpeechToTextStatus::Disabled};
     }
 
-    speechToTextDetector_->toggle(state);
+    if (speechToTextDetector_)
+    {
+        speechToTextDetector_->toggle(state);
+    }
 #endif
 }
 
@@ -719,4 +789,43 @@ DataProcessor::~DataProcessor()
     {
         cap_.release();
     }
+}
+
+auto DataProcessor::setSpeechVocabulary(
+    [[maybe_unused]] const std::vector<std::string>& phrases
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_SPEECH_TO_TEXT
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+
+    return speechToTextDetector_->setVocabulary(phrases) ? DataProcessorStatus::Ok
+                                                         : DataProcessorStatus::InvalidArgument;
+#endif
+}
+
+auto DataProcessor::setSpeechClearDelay(
+    std::chrono::milliseconds delay
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_SPEECH_TO_TEXT
+    static_cast<void>(delay);
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+    if (delay < std::chrono::milliseconds::zero())
+    {
+        return DataProcessorStatus::InvalidArgument;
+    }
+
+    speechToTextDetector_->setTextLifetime(delay);
+    return DataProcessorStatus::Ok;
+#endif
 }

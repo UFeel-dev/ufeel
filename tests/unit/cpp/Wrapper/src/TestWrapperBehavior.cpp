@@ -3,7 +3,7 @@
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "Wrapper/support/ProcessorBackendFake.hpp"
-#include "internal/UFeelProcessor.hpp"
+#include "internal/WrapperAllocator.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "ufeel.h"
@@ -191,6 +191,14 @@ TEST(
     EXPECT_EQ(info.stride, 6);
     EXPECT_EQ(info.dataSize, pixels.size());
     EXPECT_EQ(info.data, nullptr);
+
+    test.backend->frame.release();
+    EXPECT_EQ(
+        ufeel_update_from_current_frame(&test.processor, Emotions), UFEEL_STATUS_INVALID_FRAME
+    );
+    EXPECT_EQ(ufeel_update_from_current_frame(&test.processor, HeartRate), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_set_frame(&test.processor, &frame), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_update_from_current_frame(&test.processor, Emotions), UFEEL_STATUS_OK);
 
     std::array<std::uint8_t, 12> output{};
     EXPECT_EQ(ufeel_copy_frame(&test.processor, output.data(), 12), UFEEL_STATUS_OK);
@@ -620,7 +628,7 @@ TEST(
     auto* result = ufeel_create_emotions_result();
     ASSERT_NE(result, nullptr);
     EXPECT_EQ(ufeel_get_emotions_result(&test.processor, result), UFEEL_STATUS_INVALID_FRAME);
-    EXPECT_EQ(result->status, static_cast<int32_t>(EmotionStatus::FrameUnavailable));
+    EXPECT_EQ(result->status, UFEEL_EMOTIONS_STATUS_FRAME_UNAVAILABLE);
 
     test.backend->emotions = {.status = EmotionStatus::Valid, .emotions = {{"joy", 0.75F}}};
     EXPECT_EQ(ufeel_get_emotions_result(&test.processor, result), UFEEL_STATUS_OK);
@@ -737,7 +745,7 @@ TEST(
     EXPECT_EQ(
         ufeel_get_eye_tracking_result(&test.processor, &result), UFEEL_STATUS_NO_EYE_TRACKING
     );
-    EXPECT_EQ(result.status, static_cast<int32_t>(EyeTrackingStatus::FaceUnavailable));
+    EXPECT_EQ(result.status, UFEEL_EYE_TRACKING_STATUS_FACE_UNAVAILABLE);
     result.x = 0.3F;
     test.backend->eyeTracking = {
         .x = 0.2F,
@@ -775,9 +783,9 @@ TEST(
 
     eyeTrackingCallbackValue() = {};
     ufeel_get_eye_tracking_result_from_frame(&test.processor, nullptr, recordEyeTrackingResult);
-    EXPECT_EQ(eyeTrackingCallbackValue().status, UFEEL_GAZE_STATUS_FRAME_UNAVAILABLE);
+    EXPECT_EQ(eyeTrackingCallbackValue().status, UFEEL_EYE_TRACKING_STATUS_FRAME_UNAVAILABLE);
     ufeel_get_eye_tracking_result_from_frame(&test.processor, &frame, recordEyeTrackingResult);
-    EXPECT_EQ(eyeTrackingCallbackValue().status, UFEEL_GAZE_STATUS_VALID);
+    EXPECT_EQ(eyeTrackingCallbackValue().status, UFEEL_EYE_TRACKING_STATUS_VALID);
     EXPECT_FLOAT_EQ(eyeTrackingCallbackValue().x, 0.2F);
 
     EXPECT_EQ(ufeel_begin_eye_tracking_calibration(&test.processor), UFEEL_STATUS_OK);
@@ -867,7 +875,7 @@ TEST(
 
     UFeelHeartRateResult heartRate{};
     EXPECT_EQ(ufeel_get_heart_rate_result(&test.processor, &heartRate), UFEEL_STATUS_NO_HEARTRATE);
-    EXPECT_EQ(heartRate.status, static_cast<int32_t>(HeartRateStatus::NoData));
+    EXPECT_EQ(heartRate.status, UFEEL_HEARTRATE_STATUS_NO_DATA);
     test.backend->heartRate = {.bpm = 73, .status = HeartRateStatus::Valid};
     EXPECT_EQ(ufeel_get_heart_rate_result(&test.processor, &heartRate), UFEEL_STATUS_OK);
     EXPECT_EQ(heartRate.bpm, 73U);

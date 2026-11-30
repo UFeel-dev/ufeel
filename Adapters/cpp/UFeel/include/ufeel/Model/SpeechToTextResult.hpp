@@ -11,6 +11,8 @@ namespace ufeel
 
 enum class SpeechToTextStatus : std::uint8_t
 {
+    InternalError = UFEEL_SPEECH_STATUS_INTERNAL_ERROR,
+    UnsupportedFeature = UFEEL_SPEECH_STATUS_UNSUPPORTED_FEATURE,
     Disabled = UFEEL_SPEECH_STATUS_DISABLED,
     NoSpeech = UFEEL_SPEECH_STATUS_NO_SPEECH,
     Valid = UFEEL_SPEECH_STATUS_VALID,

@@ -5,8 +5,10 @@
 #include <array>
 #include <cstdint>
 #include <gtest/gtest.h>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -34,6 +36,8 @@ struct FakeVoskState
 
     int lastSampleCount = 0;
     float recognizerSampleRate = 0.0F;
+    std::string grammar;
+    std::set<std::string> missingWords;
 };
 
 auto fakeVoskState() -> FakeVoskState&
@@ -74,6 +78,8 @@ void VoskFake::reset()
     state.finalizedResult = R"({"text": "final sentence"})";
     state.lastSampleCount = 0;
     state.recognizerSampleRate = 0.0F;
+    state.grammar.clear();
+    state.missingWords.clear();
 }
 
 void VoskFake::setRecognizerCreationSucceeds(
@@ -175,8 +181,35 @@ auto vosk_recognizer_new(
     }
 
     fakeVoskState().recognizerSampleRate = sample_rate;
+    fakeVoskState().grammar.clear();
 
     return fakeRecognizer();
+}
+
+auto vosk_recognizer_new_grm(
+    VoskModel* model,
+    float sample_rate, // NOLINT(readability-identifier-naming)
+    const char* grammar
+) -> VoskRecognizer*
+{
+    (void)model;
+    if (!fakeVoskState().recognizerCreationSucceeds)
+    {
+        return nullptr;
+    }
+
+    fakeVoskState().recognizerSampleRate = sample_rate;
+    fakeVoskState().grammar = grammar;
+
+    return fakeRecognizer();
+}
+
+auto vosk_model_find_word(
+    VoskModel* model, const char* word
+) -> int
+{
+    (void)model;
+    return fakeVoskState().missingWords.contains(word) ? -1 : 1;
 }
 
 auto vosk_recognizer_accept_waveform(
@@ -404,6 +437,68 @@ TEST_F(
 
     fakeVoskState().recognizerCreationSucceeds = true;
     EXPECT_TRUE(recognizer.setSampleRate(48000.0));
+}
+
+TEST_F(
+    TestSpeechRecognizer, VocabularyBuildsAGrammarOfTheKnownPhrases
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    fakeVoskState().missingWords = {"xyzzy"};
+
+    EXPECT_TRUE(recognizer.setVocabulary({"Open  the Door", "say xyzzy", "say \"hi\""}));
+
+    EXPECT_EQ(fakeVoskState().grammar, R"(["open the door","say \"hi\"","[unk]"])");
+}
+
+TEST_F(
+    TestSpeechRecognizer, VocabularyWithoutKnownPhrasesKeepsTheRecognizer
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    ASSERT_TRUE(recognizer.setVocabulary({"open the door"}));
+    fakeVoskState().missingWords = {"xyzzy"};
+
+    EXPECT_FALSE(recognizer.setVocabulary({"xyzzy", "   "}));
+
+    EXPECT_EQ(fakeVoskState().grammar, R"(["open the door","[unk]"])");
+}
+
+TEST_F(
+    TestSpeechRecognizer, EmptyVocabularyRestoresDictation
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    ASSERT_TRUE(recognizer.setVocabulary({"open the door"}));
+
+    EXPECT_TRUE(recognizer.setVocabulary({}));
+
+    EXPECT_TRUE(fakeVoskState().grammar.empty());
+}
+
+TEST_F(
+    TestSpeechRecognizer, SampleRateChangeKeepsTheVocabulary
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    ASSERT_TRUE(recognizer.setVocabulary({"open the door"}));
+
+    ASSERT_TRUE(recognizer.setSampleRate(48000.0));
+
+    EXPECT_EQ(fakeVoskState().grammar, R"(["open the door","[unk]"])");
+}
+
+TEST_F(
+    TestSpeechRecognizer, UnknownWordsAreRemovedFromTheText
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    fakeVoskState().finalizedResult = R"({"text": "[unk] open the door [unk]"})";
+    fakeVoskState().partialResult = R"({"partial": "[unk]"})";
+
+    EXPECT_EQ(recognizer.finalize(), "open the door");
+    std::vector<int16_t> samples(16);
+    EXPECT_TRUE(recognizer.process(samples.data(), samples.size()).empty());
 }
 
 } // namespace

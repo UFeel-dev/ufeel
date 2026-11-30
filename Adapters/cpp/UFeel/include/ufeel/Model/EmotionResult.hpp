@@ -15,14 +15,14 @@ namespace ufeel
 
 enum class EmotionStatus : std::uint8_t
 {
-    FaceUnavailable = UFEEL_EMOTIONS_STATUS_FACE_UNAVAILABLE,
-    Valid = UFEEL_EMOTIONS_STATUS_VALID,
-    FrameUnavailable = UFEEL_EMOTIONS_STATUS_FRAME_UNAVAILABLE,
-    InvalidProcessor = UFEEL_EMOTIONS_STATUS_INVALID_PROCESSOR,
     InternalError = UFEEL_EMOTIONS_STATUS_INTERNAL_ERROR,
+    InvalidProcessor = UFEEL_EMOTIONS_STATUS_INVALID_PROCESSOR,
     UnsupportedFeature = UFEEL_EMOTIONS_STATUS_UNSUPPORTED_FEATURE,
-    NoEmotion = UFEEL_EMOTIONS_STATUS_NO_EMOTION,
+    FrameUnavailable = UFEEL_EMOTIONS_STATUS_FRAME_UNAVAILABLE,
+    FaceUnavailable = UFEEL_EMOTIONS_STATUS_FACE_UNAVAILABLE,
     Calibrating = UFEEL_EMOTIONS_STATUS_CALIBRATING,
+    Valid = UFEEL_EMOTIONS_STATUS_VALID,
+    NoEmotion = UFEEL_EMOTIONS_STATUS_NO_EMOTION,
 };
 
 enum class Emotion : std::uint8_t
@@ -36,10 +36,25 @@ enum class Emotion : std::uint8_t
     Surprised,
 };
 
+/** Normalized to the frame (0..1, origin top-left). */
+struct FaceBox
+{
+    float x = 0.0F;
+    float y = 0.0F;
+    float width = 0.0F;
+    float height = 0.0F;
+
+    auto operator==(const FaceBox&) const -> bool = default;
+};
+
 struct EmotionResult
 {
     EmotionStatus status = EmotionStatus::FrameUnavailable;
+    /** Smoothed emotions that passed their threshold. */
     std::map<std::string, float, std::less<>> scores;
+    /** Every class's probability for the processed frame. */
+    std::map<std::string, float, std::less<>> probabilities;
+    std::optional<FaceBox> face;
 
     [[nodiscard]] auto isValid() const -> bool
     {

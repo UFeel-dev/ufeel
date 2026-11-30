@@ -78,12 +78,20 @@ target_include_directories(run_wrapper_integration_tests SYSTEM PRIVATE
     "${TFLITE_DIR}/include"
 )
 
+target_compile_definitions(run_wrapper_integration_tests PRIVATE
+    UFEEL_TEST_MODEL_DIR="${CMAKE_SOURCE_DIR}/models"
+    UFEEL_TEST_SPEECH_MODEL_DIR="${CMAKE_SOURCE_DIR}/models/SpeechToText/vosk-model-small-en-us-0.15"
+    UFEEL_TEST_VERSION="${UFEEL_VERSION}"
+    RESOURCES_DIR_PATH="${CMAKE_SOURCE_DIR}/tests/resources"
+)
+
 target_link_libraries(
     run_wrapper_integration_tests
     PRIVATE
         GTest::gtest_main
         ufeel_wrapper
         "${OPENCV_DIR}/lib/libopencv_core.so"
+        "${OPENCV_DIR}/lib/libopencv_imgcodecs.so"
 )
 
 include(GoogleTest)

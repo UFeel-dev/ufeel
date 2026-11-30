@@ -11,6 +11,31 @@ using ufeel::internal::guarded;
 using ufeel::internal::guardedVoid;
 using ufeel::internal::toUFeelStatus;
 
+namespace
+{
+
+auto toUFeelHeartRateStatus(
+    HeartRateStatus status
+) -> int32_t
+{
+    switch (status)
+    {
+    case HeartRateStatus::JsonParseError:
+        return UFEEL_HEARTRATE_STATUS_JSON_PARSE_ERROR;
+    case HeartRateStatus::JsonParseOutOfRange:
+        return UFEEL_HEARTRATE_STATUS_JSON_PARSE_OUT_OF_RANGE;
+    case HeartRateStatus::RequestFailed:
+        return UFEEL_HEARTRATE_STATUS_REQUEST_FAILED;
+    case HeartRateStatus::Valid:
+        return UFEEL_HEARTRATE_STATUS_VALID;
+    case HeartRateStatus::NoData:
+        return UFEEL_HEARTRATE_STATUS_NO_DATA;
+    }
+    return UFEEL_HEARTRATE_STATUS_INTERNAL_ERROR;
+}
+
+} // namespace
+
 extern "C" {
 
 auto ufeel_update_heart_rate(
@@ -57,7 +82,7 @@ auto ufeel_get_heart_rate_result(
             *result = {};
             const auto heartrate = processor->processor->getHeartRate();
 
-            result->status = static_cast<int32_t>(heartrate.status);
+            result->status = toUFeelHeartRateStatus(heartrate.status);
             result->bpm = heartrate.bpm;
 
             return heartrate.status == HeartRateStatus::Valid ? UFEEL_STATUS_OK

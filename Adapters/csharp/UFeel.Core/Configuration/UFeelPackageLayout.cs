@@ -15,7 +15,7 @@ namespace UFeel
 
     public sealed class UFeelPackageLayout
     {
-        private UFeelPackageLayout(string rootDirectory, string modelDirectory, string speechModelPath)
+        private UFeelPackageLayout(string rootDirectory, string modelDirectory, string? speechModelPath)
         {
             RootDirectory = rootDirectory;
             ModelDirectory = modelDirectory;
@@ -27,8 +27,8 @@ namespace UFeel
         /// <summary>Gets the models/ directory, or the root itself when the package has none (e.g. heart-rate only).</summary>
         public string ModelDirectory { get; }
 
-        /// <summary>Gets the speech model path, falling back to <see cref="ModelDirectory"/>: the native side needs a non-empty path even without speech. (note: this is a workaround and will be removed in the future)</summary>
-        public string SpeechModelPath { get; }
+        /// <summary>Gets the speech model path, or null when the package has no model for the language.</summary>
+        public string? SpeechModelPath { get; }
 
         public static UFeelPackageLayout FromRoot(string rootDirectory, SpeechLanguage language = SpeechLanguage.French)
         {
@@ -43,7 +43,7 @@ namespace UFeel
             if (!Directory.Exists(models))
                 models = root;
 
-            return new UFeelPackageLayout(root, models, FindSpeechModel(models, language) ?? models);
+            return new UFeelPackageLayout(root, models, FindSpeechModel(models, language));
         }
 
         private static string? FindSpeechModel(string modelDirectory, SpeechLanguage language)

@@ -40,9 +40,9 @@ struct Detection
     Detection(
         float score, int classId, cv::Rect2f roi
     )
-        : score(score)
+        : roi(roi)
+        , score(score)
         , classId(classId)
-        , roi(roi)
     {
     }
 };

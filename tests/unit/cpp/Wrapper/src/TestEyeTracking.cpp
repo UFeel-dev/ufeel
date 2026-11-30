@@ -121,7 +121,7 @@ TEST(
 
     ufeel_get_eye_tracking_result_from_frame(nullptr, nullptr, recordEyeTrackingResult);
 
-    EXPECT_EQ(callbackStatus(), UFEEL_GAZE_STATUS_INVALID_PROCESSOR);
+    EXPECT_EQ(callbackStatus(), UFEEL_EYE_TRACKING_STATUS_INVALID_PROCESSOR);
 }
 
 TEST(

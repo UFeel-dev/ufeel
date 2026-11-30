@@ -2,13 +2,14 @@
 
 > [<- Back to README](../README.md)
 
-Automated tests use GoogleTest. Run them inside the [Docker environment](../docker/README.md).
+Automated tests use GoogleTest, and xUnit for the C# adapter. Run them inside the [Docker environment](../docker/README.md).
 
 | Level | Command | Location | Scope |
 | --- | --- | --- | --- |
 | Unit | `./build.sh test-unit` | [tests/unit/cpp](../tests/unit/cpp) | Library, Wrapper and C++ adapter classes in isolation. |
 | Integration | `./build.sh test-integration` | [tests/integration](../tests/integration) | `DataProcessor` with real models on [fixtures](../tests/resources), wrapper tests, and a check that the built library exports every `ufeel_*` symbol and reports exactly the disabled features as unsupported. |
 | E2E | `./build.sh test-e2e` | [tests/e2e](../tests/e2e) | Full C API flow with the real camera, microphone and heart-rate ports. |
+| C# adapter | `./build.sh test-csharp` | [tests/unit/csharp](../tests/unit/csharp) | `UFeel.Core` against the packaged library: version check, frame sources, sessions, emotion calibration. A [face image sequence](../tests/unit/csharp/UFeel.Core.Tests/TestEnvironment.cs) replaces the camera. Runs in CI. |
 | Feature matrix | `./build.sh test-feature-matrix` | `package/matrix` | Builds, packages and runs the hardware-free tests for every feature combination. |
 | All | `./build.sh test` | | Every test except the `hardware` group. Runs in CI. |
 | Coverage | `./build.sh coverage` | | Native tests with coverage report. |
@@ -21,7 +22,7 @@ Every other test must pass without devices or network. Build `DataProcessor` wit
 
 | Device | Test replacement |
 | --- | --- |
-| Camera | `frameReader`, for example `frameSequence()` from [Fixtures.hpp](../tests/unit/cpp/include/Library/TestSupport/Fixtures.hpp) |
+| Camera | `frameReader`, for example `frameSequence()` from [Fixtures.hpp](../tests/unit/cpp/include/Library/TestSupport/Fixtures.hpp), or a `frameSource` of kind `VideoFile` or `External` |
 | Microphone | `audioSource`, for example [WavAudioSource](../tests/unit/cpp/include/Library/SpeechToText/TestSupport/WavAudioSource.hpp) |
 | Heart rate | `heartRateSources`, for example [HeartRateSourceFake](../tests/unit/cpp/include/Library/HeartRate/TestSupport/HeartRateSourceFake.hpp), or real sources on ephemeral ports (`WatchHeartRateSource(0)`, [LocalHttpServer](../tests/unit/cpp/include/Library/HeartRate/TestSupport/LocalHttpServer.hpp)) |
 | Clock | Pass a time point to `LatestReading`, `SpeechToTextDetector::process`, `EyeTrackingDetector::process`, `EmotionDetector::process` and both detectors' `setCalibrationTarget` instead of sleeping |
