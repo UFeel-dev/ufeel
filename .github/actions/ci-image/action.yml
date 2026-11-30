@@ -1,7 +1,15 @@
 name: CI Docker image
-description: Builds the ci target of docker/Dockerfile with the GitHub Actions layer cache and loads it as ufeeldocker:ci.
+description: Builds a target of docker/Dockerfile with the GitHub Actions layer cache and loads it under a tag.
 
 inputs:
+  target:
+    description: Dockerfile target.
+    required: false
+    default: ci
+  tag:
+    description: Image tag.
+    required: false
+    default: ufeeldocker:ci
   write-cache:
     description: Export the layer cache in addition to reading it.
     required: false
@@ -17,8 +25,8 @@ runs:
       uses: docker/build-push-action@v7
       with:
         context: ./docker
-        target: ci
+        target: ${{ inputs.target }}
         load: true
-        tags: ufeeldocker:ci
-        cache-from: type=gha,scope=ufeeldocker-ci
-        cache-to: ${{ inputs.write-cache == 'true' && 'type=gha,scope=ufeeldocker-ci,mode=max' || '' }}
+        tags: ${{ inputs.tag }}
+        cache-from: type=gha,scope=ufeeldocker-${{ inputs.target }}
+        cache-to: ${{ inputs.write-cache == 'true' && format('type=gha,scope=ufeeldocker-{0},mode=max', inputs.target) || '' }}

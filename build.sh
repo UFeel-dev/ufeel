@@ -9,6 +9,7 @@ readonly CACHE_ROOT="${ROOT_DIR}/.cache"
 readonly DEPS_SCRIPT="${ROOT_DIR}/build-deps.sh"
 readonly CSHARP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/csharp/UFeel.TestHarness"
 readonly CPP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/cpp"
+readonly CSHARP_TESTS_PROJECT="${ROOT_DIR}/tests/unit/csharp/UFeel.Core.Tests"
 readonly GENERATOR="Ninja"
 readonly C_COMPILER="clang-22"
 readonly CXX_COMPILER="clang++-22"
@@ -47,6 +48,7 @@ Commands:
   test-unit               Run C++ unit tests
   test-integration        Run C++ integration tests
   test-e2e                Run C++ end-to-end tests (hardware: camera, microphone, ports)
+  test-csharp             Build and package the library, then run the C# adapter tests against it
   test-harness            Build and run the interactive test harness (C#, or --adapter cpp)
   test-feature-matrix     Build, package and test every feature configuration
   coverage                Run all native tests and generate coverage
@@ -228,7 +230,7 @@ parse_args()
                 break
                 ;;
             configure|build|package|all|test|clean|deps|format|check-format|lint|fix|include-fix|\
-            test-unit|test-integration|test-e2e|test-harness|\
+            test-unit|test-integration|test-e2e|test-harness|test-csharp|\
             test-feature-matrix|coverage)
                 [[ -z "$command" ]] || error "only one command may be specified"
                 command="$1"
@@ -442,6 +444,20 @@ csharp_test_harness()
             --project "$CSHARP_TEST_HARNESS_PROJECT" \
             --configuration "$configuration" \
             --no-build
+}
+
+test_csharp()
+{
+    local package_directory
+    package_directory="$(package_dir "$configuration")"
+
+    [[ -f "$(build_dir "$configuration")/build.ninja" ]] || configure
+    build
+    package
+
+    run_with_environment UFEEL_PACKAGE_DIR "$package_directory" \
+        env LD_LIBRARY_PATH="$package_directory:$(runtime_path "$package_directory")" \
+        dotnet test "$CSHARP_TESTS_PROJECT" --configuration "$configuration"
 }
 
 cpp_test_harness()
@@ -700,6 +716,7 @@ dispatch()
         test-integration) test_integration ;;
         test-e2e) test_e2e ;;
         test-harness) test_harness ;;
+        test-csharp) test_csharp ;;
         test-feature-matrix) test_feature_matrix ;;
         coverage) run_native_tests_with_coverage ;;
         *) error "unsupported command '$command'" ;;
@@ -716,6 +733,7 @@ case "$command" in
     test-unit|test-integration|test-e2e|coverage) require_commands cmake ctest ;;
     test) require_commands cmake ctest ;;
     test-harness) require_commands cmake ;;
+    test-csharp) require_commands cmake dotnet ;;
     test-feature-matrix) require_commands cmake ctest ;;
     *) require_commands cmake ;;
 esac
