@@ -277,7 +277,20 @@ void centeredText(
     std::string_view text, float y, float size, Color color
 )
 {
-    const float x = (static_cast<float>(GetScreenWidth()) - measureAt(text, size)) / 2.0F;
+    centeredText(
+        text,
+        {.x = 0.0F, .y = 0.0F, .width = static_cast<float>(GetScreenWidth()), .height = 0.0F},
+        y,
+        size,
+        color
+    );
+}
+
+void centeredText(
+    std::string_view text, Rectangle bounds, float y, float size, Color color
+)
+{
+    const float x = bounds.x + ((bounds.width - measureAt(text, size)) / 2.0F);
     draw(text, {.x = x, .y = y}, size, color);
 }
 
@@ -318,6 +331,20 @@ void marker(
     constexpr float strokeWidth = 3.0F;
     DrawCircleV(center, radius, stroke);
     DrawCircleV(center, radius - strokeWidth, fill);
+}
+
+void progressBar(
+    Rectangle bounds, float fraction, Color fill
+)
+{
+    card(bounds, color::button);
+    card(
+        {.x = bounds.x,
+         .y = bounds.y,
+         .width = bounds.width * std::clamp(fraction, 0.0F, 1.0F),
+         .height = bounds.height},
+        fill
+    );
 }
 
 auto button(

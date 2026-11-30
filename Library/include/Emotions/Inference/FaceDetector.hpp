@@ -20,14 +20,19 @@ class FaceDetector
 {
 public:
 
+    static constexpr int kDefaultMaxSide = 640;
+
     explicit FaceDetector(
         const std::string& modelPath,
-        float scoreThreshold = 0.9F,
+        float scoreThreshold = 0.8F,
+        int maxSide = kDefaultMaxSide,
         float nmsThreshold = 0.3F,
         int topK = 5000
     );
 
-    [[nodiscard]] static auto fromDetector(cv::Ptr<cv::FaceDetectorYN> detector) -> FaceDetector;
+    [[nodiscard]] static auto
+    fromDetector(cv::Ptr<cv::FaceDetectorYN> detector, int maxSide = kDefaultMaxSide)
+        -> FaceDetector;
 
     [[nodiscard]] auto detect(const cv::Mat& image) -> std::optional<FaceDetection>;
 
@@ -37,9 +42,10 @@ private:
     {
     };
 
-    FaceDetector(cv::Ptr<cv::FaceDetectorYN> detector, DetectorTag tag);
+    FaceDetector(cv::Ptr<cv::FaceDetectorYN> detector, int maxSide, DetectorTag tag);
 
     cv::Ptr<cv::FaceDetectorYN> detector_;
+    int maxSide_;
 };
 
 #endif // EMOTIONS_INFERENCE_FACEDETECTOR_HPP

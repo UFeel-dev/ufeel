@@ -10,7 +10,7 @@ flowchart TD
     Adapters["Adapters/ · language adapters<br/>(C# UFeel.Core, C++ UFeel)"]
     Wrapper["Wrapper/ · ufeel_wrapper<br/>(shared library)"]
     Library["Library/ · ufeel_detection_library<br/>(static library)"]
-    Emotions["ufeel_feature_emotions<br/>(LibTorch, OpenCV)"]
+    Emotions["ufeel_feature_emotions<br/>(OpenCV DNN)"]
     EyeTracking["ufeel_feature_eye_tracking<br/>(TFLite)"]
     SpeechToText["ufeel_feature_speech_to_text<br/>(Vosk, PortAudio, PulseAudio)"]
     HeartRate["ufeel_feature_heart_rate<br/>(libcurl, UDP/HTTP sources)"]

@@ -107,11 +107,11 @@ TEST_F(
     EyeTrackingCalibrationModelTest, RejectsTooFewTargetsAndReportsDiagnostics
 )
 {
-    CalibrationDiagnostics diagnostics;
+    EyeTrackingCalibrationDiagnostics diagnostics;
     const auto model = EyeTrackingCalibrationModel::fit({}, &diagnostics);
 
     EXPECT_FALSE(model);
-    EXPECT_EQ(diagnostics.failureReason, CalibrationFailureReason::TooFewValidTargets);
+    EXPECT_EQ(diagnostics.failureReason, EyeTrackingCalibrationFailureReason::TooFewValidTargets);
     EXPECT_EQ(diagnostics.inputTargetCount, 0U);
     EXPECT_EQ(diagnostics.minimumRetainedSamples, 0U);
 }
@@ -124,11 +124,11 @@ TEST_F(
     targets.front().target.x = std::numeric_limits<float>::quiet_NaN();
     targets.back().samples.clear();
 
-    CalibrationDiagnostics diagnostics;
+    EyeTrackingCalibrationDiagnostics diagnostics;
     EXPECT_FALSE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
     EXPECT_EQ(diagnostics.invalidTargetCount, 1U);
     EXPECT_EQ(diagnostics.targetsWithInsufficientRawSamples, 1U);
-    EXPECT_EQ(diagnostics.failureReason, CalibrationFailureReason::InsufficientSamples);
+    EXPECT_EQ(diagnostics.failureReason, EyeTrackingCalibrationFailureReason::InsufficientSamples);
 }
 
 TEST_F(
@@ -152,7 +152,7 @@ TEST_F(
     target.target = {0.5F, 1.1F};
     targets.push_back(target);
 
-    CalibrationDiagnostics diagnostics;
+    EyeTrackingCalibrationDiagnostics diagnostics;
     EXPECT_TRUE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
     EXPECT_EQ(diagnostics.invalidTargetCount, 6U);
 }
@@ -167,10 +167,10 @@ TEST_F(
         sample.fill(std::numeric_limits<double>::quiet_NaN());
     }
 
-    CalibrationDiagnostics diagnostics;
+    EyeTrackingCalibrationDiagnostics diagnostics;
     EXPECT_FALSE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
     EXPECT_EQ(diagnostics.targetsWithInsufficientRetainedSamples, 1U);
-    EXPECT_EQ(diagnostics.failureReason, CalibrationFailureReason::InsufficientSamples);
+    EXPECT_EQ(diagnostics.failureReason, EyeTrackingCalibrationFailureReason::InsufficientSamples);
 }
 
 TEST_F(
@@ -180,11 +180,11 @@ TEST_F(
     auto targets = makeGridTargets();
     targets.front().samples.resize(GAZE_MINIMUM_SAMPLES_PER_TARGET - 1);
 
-    CalibrationDiagnostics diagnostics;
+    EyeTrackingCalibrationDiagnostics diagnostics;
     EXPECT_FALSE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
     EXPECT_EQ(diagnostics.targetsWithEnoughRetainedSamples, 9U);
     EXPECT_EQ(diagnostics.targetsWithInsufficientRawSamples, 1U);
-    EXPECT_EQ(diagnostics.failureReason, CalibrationFailureReason::InsufficientSamples);
+    EXPECT_EQ(diagnostics.failureReason, EyeTrackingCalibrationFailureReason::InsufficientSamples);
 }
 
 TEST_F(
@@ -192,10 +192,13 @@ TEST_F(
 )
 {
     const auto targets = makeGridTargets(0.4F, 0.5F, 0.6F);
-    CalibrationDiagnostics diagnostics;
+    EyeTrackingCalibrationDiagnostics diagnostics;
 
     EXPECT_FALSE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
-    EXPECT_EQ(diagnostics.failureReason, CalibrationFailureReason::InsufficientHorizontalCoverage);
+    EXPECT_EQ(
+        diagnostics.failureReason,
+        EyeTrackingCalibrationFailureReason::InsufficientHorizontalCoverage
+    );
 }
 
 TEST_F(
@@ -203,10 +206,12 @@ TEST_F(
 )
 {
     const auto targets = makeGridTargets(0.1F, 0.5F, 0.9F, 0.4F, 0.5F, 0.6F);
-    CalibrationDiagnostics diagnostics;
+    EyeTrackingCalibrationDiagnostics diagnostics;
 
     EXPECT_FALSE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
-    EXPECT_EQ(diagnostics.failureReason, CalibrationFailureReason::InsufficientVerticalCoverage);
+    EXPECT_EQ(
+        diagnostics.failureReason, EyeTrackingCalibrationFailureReason::InsufficientVerticalCoverage
+    );
 }
 
 TEST_F(
@@ -223,10 +228,13 @@ TEST_F(
     auto additionalMiddleTarget = targets.front();
     additionalMiddleTarget.target = {0.6F, 0.5F};
     targets.push_back(std::move(additionalMiddleTarget));
-    CalibrationDiagnostics diagnostics;
+    EyeTrackingCalibrationDiagnostics diagnostics;
 
     EXPECT_FALSE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
-    EXPECT_EQ(diagnostics.failureReason, CalibrationFailureReason::InsufficientSpatialGridCoverage);
+    EXPECT_EQ(
+        diagnostics.failureReason,
+        EyeTrackingCalibrationFailureReason::InsufficientSpatialGridCoverage
+    );
 }
 
 TEST_F(
@@ -242,11 +250,12 @@ TEST_F(
         }
     }
 
-    CalibrationDiagnostics diagnostics;
+    EyeTrackingCalibrationDiagnostics diagnostics;
     EXPECT_FALSE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
     EXPECT_TRUE(diagnostics.meanErrorExceeded);
     EXPECT_EQ(
-        diagnostics.failureReason, CalibrationFailureReason::CrossValidationMeanErrorExceeded
+        diagnostics.failureReason,
+        EyeTrackingCalibrationFailureReason::CrossValidationMeanErrorExceeded
     );
 }
 
@@ -257,11 +266,14 @@ TEST_F(
     auto targets = makeGridTargets();
     targets.front().samples = targets.back().samples;
 
-    CalibrationDiagnostics diagnostics;
+    EyeTrackingCalibrationDiagnostics diagnostics;
     EXPECT_FALSE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
     EXPECT_FALSE(diagnostics.meanErrorExceeded);
     EXPECT_TRUE(diagnostics.maximumErrorExceeded);
-    EXPECT_EQ(diagnostics.failureReason, CalibrationFailureReason::CrossValidationMaxErrorExceeded);
+    EXPECT_EQ(
+        diagnostics.failureReason,
+        EyeTrackingCalibrationFailureReason::CrossValidationMaxErrorExceeded
+    );
 }
 
 TEST_F(
@@ -283,7 +295,7 @@ TEST_F(
         target.samples.push_back(outlier);
     }
 
-    CalibrationDiagnostics diagnostics;
+    EyeTrackingCalibrationDiagnostics diagnostics;
     EXPECT_TRUE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
     EXPECT_EQ(diagnostics.minimumRetainedSamples, GAZE_MINIMUM_SAMPLES_PER_TARGET + 1);
     EXPECT_EQ(diagnostics.maximumRetainedSamples, GAZE_MINIMUM_SAMPLES_PER_TARGET + 1);
@@ -294,7 +306,7 @@ TEST_F(
 )
 {
     auto targets = makeGridTargets();
-    CalibrationDiagnostics diagnostics;
+    EyeTrackingCalibrationDiagnostics diagnostics;
     auto model = EyeTrackingCalibrationModel::fit(targets, &diagnostics);
 
     if (!model)
@@ -304,7 +316,7 @@ TEST_F(
     }
 
     EXPECT_TRUE(model->isValid());
-    EXPECT_EQ(diagnostics.failureReason, CalibrationFailureReason::None);
+    EXPECT_EQ(diagnostics.failureReason, EyeTrackingCalibrationFailureReason::None);
     EXPECT_EQ(diagnostics.crossValidationTargetsEvaluated, targets.size());
     EXPECT_GE(model->confidence(), 0.0F);
     EXPECT_LE(model->confidence(), 1.0F);
@@ -544,27 +556,29 @@ TEST_F(
 )
 {
     const std::array reasons{
-        CalibrationFailureReason::None,
-        CalibrationFailureReason::NotCalibrating,
-        CalibrationFailureReason::TooFewValidTargets,
-        CalibrationFailureReason::InsufficientSamples,
-        CalibrationFailureReason::InsufficientHorizontalCoverage,
-        CalibrationFailureReason::InsufficientVerticalCoverage,
-        CalibrationFailureReason::InsufficientSpatialGridCoverage,
-        CalibrationFailureReason::RegressionFailed,
-        CalibrationFailureReason::CrossValidationMeanErrorExceeded,
-        CalibrationFailureReason::CrossValidationMaxErrorExceeded,
-        CalibrationFailureReason::InvalidCrossValidationResult,
+        EyeTrackingCalibrationFailureReason::None,
+        EyeTrackingCalibrationFailureReason::NotCalibrating,
+        EyeTrackingCalibrationFailureReason::TooFewValidTargets,
+        EyeTrackingCalibrationFailureReason::InsufficientSamples,
+        EyeTrackingCalibrationFailureReason::InsufficientHorizontalCoverage,
+        EyeTrackingCalibrationFailureReason::InsufficientVerticalCoverage,
+        EyeTrackingCalibrationFailureReason::InsufficientSpatialGridCoverage,
+        EyeTrackingCalibrationFailureReason::RegressionFailed,
+        EyeTrackingCalibrationFailureReason::CrossValidationMeanErrorExceeded,
+        EyeTrackingCalibrationFailureReason::CrossValidationMaxErrorExceeded,
+        EyeTrackingCalibrationFailureReason::InvalidCrossValidationResult,
     };
 
     for (const auto reason : reasons)
     {
-        EXPECT_NE(calibrationFailureReasonToString(reason), nullptr);
-        EXPECT_NE(std::string(calibrationFailureReasonToString(reason)).size(), 0U);
+        EXPECT_NE(eyeTrackingCalibrationFailureReasonToString(reason), nullptr);
+        EXPECT_NE(std::string(eyeTrackingCalibrationFailureReasonToString(reason)).size(), 0U);
     }
 
     EXPECT_STREQ(
-        calibrationFailureReasonToString(static_cast<CalibrationFailureReason>(255)),
-        "Unknown calibration failure"
+        eyeTrackingCalibrationFailureReasonToString(
+            static_cast<EyeTrackingCalibrationFailureReason>(255)
+        ),
+        "Unknown eye-tracking calibration failure"
     );
 }

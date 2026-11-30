@@ -1,4 +1,6 @@
 #include "DataProcessor.hpp"
+#include "Emotions/EmotionCalibrationModel.hpp"
+#include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
@@ -39,6 +41,13 @@ public:
     )
         : processor_(modelDirectory, speechModelPath)
     {
+    }
+
+    [[nodiscard]] auto isSupported(
+        std::uint32_t detectionType
+    ) const -> bool override
+    {
+        return DataProcessor::isSupported(detectionType);
     }
 
     auto update(
@@ -203,13 +212,14 @@ public:
         processor_.setEyeTrackingHeadWeight(weight);
     }
 
-    [[nodiscard]] auto getEyeTrackingCalibrationProgress() const -> CalibrationProgress override
+    [[nodiscard]] auto getEyeTrackingCalibrationProgress() const
+        -> EyeTrackingCalibrationProgress override
     {
         return processor_.getEyeTrackingCalibrationProgress();
     }
 
     [[nodiscard]] auto getEyeTrackingCalibrationDiagnostics() const
-        -> CalibrationDiagnostics override
+        -> EyeTrackingCalibrationDiagnostics override
     {
         return processor_.getEyeTrackingCalibrationDiagnostics();
     }
@@ -226,6 +236,58 @@ public:
     ) -> bool override
     {
         return processor_.loadEyeTrackingCalibrationProfile(path);
+    }
+
+    [[nodiscard]] auto beginEmotionCalibration() -> bool override
+    {
+        return processor_.beginEmotionCalibration();
+    }
+
+    [[nodiscard]] auto setEmotionCalibrationTarget(
+        const std::string& emotion
+    ) -> bool override
+    {
+        return processor_.setEmotionCalibrationTarget(emotion);
+    }
+
+    [[nodiscard]] auto finishEmotionCalibration() -> bool override
+    {
+        return processor_.finishEmotionCalibration();
+    }
+
+    void cancelEmotionCalibration() override
+    {
+        processor_.cancelEmotionCalibration();
+    }
+
+    void clearEmotionCalibration() override
+    {
+        processor_.clearEmotionCalibration();
+    }
+
+    [[nodiscard]] auto getEmotionCalibrationProgress() const -> EmotionCalibrationProgress override
+    {
+        return processor_.getEmotionCalibrationProgress();
+    }
+
+    [[nodiscard]] auto getEmotionCalibrationDiagnostics() const
+        -> EmotionCalibrationDiagnostics override
+    {
+        return processor_.getEmotionCalibrationDiagnostics();
+    }
+
+    [[nodiscard]] auto saveEmotionCalibrationProfile(
+        const std::string& path
+    ) const -> bool override
+    {
+        return processor_.saveEmotionCalibrationProfile(path);
+    }
+
+    [[nodiscard]] auto loadEmotionCalibrationProfile(
+        const std::string& path
+    ) -> bool override
+    {
+        return processor_.loadEmotionCalibrationProfile(path);
     }
 
 private:

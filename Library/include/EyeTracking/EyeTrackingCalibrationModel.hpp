@@ -27,7 +27,7 @@ struct EyeTrackingCalibrationTarget
     std::vector<EyeTrackingFeatureVector> samples;
 };
 
-enum class CalibrationFailureReason : std::uint8_t
+enum class EyeTrackingCalibrationFailureReason : std::uint8_t
 {
     None,
     NotCalibrating,
@@ -42,9 +42,17 @@ enum class CalibrationFailureReason : std::uint8_t
     InvalidCrossValidationResult,
 };
 
-struct CalibrationDiagnostics
+struct EyeTrackingCalibrationProgress
 {
-    CalibrationFailureReason failureReason = CalibrationFailureReason::None;
+    std::uint32_t targetsWithEnoughSamples = 0;
+    std::uint32_t targetCount = 0;
+    std::uint32_t samplesForCurrentTarget = 0;
+    std::uint32_t requiredSamplesPerTarget = 0;
+};
+
+struct EyeTrackingCalibrationDiagnostics
+{
+    EyeTrackingCalibrationFailureReason failureReason = EyeTrackingCalibrationFailureReason::None;
 
     std::size_t inputTargetCount = 0;
     std::size_t targetsWithEnoughRawSamples = 0;
@@ -70,7 +78,9 @@ struct CalibrationDiagnostics
     std::size_t targetsWithInsufficientRetainedSamples = 0;
 };
 
-[[nodiscard]] auto calibrationFailureReasonToString(CalibrationFailureReason reason) -> const char*;
+[[nodiscard]] auto
+eyeTrackingCalibrationFailureReasonToString(EyeTrackingCalibrationFailureReason reason) -> const
+    char*;
 
 class EyeTrackingCalibrationModel
 {
@@ -78,7 +88,7 @@ public:
 
     [[nodiscard]] static auto
     fit(const std::vector<EyeTrackingCalibrationTarget>& targets,
-        CalibrationDiagnostics* diagnostics = nullptr)
+        EyeTrackingCalibrationDiagnostics* diagnostics = nullptr)
         -> std::optional<EyeTrackingCalibrationModel>;
 
     [[nodiscard]] auto predict(const EyeTrackingFeatureVector& features) const

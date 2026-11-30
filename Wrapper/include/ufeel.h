@@ -49,6 +49,8 @@ typedef enum
     UFEEL_STATUS_INVALID_PROCESSOR = 10,
     UFEEL_STATUS_INVALID_FRAME = 11,
     UFEEL_STATUS_UNSUPPORTED_FEATURE = 12,
+    UFEEL_STATUS_EMOTION_CALIBRATION_FAILED = 13,
+    UFEEL_STATUS_EMOTION_PROFILE_FAILED = 14,
 } UFeelStatus;
 
 //? EMOTIONS
@@ -61,7 +63,9 @@ typedef struct
 } UFeelPair;
 
 /** Status describing whether an emotion result is usable. FACE_UNAVAILABLE means no face was
- * detected or no emotion passed its threshold. */
+ * detected in the frame. NO_EMOTION means a face is visible but no emotion passed its threshold.
+ * VALID means a face is visible and at least one emotion is active. CALIBRATING means a face is
+ * visible while an emotion calibration records it, so no emotion is reported. */
 typedef enum
 {
     UFEEL_EMOTIONS_STATUS_FACE_UNAVAILABLE = 0, // TODO: keep the same position for similar names
@@ -69,7 +73,9 @@ typedef enum
     UFEEL_EMOTIONS_STATUS_FRAME_UNAVAILABLE = 2,
     UFEEL_EMOTIONS_STATUS_INVALID_PROCESSOR = 3,
     UFEEL_EMOTIONS_STATUS_INTERNAL_ERROR = 4,
-    UFEEL_EMOTIONS_STATUS_UNSUPPORTED_FEATURE = 5
+    UFEEL_EMOTIONS_STATUS_UNSUPPORTED_FEATURE = 5,
+    UFEEL_EMOTIONS_STATUS_NO_EMOTION = 6,
+    UFEEL_EMOTIONS_STATUS_CALIBRATING = 7
 } UFeelEmotionsStatus;
 
 /** Estimated emotions and diagnostics for the current video frame. `status` is a
@@ -80,6 +86,31 @@ typedef struct
     int32_t count;
     UFeelPair* emotions;
 } UFeelEmotionsResult;
+
+/** One target per acted emotion. */
+typedef struct
+{
+    int32_t targetsWithEnoughSamples;
+    int32_t targetCount;
+    int32_t samplesForCurrentTarget;
+    int32_t requiredSamplesPerTarget;
+} UFeelEmotionCalibrationProgress;
+
+/** Diagnostic measurements from the most recent emotion calibration. failureReason: 0 none, 1 not
+ * calibrating, 2 model without features, 3 missing emotions, 4 insufficient samples, 5 fit failed,
+ * 6 indistinct expressions. Accuracies are 0..1, measured on held-out halves of each recording.
+ * weakestTarget indexes the targets in the order they were first set, or is -1. */
+typedef struct
+{
+    int32_t failureReason;
+    int32_t targetCount;
+    int32_t targetsWithEnoughSamples;
+    int32_t minimumSamples;
+    int32_t maximumSamples;
+    float meanAccuracy;
+    int32_t weakestTarget;
+    float weakestTargetAccuracy;
+} UFeelEmotionCalibrationDiagnostics;
 
 //? GAZE
 
@@ -291,6 +322,40 @@ UFEEL_API UFeelEmotionsResult* ufeel_create_emotions_result();
 
 /** Releases emotion results returned by ufeel_get_emotions_result(). Accepts NULL. */
 UFEEL_API void ufeel_free_emotions_result(UFeelEmotionsResult* emotions);
+
+/** Returns UFEEL_STATUS_EMOTION_CALIBRATION_FAILED when the emotion model does not export its
+ * features. */
+UFEEL_API int32_t ufeel_begin_emotion_calibration(UFeelProcessor* processor);
+
+/** utf8Emotion is one of the model classes, case-insensitive. Samples start 1 second later.
+ * Returns UFEEL_STATUS_INVALID_STATE when no calibration runs or the emotion is not a class. */
+UFEEL_API int32_t
+ufeel_set_emotion_calibration_target(UFeelProcessor* processor, const char* utf8Emotion);
+
+/** On failure the previous emotion calibration stays active. */
+UFEEL_API int32_t ufeel_finish_emotion_calibration(UFeelProcessor* processor);
+
+/** Keeps the previous emotion calibration active. */
+UFEEL_API int32_t ufeel_cancel_emotion_calibration(UFeelProcessor* processor);
+
+/** Emotions come from the general model again. */
+UFEEL_API int32_t ufeel_clear_emotion_calibration(UFeelProcessor* processor);
+
+UFEEL_API int32_t ufeel_get_emotion_calibration_progress(
+    UFeelProcessor* processor, UFeelEmotionCalibrationProgress* progress
+);
+
+UFEEL_API int32_t ufeel_get_emotion_calibration_diagnostics(
+    UFeelProcessor* processor, UFeelEmotionCalibrationDiagnostics* diagnostics
+);
+
+UFEEL_API int32_t
+ufeel_save_emotion_calibration_profile(UFeelProcessor* processor, const char* utf8Path);
+
+/** Returns UFEEL_STATUS_EMOTION_PROFILE_FAILED for a profile recorded with another emotion model.
+ */
+UFEEL_API int32_t
+ufeel_load_emotion_calibration_profile(UFeelProcessor* processor, const char* utf8Path);
 
 /** Updates eye tracking from the next camera frame. Returns a UFeelStatus code. */
 UFEEL_API int32_t ufeel_update_eye_tracking(UFeelProcessor* processor);

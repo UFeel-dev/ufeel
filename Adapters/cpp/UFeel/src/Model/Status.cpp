@@ -29,6 +29,10 @@ auto toString(
         return "EyeTrackingCalibrationFailed";
     case Status::EyeTrackingProfileFailed:
         return "EyeTrackingProfileFailed";
+    case Status::EmotionCalibrationFailed:
+        return "EmotionCalibrationFailed";
+    case Status::EmotionProfileFailed:
+        return "EmotionProfileFailed";
     case Status::InternalError:
         return "InternalError";
     case Status::InvalidProcessor:
@@ -66,6 +70,10 @@ auto describe(
         return "Eye-tracking calibration failed.";
     case Status::EyeTrackingProfileFailed:
         return "The eye-tracking calibration profile operation failed.";
+    case Status::EmotionCalibrationFailed:
+        return "Emotion calibration failed.";
+    case Status::EmotionProfileFailed:
+        return "The emotion calibration profile operation failed.";
     case Status::InternalError:
         return "An internal native-library error occurred.";
     case Status::InvalidProcessor:

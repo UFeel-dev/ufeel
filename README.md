@@ -1,8 +1,6 @@
 # UFeel Library
 
-[![Discord](https://dcbadge.limes.pink/api/server/https://discord.gg/TxYTDXMJkM)](https://discord.gg/TxYTDXMJkM)
-
-[![Discord](https://img.shields.io/discord/1461581735631523900.svg)](https://discord.gg/TxYTDXMJkM)
+[![Discord](https://dcbadge.limes.pink/api/server/https://discord.gg/TxYTDXMJkM)](https://discord.gg/TxYTDXMJkM) [![Discord](https://img.shields.io/discord/1461581735631523900.svg)](https://discord.gg/TxYTDXMJkM)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
 ![Unity](https://img.shields.io/badge/Unity-%23000000.svg?logo=unity&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)
@@ -11,48 +9,58 @@
 ![C#](https://img.shields.io/badge/c%23-%23239120.svg?style=for-the-badge&logo=csharp&logoColor=white)
 ![Espressif](https://img.shields.io/badge/espressif-E7352C.svg?style=for-the-badge&logo=espressif&logoColor=white)
 
-This project provides the **UFeel native library**, a tool to handle emotion recognition, eye tracking, speech to text and heart rate sensing.
+The **UFeel native library** provides emotion recognition, eye tracking, speech to text and heart rate sensing through a C ABI.
 
 ## Quick Start
 
-1. Install and configure Git LFS. See [Third-Party Libraries](#third-party-libraries).
-2. Clone the repository.
-3. Initialize the third-party submodules and download Git LFS files.
-4. Set up Docker using the [Docker documentation](docker/README.md).
-5. Build and run the project:
+Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Docker, so the host only needs Git, Git LFS and Docker.
 
-```bash
-git clone https://github.com/UFeel-dev/ufeel
-cd ufeel
+1. Install the host tools, then log out and back in so the `docker` group applies:
 
-git lfs install
-git submodule update --init --recursive
-git lfs pull
+   ```bash
+   sudo apt install git git-lfs docker.io            # Ubuntu, Debian
+   sudo dnf install git git-lfs moby-engine          # Fedora
+   sudo pacman -S --needed git git-lfs docker        # Arch
 
-cd docker
-docker build --pull --no-cache -t ufeeldocker:latest .
-cd ..
-./docker/run.sh
+   sudo systemctl enable --now docker
+   sudo usermod -aG docker "$USER"
+   ```
 
-./build.sh all
-./build.sh test
-```
+   On an X11 desktop, also install `xhost` (`x11-xserver-utils` on Ubuntu, `xorg-xhost` on Fedora and Arch), which lets the container open windows.
 
-Docker is the recommended build environment. It provides a reproducible toolchain and avoids requiring the native build dependencies on the host.
+2. Clone the repository with its submodules and Git LFS files (about 1.6 GB):
 
-Note: `./build.sh test` needs no devices. You need a camera and a microphone for the hardware tests (`./build.sh test-e2e`) and to try features live.
+   ```bash
+   git lfs install
+   git clone https://github.com/UFeel-dev/ufeel
+   cd ufeel
+   git submodule update --init --recursive
+   git lfs pull
+   ```
 
-To use clang-related tools (e.g. linting, formatting, or IDE features), set up the compilation database:
+3. Build the Docker image, once:
 
-- Install `bear`.
-- Remove the `build` directory if it exists.
-- Run:
+   ```bash
+   docker build --pull -t ufeeldocker:latest docker
+   ```
 
-```bash
-bear -- ./build.sh all
-```
+4. Open a shell in the container (the repository is mounted at `/mnt`), then build and test:
 
-The generated compilation database from CMake is not always directly usable by all tooling.
+   ```bash
+   ./docker/run.sh
+   ./build.sh all    # in the container: builds the library into package/release
+   ./build.sh test   # in the container: every test that needs no camera or microphone
+   ```
+
+5. Try every feature live with the camera and microphone, still in the container:
+
+   ```bash
+   ./build.sh test-harness
+   ```
+
+`package/release` then holds `libufeel_wrapper.so`, `include/ufeel.h`, `models/` and `dependencies/`. The container runs as root, so clean `build/`, `package/` and `.cache/` with `./build.sh clean` from inside it. Display, audio and GPU options are in the [Docker documentation](docker/README.md).
+
+For clang tooling (clangd, clang-tidy), generate the compilation database with `bear` from a clean `build/`: `bear -- ./build.sh all`.
 
 ## Requirements
 
@@ -84,18 +92,7 @@ Manual builds are supported but require compatible versions of all third-party d
 
 The native package still relies on some operating-system libraries, including glibc, libstdc++, the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server) and other system dependencies.
 
-If some dependencies are missing for your system, please open an issue. The [Dockerfile](docker/Dockerfile) documents the build environment.
-
-## Third-Party Libraries
-
-This project uses Git LFS to store large third-party libraries in `3rdparty/`, including prebuilt `.so` and `.a` files. yaml-cpp, cpr and PortAudio are Git submodules built from source.
-After cloning, initialize all submodules and download the Git LFS files:
-
-```bash
-git lfs install
-git submodule update --init --recursive
-git lfs pull
-```
+The [Dockerfile](docker/Dockerfile) documents the build environment.
 
 ## Project Structure
 
@@ -164,6 +161,7 @@ Language adapters are packaged only on request:
 | [Disclaimer](DISCLAIMER.md) | Limitations and prohibited use |
 | [Architecture](docs/architecture.md) | Layers, feature flags, adapters, packaging |
 | [Docker](docker/README.md) | Docker setup instructions |
+| [Emotions](docs/emotions.md) | Emotion pipeline, per-player emotion calibration, model files and how to update the model |
 | [Heart rate](docs/heart-rate.md) | Heart-rate sources: sensor and smartwatch |
 | [Testing](docs/testing.md) | Test levels, layout and rules |
 | [Versioning](VERSIONING.md) | Semantic Versioning policy |

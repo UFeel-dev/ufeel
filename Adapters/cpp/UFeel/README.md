@@ -19,8 +19,10 @@ target_link_libraries(my_app PRIVATE ufeel::ufeel)
 #include "ufeel/UFeel.hpp"
 
 ufeel::Processor processor(ufeel::PackageLayout::fromRoot(packageDirectory, ufeel::SpeechLanguage::English));
-const auto profiles = ufeel::CalibrationProfileStore::createDefault();
-const ufeel::ProfileLoadResult profile = profiles.load(processor);
+const auto eyeTrackingProfiles = ufeel::EyeTrackingCalibrationProfileStore::createDefault();
+const auto emotionProfiles = ufeel::EmotionCalibrationProfileStore::createDefault();
+const ufeel::ProfileLoadResult eyeTrackingProfile = eyeTrackingProfiles.load(processor);
+const ufeel::ProfileLoadResult emotionProfile = emotionProfiles.load(processor); // Invalid after a model update
 
 ufeel::Session session(std::move(processor), {.onMicrophonesChanged = refreshMicrophoneList});
 session.start();
@@ -32,9 +34,15 @@ std::vector<ufeel::Microphone> microphones = session.microphones().get();
 session.selectMicrophone(microphones.at(0).id); // "": default microphone
 session.setSpeechToTextEnabled(true);
 
-ufeel::EyeTrackingCalibration calibration(session, presenter, &profiles);
-calibration.start();
-std::optional<ufeel::CalibrationResult> result = calibration.update(); // each frame, until it has a value
+ufeel::EyeTrackingCalibration eyeTrackingCalibration(session, eyeTrackingPresenter, &eyeTrackingProfiles);
+eyeTrackingCalibration.start();
+std::optional<ufeel::EyeTrackingCalibrationResult> eyeTracking = eyeTrackingCalibration.update(); // each frame, until it has a value
+
+ufeel::EmotionCalibration emotionCalibration(session, emotionPresenter, &emotionProfiles);
+emotionCalibration.start(); // the player acts each emotion for 8 s, about one minute
+std::optional<ufeel::EmotionCalibrationResult> emotions = emotionCalibration.update(); // each frame, until it has a value
+session.execute([](ufeel::Processor& processor) { processor.clearEmotionCalibration(); }); // back to the general model
+const bool profileRemoved = emotionProfiles.remove(); // false when a profile file could not be deleted
 ```
 
 ## Components
@@ -45,15 +53,16 @@ std::optional<ufeel::CalibrationResult> result = calibration.update(); // each f
 | `Session` | Runs the processor on a thread: `latest()` snapshot, `execute()` commands. |
 | `FeatureDemand` | Features that run: pinned, or requested in the last 2 s. |
 | `FeatureScheduler` | Per-feature intervals, one image feature per frame. |
-| `EyeTrackingCalibration` | Guided calibration, advanced by `update()`. |
-| `CalibrationProfileStore` | Calibration profile file, shared with the C# adapter. |
+| `EyeTrackingCalibration` | Guided eye-tracking calibration through an `EyeTrackingCalibrationPresenter`, advanced by `update()`. |
+| `EmotionCalibration` | Guided per-player emotion calibration through an `EmotionCalibrationPresenter`, advanced by `update()`. |
+| `EyeTrackingCalibrationProfileStore`, `EmotionCalibrationProfileStore` | Calibration profile files, shared with the C# adapter. |
 | `PackageLayout` | Model paths and speech language of a package. |
 | `RuleSet` | Condition to action rules, evaluated on the main thread. |
 | `ufeel::text` | Display strings for results. |
 
 ## Rules
 
-- Configure the processor (e.g. load the calibration profile) before the session takes it, then reach it only through `session.execute`.
+- Configure the processor (e.g. load the eye-tracking and emotion calibration profiles) before the session takes it, then reach it only through `session.execute`.
 - Session futures complete on the session thread: poll them with `wait_for(0s)`. They throw `std::future_error` if the session is destroyed first.
 - `SessionOptions` callbacks run on the session thread: they must not block or throw.
-- Call `EyeTrackingCalibration::update()` on the presenter's thread, and destroy the calibration before the session.
+- Call `update()` of `EyeTrackingCalibration` and `EmotionCalibration` on the presenter's thread, run one at a time, and destroy them before the session.

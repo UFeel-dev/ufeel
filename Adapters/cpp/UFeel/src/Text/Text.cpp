@@ -1,7 +1,8 @@
 #include "ufeel/Text/Text.hpp"
 
-#include "ufeel/Model/Calibration.hpp"
+#include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
+#include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
@@ -74,10 +75,14 @@ auto emotionsUnavailable(
     {
     case EmotionStatus::FaceUnavailable:
         return "Face not detected";
+    case EmotionStatus::NoEmotion:
+        return "Face detected, no clear emotion";
     case EmotionStatus::FrameUnavailable:
         return "Camera frame unavailable";
     case EmotionStatus::UnsupportedFeature:
         return "Emotion detection is not built in";
+    case EmotionStatus::Calibrating:
+        return "Emotion calibration in progress";
     case EmotionStatus::Valid:
     case EmotionStatus::InvalidProcessor:
     case EmotionStatus::InternalError:
@@ -264,12 +269,12 @@ auto heartRate(
     return "Heart rate unavailable";
 }
 
-auto calibrationFailure(
-    const CalibrationDiagnostics& diagnostics
+auto eyeTrackingCalibrationFailure(
+    const EyeTrackingCalibrationDiagnostics& diagnostics
 ) -> std::string
 {
     std::vector<std::string> lines{
-        "Failure: " + std::string(failureReason(diagnostics.failureReason)),
+        "Failure: " + std::string(eyeTrackingCalibrationFailure(diagnostics.failureReason)),
         "Valid targets: " + std::to_string(diagnostics.validTargetCount) + "/" +
             std::to_string(diagnostics.inputTargetCount),
         "Targets with enough raw samples: " +
@@ -344,39 +349,125 @@ auto calibrationFailure(
     return join(lines, "\n");
 }
 
-auto failureReason(
-    CalibrationFailureReason reason
+auto eyeTrackingCalibrationFailure(
+    EyeTrackingCalibrationFailureReason reason
 ) -> std::string_view
 {
     switch (reason)
     {
-    case CalibrationFailureReason::NotCalibrating:
-        return "Calibration was not active. Start a new calibration.";
-    case CalibrationFailureReason::TooFewValidTargets:
+    case EyeTrackingCalibrationFailureReason::NotCalibrating:
+        return "Eye-tracking calibration was not active. Start a new eye-tracking calibration.";
+    case EyeTrackingCalibrationFailureReason::TooFewValidTargets:
         return "Not enough valid calibration targets were collected.";
-    case CalibrationFailureReason::InsufficientSamples:
+    case EyeTrackingCalibrationFailureReason::InsufficientSamples:
         return "There were not enough usable samples. Keep your head steady and look directly at "
                "each target.";
-    case CalibrationFailureReason::InsufficientHorizontalCoverage:
+    case EyeTrackingCalibrationFailureReason::InsufficientHorizontalCoverage:
         return "The calibration targets did not cover enough of the screen horizontally.";
-    case CalibrationFailureReason::InsufficientVerticalCoverage:
+    case EyeTrackingCalibrationFailureReason::InsufficientVerticalCoverage:
         return "The calibration targets did not cover enough of the screen vertically.";
-    case CalibrationFailureReason::InsufficientSpatialGridCoverage:
+    case EyeTrackingCalibrationFailureReason::InsufficientSpatialGridCoverage:
         return "The targets were not distributed sufficiently across the screen.";
-    case CalibrationFailureReason::RegressionFailed:
+    case EyeTrackingCalibrationFailureReason::RegressionFailed:
         return "The calibration model could not be fitted. Repeat calibration.";
-    case CalibrationFailureReason::CrossValidationMeanErrorExceeded:
+    case EyeTrackingCalibrationFailureReason::CrossValidationMeanErrorExceeded:
         return "Average calibration error was too high. Repeat calibration while looking steadily "
                "at each target.";
-    case CalibrationFailureReason::CrossValidationMaxErrorExceeded:
+    case EyeTrackingCalibrationFailureReason::CrossValidationMaxErrorExceeded:
         return "At least one target had excessive prediction error. Repeat calibration and focus "
                "on each target.";
-    case CalibrationFailureReason::InvalidCrossValidationResult:
+    case EyeTrackingCalibrationFailureReason::InvalidCrossValidationResult:
         return "Calibration validation produced an invalid result. Repeat calibration.";
-    case CalibrationFailureReason::None:
+    case EyeTrackingCalibrationFailureReason::None:
         break;
     }
-    return "Calibration failed without a specific failure reason.";
+    return "Eye-tracking calibration failed without a specific failure reason.";
+}
+
+auto emotionCalibrationFailure(
+    const EmotionCalibrationDiagnostics& diagnostics
+) -> std::string
+{
+    std::vector<std::string> lines{
+        "Failure: " + std::string(emotionCalibrationFailure(diagnostics.failureReason)),
+        "Emotions with enough samples: " + std::to_string(diagnostics.targetsWithEnoughSamples) +
+            "/" + std::to_string(diagnostics.targetCount),
+    };
+
+    if (diagnostics.minimumSamples > 0 || diagnostics.maximumSamples > 0)
+    {
+        lines.push_back(
+            "Samples per emotion: " + std::to_string(diagnostics.minimumSamples) + "-" +
+            std::to_string(diagnostics.maximumSamples)
+        );
+    }
+
+    if (diagnostics.meanAccuracy > 0.0F)
+    {
+        lines.push_back("Mean accuracy: " + fixed(diagnostics.meanAccuracy, 2));
+    }
+
+    return join(lines, "\n");
+}
+
+auto emotionCalibrationFailure(
+    EmotionCalibrationFailureReason reason
+) -> std::string_view
+{
+    switch (reason)
+    {
+    case EmotionCalibrationFailureReason::NotCalibrating:
+        return "Emotion calibration was not active. Start a new emotion calibration.";
+    case EmotionCalibrationFailureReason::UnsupportedModel:
+        return "This emotion model cannot be calibrated. Update the UFeel emotion model.";
+    case EmotionCalibrationFailureReason::MissingEmotions:
+        return "Some emotions were not recorded. Repeat emotion calibration.";
+    case EmotionCalibrationFailureReason::InsufficientSamples:
+        return "Your face was not visible long enough. Stay in front of the camera and repeat "
+               "emotion calibration.";
+    case EmotionCalibrationFailureReason::SolveFailed:
+        return "The emotion calibration could not be fitted. Repeat emotion calibration.";
+    case EmotionCalibrationFailureReason::IndistinctExpressions:
+        return "The expressions were too similar to tell apart. Repeat emotion calibration with "
+               "clearer expressions.";
+    case EmotionCalibrationFailureReason::None:
+        break;
+    }
+    return "Emotion calibration failed without a specific failure reason.";
+}
+
+auto emotionCalibrationTip(
+    Emotion emotion
+) -> std::string
+{
+    switch (emotion)
+    {
+    case Emotion::Angry:
+        return "Look angry: lower and pull your eyebrows together, glare and press your lips";
+    case Emotion::Disgusted:
+        return "Look disgusted: wrinkle your nose and raise your upper lip";
+    case Emotion::Fearful:
+        return "Look fearful: raise and pull your eyebrows together, open your eyes wide and "
+               "stretch your lips";
+    case Emotion::Happy:
+        return "Look happy: smile";
+    case Emotion::Neutral:
+        return "Look neutral: relax your face";
+    case Emotion::Sad:
+        return "Look sad: lower the corners of your mouth and raise the inner ends of your "
+               "eyebrows";
+    case Emotion::Surprised:
+        return "Look surprised: raise your eyebrows, open your eyes and your mouth";
+    }
+    return "Act the emotion";
+}
+
+auto emotionCalibrationHint(
+    Emotion emotion
+) -> std::string
+{
+    return std::string(toString(emotion)) +
+           " was hard to tell apart: recalibrate with a clearer expression";
 }
 
 } // namespace ufeel::text

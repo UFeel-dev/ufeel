@@ -30,7 +30,8 @@ inline constexpr Color borderPressed{.r = 0x53, .g = 0x6B, .b = 0x82, .a = 0xFF}
 inline constexpr Color rowHover{.r = 0xEE, .g = 0xF2, .b = 0xF6, .a = 0xFF};
 inline constexpr Color overlay{.r = 0x17, .g = 0x1B, .b = 0x22, .a = 0xE6};
 inline constexpr Color gazeMarker{.r = 0xF2, .g = 0xC9, .b = 0x4C, .a = 0xFF};
-inline constexpr Color calibrationTarget{.r = 0x35, .g = 0xD0, .b = 0x7F, .a = 0xFF};
+inline constexpr Color eyeTrackingCalibrationTarget{.r = 0x35, .g = 0xD0, .b = 0x7F, .a = 0xFF};
+inline constexpr Color emotionCalibrationProgress{.r = 0x35, .g = 0xD0, .b = 0x7F, .a = 0xFF};
 
 } // namespace color
 
@@ -77,12 +78,14 @@ public:
 auto text(std::string_view text, Vector2 position, float width, Color color = color::text) -> float;
 void title(std::string_view text, Vector2 position, Color color = color::text);
 void centeredText(std::string_view text, float y, float size, Color color);
+void centeredText(std::string_view text, Rectangle bounds, float y, float size, Color color);
 
 void card(Rectangle bounds, Color color = color::card);
 auto textCard(
     std::string_view title, std::span<const Paragraph> paragraphs, Vector2 position, float width
 ) -> float;
 void marker(Vector2 center, float radius, Color fill, Color stroke);
+void progressBar(Rectangle bounds, float fraction, Color fill);
 
 auto button(Rectangle bounds, std::string_view label, bool enabled) -> bool;
 auto segmented(

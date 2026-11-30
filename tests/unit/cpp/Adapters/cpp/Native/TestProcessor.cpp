@@ -1,12 +1,14 @@
 #include "Adapters/cpp/TestSupport/FakeProcessor.hpp"
 #include "DataProcessor.hpp"
+#include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
-#include "ufeel/Model/Calibration.hpp"
 #include "ufeel/Model/Detection.hpp"
+#include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
+#include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Model/Frame.hpp"
@@ -21,6 +23,7 @@
 #include <gtest/gtest.h>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -190,6 +193,22 @@ TEST(
 
     EXPECT_EQ(emotions.status, ufeel::EmotionStatus::FaceUnavailable);
     EXPECT_TRUE(emotions.scores.empty());
+    EXPECT_FALSE(emotions.facePresent());
+}
+
+TEST(
+    ProcessorTest, ReadsAFaceWithoutEmotion
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    backend->emotions = ::EmotionResult{.status = ::EmotionStatus::NoEmotion, .emotions = {}};
+
+    const ufeel::EmotionResult emotions = processor.emotions();
+
+    EXPECT_EQ(emotions.status, ufeel::EmotionStatus::NoEmotion);
+    EXPECT_TRUE(emotions.facePresent());
+    EXPECT_FALSE(emotions.isValid());
+    EXPECT_FALSE(emotions.dominant().has_value());
 }
 
 TEST(
@@ -336,10 +355,10 @@ TEST(
     EXPECT_TRUE(processor.finishEyeTrackingCalibration());
     processor.cancelEyeTrackingCalibration();
 
-    backend->calibrationFinished = false;
+    backend->eyeTrackingCalibrationFinished = false;
     EXPECT_FALSE(processor.finishEyeTrackingCalibration());
 
-    backend->calibrationTargetAccepted = false;
+    backend->eyeTrackingCalibrationTargetAccepted = false;
     EXPECT_EQ(
         errorStatus([&processor] -> void {
             processor.setEyeTrackingCalibrationTarget(0.5F, 0.5F);
@@ -349,20 +368,24 @@ TEST(
 }
 
 TEST(
-    ProcessorTest, ReadsCalibrationProgressAndDiagnostics
+    ProcessorTest, ReadsEyeTrackingCalibrationProgressAndDiagnostics
 )
 {
     auto [backend, processor] = makeFakeProcessor();
 
-    const ufeel::CalibrationProgress progress = processor.eyeTrackingCalibrationProgress();
-    const ufeel::CalibrationDiagnostics diagnostics = processor.eyeTrackingCalibrationDiagnostics();
+    const ufeel::EyeTrackingCalibrationProgress progress =
+        processor.eyeTrackingCalibrationProgress();
+    const ufeel::EyeTrackingCalibrationDiagnostics diagnostics =
+        processor.eyeTrackingCalibrationDiagnostics();
 
     EXPECT_EQ(progress.targetsWithEnoughSamples, 2);
     EXPECT_EQ(progress.targetCount, 3);
     EXPECT_EQ(progress.samplesForCurrentTarget, 4);
     EXPECT_EQ(progress.requiredSamplesPerTarget, 5);
     EXPECT_FALSE(progress.currentTargetComplete());
-    EXPECT_EQ(diagnostics.failureReason, ufeel::CalibrationFailureReason::InsufficientSamples);
+    EXPECT_EQ(
+        diagnostics.failureReason, ufeel::EyeTrackingCalibrationFailureReason::InsufficientSamples
+    );
     EXPECT_EQ(diagnostics.maximumRetainedSamples, 8);
     EXPECT_FLOAT_EQ(diagnostics.verticalSpan, 0.7F);
     EXPECT_TRUE(diagnostics.meanErrorExceeded);
@@ -371,7 +394,7 @@ TEST(
 }
 
 TEST(
-    ProcessorTest, SavesAndLoadsCalibrationProfiles
+    ProcessorTest, SavesAndLoadsEyeTrackingCalibrationProfiles
 )
 {
     auto [backend, processor] = makeFakeProcessor();
@@ -379,11 +402,82 @@ TEST(
     EXPECT_TRUE(processor.saveEyeTrackingCalibrationProfile("profile.txt"));
     EXPECT_TRUE(processor.loadEyeTrackingCalibrationProfile("profile.txt"));
 
-    backend->profileSaved = false;
-    backend->profileLoaded = false;
+    backend->eyeTrackingProfileSaved = false;
+    backend->eyeTrackingProfileLoaded = false;
     EXPECT_FALSE(processor.saveEyeTrackingCalibrationProfile("profile.txt"));
     EXPECT_FALSE(processor.loadEyeTrackingCalibrationProfile("profile.txt"));
     EXPECT_THROW(
         static_cast<void>(processor.loadEyeTrackingCalibrationProfile("")), std::invalid_argument
+    );
+}
+
+TEST(
+    ProcessorTest, DrivesEmotionCalibration
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    EXPECT_TRUE(processor.beginEmotionCalibration());
+    processor.setEmotionCalibrationTarget(ufeel::Emotion::Surprised);
+    EXPECT_TRUE(processor.finishEmotionCalibration());
+    processor.cancelEmotionCalibration();
+    processor.clearEmotionCalibration();
+    EXPECT_EQ(backend->emotionCalibrationTargets, (std::vector<std::string>{"Surprised"}));
+    EXPECT_TRUE(backend->emotionCalibrationCleared);
+
+    backend->emotionCalibrationFinished = false;
+    EXPECT_FALSE(processor.finishEmotionCalibration());
+    backend->emotionCalibrationSupported = false;
+    EXPECT_FALSE(processor.beginEmotionCalibration());
+
+    backend->emotionCalibrationTargetAccepted = false;
+    EXPECT_EQ(
+        errorStatus([&processor] -> void {
+            processor.setEmotionCalibrationTarget(ufeel::Emotion::Happy);
+        }),
+        ufeel::Status::InvalidState
+    );
+}
+
+TEST(
+    ProcessorTest, ReadsEmotionCalibrationProgressAndDiagnostics
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    const ufeel::EmotionCalibrationProgress progress = processor.emotionCalibrationProgress();
+    const ufeel::EmotionCalibrationDiagnostics diagnostics =
+        processor.emotionCalibrationDiagnostics();
+
+    EXPECT_EQ(progress.targetsWithEnoughSamples, 3);
+    EXPECT_EQ(progress.targetCount, 7);
+    EXPECT_FALSE(progress.currentTargetComplete());
+    EXPECT_EQ(
+        diagnostics.failureReason, ufeel::EmotionCalibrationFailureReason::IndistinctExpressions
+    );
+    EXPECT_EQ(diagnostics.minimumSamples, 21);
+    EXPECT_FLOAT_EQ(diagnostics.meanAccuracy, 0.42F);
+    EXPECT_EQ(diagnostics.weakestTarget, 5);
+    EXPECT_FLOAT_EQ(diagnostics.weakestTargetAccuracy, 0.1F);
+
+    backend->emotionCalibrationDiagnostics.weakestTarget.reset();
+    EXPECT_EQ(processor.emotionCalibrationDiagnostics().weakestTarget, std::nullopt);
+}
+
+TEST(
+    ProcessorTest, SavesAndLoadsEmotionCalibrationProfiles
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    EXPECT_TRUE(processor.saveEmotionCalibrationProfile("profile.txt"));
+    EXPECT_TRUE(processor.loadEmotionCalibrationProfile("profile.txt"));
+
+    backend->emotionProfileSaved = false;
+    backend->emotionProfileLoaded = false;
+    EXPECT_FALSE(processor.saveEmotionCalibrationProfile("profile.txt"));
+    EXPECT_FALSE(processor.loadEmotionCalibrationProfile("profile.txt"));
+    EXPECT_THROW(
+        static_cast<void>(processor.loadEmotionCalibrationProfile("")), std::invalid_argument
     );
 }

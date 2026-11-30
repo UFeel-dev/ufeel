@@ -14,10 +14,9 @@ namespace ufeel
 namespace
 {
 
-constexpr std::array<std::pair<Emotion, std::string_view>, 8> emotionNames{
+constexpr std::array<std::pair<Emotion, std::string_view>, 7> emotionNames{
     {
         {Emotion::Angry, "Angry"},
-        {Emotion::Contemptuous, "Contemptuous"},
         {Emotion::Disgusted, "Disgusted"},
         {Emotion::Fearful, "Fearful"},
         {Emotion::Happy, "Happy"},

@@ -3,9 +3,10 @@
 
 #include "ufeel.h"
 #include "ufeel/Configuration/PackageLayout.hpp"
-#include "ufeel/Model/Calibration.hpp"
 #include "ufeel/Model/Detection.hpp"
+#include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
+#include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Frame.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
@@ -60,10 +61,20 @@ public:
     void setEyeTrackingCalibrationTarget(float screenX, float screenY);
     [[nodiscard]] auto finishEyeTrackingCalibration() -> bool;
     void cancelEyeTrackingCalibration();
-    [[nodiscard]] auto eyeTrackingCalibrationProgress() -> CalibrationProgress;
-    [[nodiscard]] auto eyeTrackingCalibrationDiagnostics() -> CalibrationDiagnostics;
+    [[nodiscard]] auto eyeTrackingCalibrationProgress() -> EyeTrackingCalibrationProgress;
+    [[nodiscard]] auto eyeTrackingCalibrationDiagnostics() -> EyeTrackingCalibrationDiagnostics;
     [[nodiscard]] auto saveEyeTrackingCalibrationProfile(const std::filesystem::path& path) -> bool;
     [[nodiscard]] auto loadEyeTrackingCalibrationProfile(const std::filesystem::path& path) -> bool;
+
+    [[nodiscard]] auto beginEmotionCalibration() -> bool;
+    void setEmotionCalibrationTarget(Emotion emotion);
+    [[nodiscard]] auto finishEmotionCalibration() -> bool;
+    void cancelEmotionCalibration();
+    void clearEmotionCalibration();
+    [[nodiscard]] auto emotionCalibrationProgress() -> EmotionCalibrationProgress;
+    [[nodiscard]] auto emotionCalibrationDiagnostics() -> EmotionCalibrationDiagnostics;
+    [[nodiscard]] auto saveEmotionCalibrationProfile(const std::filesystem::path& path) -> bool;
+    [[nodiscard]] auto loadEmotionCalibrationProfile(const std::filesystem::path& path) -> bool;
 
 private:
 

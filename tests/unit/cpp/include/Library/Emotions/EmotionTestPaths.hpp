@@ -17,4 +17,9 @@ inline auto emotionFaceDetectorModelPath() -> std::filesystem::path
     return emotionModelDirectory() / "Emotions/face_detection_yunet_2023mar.onnx";
 }
 
+inline auto emotionModelSpecPath() -> std::filesystem::path
+{
+    return emotionModelDirectory() / "Emotions/emotion_model.json";
+}
+
 #endif // LIBRARY_EMOTIONS_EMOTIONTESTPATHS_HPP

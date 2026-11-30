@@ -24,6 +24,8 @@ enum class Status : std::uint8_t
     InvalidProcessor = UFEEL_STATUS_INVALID_PROCESSOR,
     InvalidFrame = UFEEL_STATUS_INVALID_FRAME,
     UnsupportedFeature = UFEEL_STATUS_UNSUPPORTED_FEATURE,
+    EmotionCalibrationFailed = UFEEL_STATUS_EMOTION_CALIBRATION_FAILED,
+    EmotionProfileFailed = UFEEL_STATUS_EMOTION_PROFILE_FAILED,
 };
 
 [[nodiscard]] auto toString(Status status) -> std::string_view;

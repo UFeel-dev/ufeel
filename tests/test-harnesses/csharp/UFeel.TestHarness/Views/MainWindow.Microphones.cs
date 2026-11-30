@@ -1,13 +1,10 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using UFeel;
 
 namespace UFeelTest;
 
-public partial class MainWindow
+internal sealed partial class MainWindow
 {
     private bool showingMicrophones;
 
@@ -30,13 +27,16 @@ public partial class MainWindow
 
     private void ShowMicrophones(IReadOnlyList<MicrophoneDevice> microphones)
     {
-        var items = new List<ListBoxItem> { new() { Content = UFeelText.DefaultMicrophone(microphones) } };
-        items.AddRange(microphones.Select(microphone => new ListBoxItem { Content = microphone.Name, Tag = microphone.Id }));
+        List<ListBoxItem> items =
+        [
+            new() { Content = UFeelText.DefaultMicrophone(microphones) },
+            .. microphones.Select(microphone => new ListBoxItem { Content = microphone.Name, Tag = microphone.Id }),
+        ];
 
         showingMicrophones = true;
         MicrophoneList.ItemsSource = items;
         MicrophoneList.SelectedItem =
-            items.FirstOrDefault(item => item.Tag is string id && id == session.SelectedMicrophoneId) ?? items[0];
+            items.Find(item => item.Tag is string id && id == session.SelectedMicrophoneId) ?? items[0];
         showingMicrophones = false;
     }
 

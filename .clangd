@@ -9,7 +9,6 @@ CompileFlags:
   Add:
     - "-ILibrary/include"
     - "-I3rdparty/opencv/include/opencv4"
-    - "-I3rdparty/libtorch/include"
     - "-I3rdparty/tensorflowlite/include"
     - "-I3rdparty/vosk/include"
     - "-I3rdparty/cpr/include"

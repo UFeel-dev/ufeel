@@ -1,10 +1,10 @@
 #include "ufeel/Calibration/EyeTrackingCalibration.hpp"
 
-#include "ufeel/Calibration/CalibrationPresenter.hpp"
-#include "ufeel/Calibration/CalibrationResult.hpp"
-#include "ufeel/Configuration/CalibrationProfileStore.hpp"
-#include "ufeel/Model/Calibration.hpp"
+#include "ufeel/Calibration/EyeTrackingCalibrationPresenter.hpp"
+#include "ufeel/Calibration/EyeTrackingCalibrationResult.hpp"
+#include "ufeel/Configuration/EyeTrackingCalibrationProfileStore.hpp"
 #include "ufeel/Model/Detection.hpp"
+#include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Native/Processor.hpp"
 #include "ufeel/Pipeline/Clock.hpp"
@@ -40,25 +40,25 @@ auto position(
 }
 
 auto finish(
-    Processor& processor, const std::optional<CalibrationProfileStore>& profiles
-) -> CalibrationResult
+    Processor& processor, const std::optional<EyeTrackingCalibrationProfileStore>& profiles
+) -> EyeTrackingCalibrationResult
 {
     if (!processor.finishEyeTrackingCalibration())
     {
-        return CalibrationResult::failure(processor.eyeTrackingCalibrationDiagnostics());
+        return EyeTrackingCalibrationResult::failure(processor.eyeTrackingCalibrationDiagnostics());
     }
 
     const bool saved = profiles.has_value() && profiles->save(processor);
-    return CalibrationResult::success(saved, profiles.has_value());
+    return EyeTrackingCalibrationResult::success(saved, profiles.has_value());
 }
 
 } // namespace
 
 EyeTrackingCalibration::EyeTrackingCalibration(
     Session& session,
-    CalibrationPresenter& presenter,
-    const CalibrationProfileStore* profiles,
-    CalibrationTiming timing
+    EyeTrackingCalibrationPresenter& presenter,
+    const EyeTrackingCalibrationProfileStore* profiles,
+    EyeTrackingCalibrationTiming timing
 )
     : session_(session)
     , presenter_(presenter)
@@ -105,7 +105,7 @@ auto EyeTrackingCalibration::isRunning() const -> bool
     return phase_ != Phase::Idle;
 }
 
-auto EyeTrackingCalibration::update() -> std::optional<CalibrationResult>
+auto EyeTrackingCalibration::update() -> std::optional<EyeTrackingCalibrationResult>
 {
     if (!isRunning())
     {
@@ -117,7 +117,7 @@ auto EyeTrackingCalibration::update() -> std::optional<CalibrationResult>
         if (cancelRequested_ && phase_ != Phase::Finishing)
         {
             stop();
-            return CalibrationResult::cancelled();
+            return EyeTrackingCalibrationResult::cancelled();
         }
         return advance(Clock::now());
     }
@@ -133,7 +133,7 @@ auto EyeTrackingCalibration::update() -> std::optional<CalibrationResult>
 
 auto EyeTrackingCalibration::advance(
     Clock::time_point now
-) -> std::optional<CalibrationResult>
+) -> std::optional<EyeTrackingCalibrationResult>
 {
     switch (phase_)
     {
@@ -213,7 +213,7 @@ void EyeTrackingCalibration::beginTarget(
     std::size_t index
 )
 {
-    const CalibrationTarget target = targets.at(index);
+    const EyeTrackingCalibrationTarget target = targets.at(index);
     targetIndex_ = index;
 
     presenter_.showTarget(target.x, target.y);
@@ -235,9 +235,10 @@ void EyeTrackingCalibration::collectTarget(
     {
         if (now >= nextPoll_)
         {
-            pendingProgress_ = session_.execute([](Processor& processor) -> CalibrationProgress {
-                return processor.eyeTrackingCalibrationProgress();
-            });
+            pendingProgress_ =
+                session_.execute([](Processor& processor) -> EyeTrackingCalibrationProgress {
+                    return processor.eyeTrackingCalibrationProgress();
+                });
         }
         return;
     }
@@ -247,7 +248,7 @@ void EyeTrackingCalibration::collectTarget(
         return;
     }
 
-    const CalibrationProgress progress = pendingProgress_.get();
+    const EyeTrackingCalibrationProgress progress = pendingProgress_.get();
     const std::string samples = std::to_string(progress.samplesForCurrentTarget) + "/" +
                                 std::to_string(progress.requiredSamplesPerTarget) +
                                 " usable frames";
@@ -269,7 +270,7 @@ void EyeTrackingCalibration::collectTarget(
     pendingResult_ = session_.execute(
         [profiles = profiles_ != nullptr ? std::optional(*profiles_) : std::nullopt](
             Processor& processor
-        ) -> CalibrationResult { return finish(processor, profiles); }
+        ) -> EyeTrackingCalibrationResult { return finish(processor, profiles); }
     );
     phase_ = Phase::Finishing;
 }

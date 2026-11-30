@@ -61,7 +61,8 @@ void Harness::switchLanguage(
     pendingSpeech_ = {};
     pendingMicrophones_ = {};
     pendingSelection_ = {};
-    calibration_.reset();
+    eyeTrackingCalibration_.reset();
+    emotionCalibration_.reset();
     session_.reset();
 
     try
@@ -116,7 +117,7 @@ auto Harness::drawSpeechCard(
         {.x = left, .y = y, .width = innerWidth, .height = controlHeight},
         languageNames,
         languageIndex(language_),
-        interactive && !calibration_->isRunning()
+        interactive && !calibrating()
     );
     if (chosen && languages.at(*chosen) != language_)
     {

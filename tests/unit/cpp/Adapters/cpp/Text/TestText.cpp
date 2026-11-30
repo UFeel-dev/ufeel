@@ -1,5 +1,6 @@
-#include "ufeel/Model/Calibration.hpp"
+#include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
+#include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
@@ -49,6 +50,14 @@ TEST(
     EXPECT_EQ(
         ufeel::text::emotions({.status = ufeel::EmotionStatus::FaceUnavailable, .scores = {}}),
         "Face not detected"
+    );
+    EXPECT_EQ(
+        ufeel::text::emotions({.status = ufeel::EmotionStatus::NoEmotion, .scores = {}}),
+        "Face detected, no clear emotion"
+    );
+    EXPECT_EQ(
+        ufeel::text::emotions({.status = ufeel::EmotionStatus::Calibrating, .scores = {}}),
+        "Emotion calibration in progress"
     );
     EXPECT_EQ(
         ufeel::text::emotions({.status = ufeel::EmotionStatus::InternalError, .scores = {}}),
@@ -149,11 +158,11 @@ TEST(
 }
 
 TEST(
-    TextTest, DescribesCalibrationFailures
+    TextTest, DescribesEyeTrackingCalibrationFailures
 )
 {
-    const ufeel::CalibrationDiagnostics diagnostics{
-        .failureReason = ufeel::CalibrationFailureReason::TooFewValidTargets,
+    const ufeel::EyeTrackingCalibrationDiagnostics diagnostics{
+        .failureReason = ufeel::EyeTrackingCalibrationFailureReason::TooFewValidTargets,
         .inputTargetCount = 9,
         .targetsWithEnoughRawSamples = 7,
         .targetsWithEnoughRetainedSamples = 6,
@@ -166,7 +175,7 @@ TEST(
     };
 
     EXPECT_EQ(
-        ufeel::text::calibrationFailure(diagnostics),
+        ufeel::text::eyeTrackingCalibrationFailure(diagnostics),
         "Failure: Not enough valid calibration targets were collected.\n"
         "Valid targets: 5/9\n"
         "Targets with enough raw samples: 7\n"
@@ -176,7 +185,50 @@ TEST(
         "The mean-error threshold was exceeded."
     );
     EXPECT_EQ(
-        ufeel::text::failureReason(ufeel::CalibrationFailureReason::None),
-        "Calibration failed without a specific failure reason."
+        ufeel::text::eyeTrackingCalibrationFailure(
+            ufeel::EyeTrackingCalibrationFailureReason::None
+        ),
+        "Eye-tracking calibration failed without a specific failure reason."
+    );
+}
+
+TEST(
+    TextTest, DescribesEmotionCalibrationFailures
+)
+{
+    const ufeel::EmotionCalibrationDiagnostics diagnostics{
+        .failureReason = ufeel::EmotionCalibrationFailureReason::IndistinctExpressions,
+        .targetCount = 7,
+        .targetsWithEnoughSamples = 7,
+        .minimumSamples = 21,
+        .maximumSamples = 56,
+        .meanAccuracy = 0.42F,
+    };
+
+    EXPECT_EQ(
+        ufeel::text::emotionCalibrationFailure(diagnostics),
+        "Failure: The expressions were too similar to tell apart. Repeat emotion calibration with "
+        "clearer expressions.\n"
+        "Emotions with enough samples: 7/7\n"
+        "Samples per emotion: 21-56\n"
+        "Mean accuracy: 0.42"
+    );
+    EXPECT_EQ(
+        ufeel::text::emotionCalibrationFailure(ufeel::EmotionCalibrationFailureReason::None),
+        "Emotion calibration failed without a specific failure reason."
+    );
+}
+
+TEST(
+    TextTest, GuidesEachCalibratedEmotion
+)
+{
+    EXPECT_EQ(ufeel::text::emotionCalibrationTip(ufeel::Emotion::Happy), "Look happy: smile");
+    EXPECT_TRUE(
+        ufeel::text::emotionCalibrationTip(ufeel::Emotion::Fearful).starts_with("Look fearful:")
+    );
+    EXPECT_EQ(
+        ufeel::text::emotionCalibrationHint(ufeel::Emotion::Sad),
+        "Sad was hard to tell apart: recalibrate with a clearer expression"
     );
 }

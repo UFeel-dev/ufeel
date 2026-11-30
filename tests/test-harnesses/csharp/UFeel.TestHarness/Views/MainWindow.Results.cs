@@ -1,10 +1,9 @@
-using System;
 using Avalonia.Controls;
 using UFeel;
 
 namespace UFeelTest;
 
-public partial class MainWindow
+internal sealed partial class MainWindow
 {
     private EyeTrackingResult lastEyeTracking = UFeelSnapshot.Initial.EyeTracking;
 
@@ -13,7 +12,7 @@ public partial class MainWindow
         if (closing)
             return;
 
-        if (!CalibrationOverlay.IsVisible)
+        if (!EyeTrackingCalibrationOverlay.IsVisible && !EmotionCalibrationBanner.IsVisible)
             StatusText.Text = snapshot.Message ?? idleStatus;
 
         EmotionsText.Text = snapshot.Emotions.IsValid
@@ -22,7 +21,7 @@ public partial class MainWindow
 
         lastEyeTracking = snapshot.EyeTracking;
         DirectionsText.Text = lastEyeTracking.IsTracked
-            ? $"{UFeelText.Directions(lastEyeTracking)}{Environment.NewLine}{UFeelText.Eyes(lastEyeTracking)}"
+            ? UFeelText.Directions(lastEyeTracking) + Environment.NewLine + UFeelText.Eyes(lastEyeTracking)
             : UFeelText.Directions(lastEyeTracking);
         EyeTrackingText.Text = UFeelText.EyeTracking(lastEyeTracking);
         UpdateEyeTrackingMarker();
@@ -33,7 +32,7 @@ public partial class MainWindow
 
     private void UpdateEyeTrackingMarker()
     {
-        EyeTrackingOverlay.IsVisible = lastEyeTracking.IsValid && !CalibrationOverlay.IsVisible;
+        EyeTrackingOverlay.IsVisible = lastEyeTracking.IsValid && !EyeTrackingCalibrationOverlay.IsVisible;
         if (EyeTrackingOverlay.IsVisible)
             PlaceMarker(EyeTrackingCanvas, EyeTrackingMarker, lastEyeTracking.EstimatedX, lastEyeTracking.EstimatedY);
     }
@@ -45,7 +44,7 @@ public partial class MainWindow
         if (width <= 0 || height <= 0)
             return;
 
-        Canvas.SetLeft(marker, x * width - marker.Width / 2);
-        Canvas.SetTop(marker, y * height - marker.Height / 2);
+        Canvas.SetLeft(marker, (x * width) - (marker.Width / 2));
+        Canvas.SetTop(marker, (y * height) - (marker.Height / 2));
     }
 }

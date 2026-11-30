@@ -15,7 +15,10 @@
 using ufeel::internal::convertFrame;
 using ufeel::internal::FrameCopyPolicy;
 using ufeel::internal::guarded;
+using ufeel::internal::guardedFeature;
 using ufeel::internal::guardedVoid;
+using ufeel::internal::isNonEmpty;
+using ufeel::internal::ProcessorBackend;
 using ufeel::internal::toUFeelStatus;
 
 namespace
@@ -106,15 +109,11 @@ auto ufeel_begin_eye_tracking_calibration(
     UFeelProcessor* processor
 ) -> int32_t
 {
-    return guarded(
+    return guardedFeature<EyeTracking>(
         "ufeel_begin_eye_tracking_calibration",
-        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
-        [processor] -> UFeelStatus {
-            if (processor == nullptr)
-            {
-                return UFEEL_STATUS_INVALID_PROCESSOR;
-            }
-            processor->processor->beginEyeTrackingCalibration();
+        processor,
+        [](ProcessorBackend& backend) -> int32_t {
+            backend.beginEyeTrackingCalibration();
             return UFEEL_STATUS_OK;
         }
     );
@@ -124,20 +123,12 @@ auto ufeel_set_eye_tracking_calibration_target(
     UFeelProcessor* processor, float screenX, float screenY
 ) -> int32_t
 {
-    return guarded(
+    return guardedFeature<EyeTracking>(
         "ufeel_set_eye_tracking_calibration_target",
-        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
-        [processor, screenX, screenY] -> UFeelStatus {
-            if (processor == nullptr)
-            {
-                return UFEEL_STATUS_INVALID_PROCESSOR;
-            }
-
-            if (!std::isfinite(screenX) || !std::isfinite(screenY))
-            {
-                return UFEEL_STATUS_INVALID_ARGUMENT;
-            }
-            return processor->processor->setEyeTrackingCalibrationTarget(screenX, screenY)
+        processor,
+        std::isfinite(screenX) && std::isfinite(screenY),
+        [screenX, screenY](ProcessorBackend& backend) -> int32_t {
+            return backend.setEyeTrackingCalibrationTarget(screenX, screenY)
                        ? UFEEL_STATUS_OK
                        : UFEEL_STATUS_INVALID_STATE;
         }
@@ -148,15 +139,11 @@ auto ufeel_finish_eye_tracking_calibration(
     UFeelProcessor* processor
 ) -> int32_t
 {
-    return guarded(
+    return guardedFeature<EyeTracking>(
         "ufeel_finish_eye_tracking_calibration",
-        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
-        [processor] -> UFeelStatus {
-            if (processor == nullptr)
-            {
-                return UFEEL_STATUS_INVALID_PROCESSOR;
-            }
-            return processor->processor->finishEyeTrackingCalibration()
+        processor,
+        [](ProcessorBackend& backend) -> int32_t {
+            return backend.finishEyeTrackingCalibration()
                        ? UFEEL_STATUS_OK
                        : UFEEL_STATUS_EYE_TRACKING_CALIBRATION_FAILED;
         }
@@ -167,15 +154,11 @@ auto ufeel_cancel_eye_tracking_calibration(
     UFeelProcessor* processor
 ) -> int32_t
 {
-    return guarded(
+    return guardedFeature<EyeTracking>(
         "ufeel_cancel_eye_tracking_calibration",
-        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
-        [processor] -> UFeelStatus {
-            if (processor == nullptr)
-            {
-                return UFEEL_STATUS_INVALID_PROCESSOR;
-            }
-            processor->processor->cancelEyeTrackingCalibration();
+        processor,
+        [](ProcessorBackend& backend) -> int32_t {
+            backend.cancelEyeTrackingCalibration();
             return UFEEL_STATUS_OK;
         }
     );
@@ -271,22 +254,14 @@ auto ufeel_get_eye_tracking_calibration_progress(
     UFeelProcessor* processor, UFeelEyeTrackingCalibrationProgress* progress
 ) -> int32_t
 {
-    return guarded(
+    return guardedFeature<EyeTracking>(
         "ufeel_get_eye_tracking_calibration_progress",
-        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
-        [processor, progress] -> UFeelStatus {
-            if (processor == nullptr)
-            {
-                return UFEEL_STATUS_INVALID_PROCESSOR;
-            }
-            if (progress == nullptr)
-            {
-                return UFEEL_STATUS_INVALID_ARGUMENT;
-            }
-
+        processor,
+        progress != nullptr,
+        [progress](ProcessorBackend& backend) -> int32_t {
             *progress = {};
 
-            const auto value = processor->processor->getEyeTrackingCalibrationProgress();
+            const auto value = backend.getEyeTrackingCalibrationProgress();
 
             progress->targetsWithEnoughSamples =
                 static_cast<int32_t>(value.targetsWithEnoughSamples);
@@ -304,21 +279,13 @@ auto ufeel_get_eye_tracking_calibration_diagnostics(
     UFeelProcessor* processor, UFeelEyeTrackingCalibrationDiagnostics* diagnostics
 ) -> int32_t
 {
-    return guarded(
+    return guardedFeature<EyeTracking>(
         "ufeel_get_eye_tracking_calibration_diagnostics",
-        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
-        [processor, diagnostics] -> UFeelStatus {
-            if (processor == nullptr)
-            {
-                return UFEEL_STATUS_INVALID_PROCESSOR;
-            }
-            if (diagnostics == nullptr)
-            {
-                return UFEEL_STATUS_INVALID_ARGUMENT;
-            }
-
+        processor,
+        diagnostics != nullptr,
+        [diagnostics](ProcessorBackend& backend) -> int32_t {
             *diagnostics = {};
-            const auto value = processor->processor->getEyeTrackingCalibrationDiagnostics();
+            const auto value = backend.getEyeTrackingCalibrationDiagnostics();
 
             diagnostics->failureReason = static_cast<int32_t>(value.failureReason);
 
@@ -363,19 +330,12 @@ auto ufeel_save_eye_tracking_calibration_profile(
     UFeelProcessor* processor, const char* utf8Path
 ) -> int32_t
 {
-    return guarded(
+    return guardedFeature<EyeTracking>(
         "ufeel_save_eye_tracking_calibration_profile",
-        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
-        [processor, utf8Path] -> UFeelStatus {
-            if (processor == nullptr)
-            {
-                return UFEEL_STATUS_INVALID_PROCESSOR;
-            }
-            if (utf8Path == nullptr || utf8Path[0] == '\0')
-            {
-                return UFEEL_STATUS_INVALID_ARGUMENT;
-            }
-            return processor->processor->saveEyeTrackingCalibrationProfile(utf8Path)
+        processor,
+        isNonEmpty(utf8Path),
+        [utf8Path](ProcessorBackend& backend) -> int32_t {
+            return backend.saveEyeTrackingCalibrationProfile(utf8Path)
                        ? UFEEL_STATUS_OK
                        : UFEEL_STATUS_EYE_TRACKING_PROFILE_FAILED;
         }
@@ -386,19 +346,12 @@ auto ufeel_load_eye_tracking_calibration_profile(
     UFeelProcessor* processor, const char* utf8Path
 ) -> int32_t
 {
-    return guarded(
+    return guardedFeature<EyeTracking>(
         "ufeel_load_eye_tracking_calibration_profile",
-        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
-        [processor, utf8Path] -> UFeelStatus {
-            if (processor == nullptr)
-            {
-                return UFEEL_STATUS_INVALID_PROCESSOR;
-            }
-            if (utf8Path == nullptr || utf8Path[0] == '\0')
-            {
-                return UFEEL_STATUS_INVALID_ARGUMENT;
-            }
-            return processor->processor->loadEyeTrackingCalibrationProfile(utf8Path)
+        processor,
+        isNonEmpty(utf8Path),
+        [utf8Path](ProcessorBackend& backend) -> int32_t {
+            return backend.loadEyeTrackingCalibrationProfile(utf8Path)
                        ? UFEEL_STATUS_OK
                        : UFEEL_STATUS_EYE_TRACKING_PROFILE_FAILED;
         }

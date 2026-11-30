@@ -14,7 +14,22 @@ TEST(
     };
 
     EXPECT_TRUE(result.isValid());
+    EXPECT_TRUE(result.facePresent());
     EXPECT_EQ(result.dominant(), ufeel::Emotion::Happy);
+}
+
+TEST(
+    EmotionResultTest, ReportsAFaceForValidNoEmotionAndCalibratingResults
+)
+{
+    EXPECT_TRUE(ufeel::EmotionResult{.status = ufeel::EmotionStatus::NoEmotion}.facePresent());
+    EXPECT_TRUE(ufeel::EmotionResult{.status = ufeel::EmotionStatus::Calibrating}.facePresent());
+    EXPECT_FALSE(
+        ufeel::EmotionResult{.status = ufeel::EmotionStatus::FaceUnavailable}.facePresent()
+    );
+    EXPECT_FALSE(
+        ufeel::EmotionResult{.status = ufeel::EmotionStatus::FrameUnavailable}.facePresent()
+    );
 }
 
 TEST(
@@ -49,7 +64,7 @@ TEST(
 )
 {
     EXPECT_EQ(ufeel::parseEmotion("surprised"), ufeel::Emotion::Surprised);
-    EXPECT_EQ(ufeel::parseEmotion("CONTEMPTUOUS"), ufeel::Emotion::Contemptuous);
+    EXPECT_EQ(ufeel::parseEmotion("DISGUSTED"), ufeel::Emotion::Disgusted);
     EXPECT_EQ(ufeel::parseEmotion("surprise"), std::nullopt);
     EXPECT_EQ(ufeel::parseEmotion(""), std::nullopt);
 }

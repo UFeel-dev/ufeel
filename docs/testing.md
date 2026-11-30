@@ -24,7 +24,7 @@ Every other test must pass without devices or network. Build `DataProcessor` wit
 | Camera | `frameReader`, for example `frameSequence()` from [Fixtures.hpp](../tests/unit/cpp/include/Library/TestSupport/Fixtures.hpp) |
 | Microphone | `audioSource`, for example [WavAudioSource](../tests/unit/cpp/include/Library/SpeechToText/TestSupport/WavAudioSource.hpp) |
 | Heart rate | `heartRateSources`, for example [HeartRateSourceFake](../tests/unit/cpp/include/Library/HeartRate/TestSupport/HeartRateSourceFake.hpp), or real sources on ephemeral ports (`WatchHeartRateSource(0)`, [LocalHttpServer](../tests/unit/cpp/include/Library/HeartRate/TestSupport/LocalHttpServer.hpp)) |
-| Clock | Pass a time point to `LatestReading`, `SpeechToTextDetector::process`, `EyeTrackingDetector::process` and `setCalibrationTarget` instead of sleeping |
+| Clock | Pass a time point to `LatestReading`, `SpeechToTextDetector::process`, `EyeTrackingDetector::process`, `EmotionDetector::process` and both detectors' `setCalibrationTarget` instead of sleeping |
 
 ## Rules
 
@@ -32,7 +32,7 @@ Every other test must pass without devices or network. Build `DataProcessor` wit
 - Integration and e2e C++ tests only build when all four features are enabled.
 - Assert on the known answer of a fixture instead of skipping: a face, a blank frame, a grayscale frame, a small face, a spoken sentence, silence.
 - Test resources and their licenses: [tests/resources/README.md](../tests/resources/README.md).
-- Whenever there is an issue that isn't catched by the testing suite, add a regression test (unit or integration, usually) to ensure it is properly catched.
+- Add a regression test (usually unit or integration) for every bug the suite missed.
 
 ## Manual testing
 

@@ -1,0 +1,66 @@
+{
+  "format": "emotion-onnx/1",
+  "model": "emotion_model.onnx",
+  "arch": "mobilenet_v3_large",
+  "classes": [
+    "angry",
+    "disgusted",
+    "fearful",
+    "happy",
+    "neutral",
+    "sad",
+    "surprised"
+  ],
+  "input": {
+    "name": "input",
+    "shape": [
+      1,
+      3,
+      112,
+      112
+    ],
+    "dtype": "float32",
+    "layout": "NCHW",
+    "channels": "RGB",
+    "range": [
+      0,
+      255
+    ]
+  },
+  "output": {
+    "name": "probs",
+    "shape": [
+      1,
+      7
+    ]
+  },
+  "features": {
+    "name": "features",
+    "size": 1280
+  },
+  "face_crop": {
+    "detector": "face_detection_yunet_2023mar.onnx",
+    "detector_score": 0.8,
+    "detector_max_side": 640,
+    "scale": 1.0,
+    "shift_y": 0.0,
+    "align_eyes": true,
+    "border": "replicate"
+  },
+  "thresholds": {
+    "angry": 0.49,
+    "disgusted": 0.32,
+    "fearful": 0.34,
+    "happy": 0.63,
+    "neutral": 0.34,
+    "sad": 0.41,
+    "surprised": 0.42
+  },
+  "tracker": {
+    "smoothing_seconds": 0.25,
+    "release_ratio": 0.8,
+    "face_timeout_seconds": 1.0
+  },
+  "temperature": 0.7970147677667412,
+  "model_id": "6d586e12d9f5a5079e0722306271b34405a3b6b95ac83918553737341552f8d0"
+}

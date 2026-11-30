@@ -2,9 +2,10 @@
 
 #include "ufeel.h"
 #include "ufeel/Configuration/PackageLayout.hpp"
-#include "ufeel/Model/Calibration.hpp"
 #include "ufeel/Model/Detection.hpp"
+#include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
+#include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Frame.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
@@ -83,6 +84,8 @@ constexpr auto isKnown(
     case Status::InvalidProcessor:
     case Status::InvalidFrame:
     case Status::UnsupportedFeature:
+    case Status::EmotionCalibrationFailed:
+    case Status::EmotionProfileFailed:
         return true;
     }
     return false;
@@ -100,6 +103,8 @@ constexpr auto isKnown(
     case EmotionStatus::InvalidProcessor:
     case EmotionStatus::InternalError:
     case EmotionStatus::UnsupportedFeature:
+    case EmotionStatus::NoEmotion:
+    case EmotionStatus::Calibrating:
         return true;
     }
     return false;
@@ -156,22 +161,40 @@ constexpr auto isKnown(
 }
 
 constexpr auto isKnown(
-    CalibrationFailureReason reason
+    EyeTrackingCalibrationFailureReason reason
 ) -> bool
 {
     switch (reason)
     {
-    case CalibrationFailureReason::None:
-    case CalibrationFailureReason::NotCalibrating:
-    case CalibrationFailureReason::TooFewValidTargets:
-    case CalibrationFailureReason::InsufficientSamples:
-    case CalibrationFailureReason::InsufficientHorizontalCoverage:
-    case CalibrationFailureReason::InsufficientVerticalCoverage:
-    case CalibrationFailureReason::InsufficientSpatialGridCoverage:
-    case CalibrationFailureReason::RegressionFailed:
-    case CalibrationFailureReason::CrossValidationMeanErrorExceeded:
-    case CalibrationFailureReason::CrossValidationMaxErrorExceeded:
-    case CalibrationFailureReason::InvalidCrossValidationResult:
+    case EyeTrackingCalibrationFailureReason::None:
+    case EyeTrackingCalibrationFailureReason::NotCalibrating:
+    case EyeTrackingCalibrationFailureReason::TooFewValidTargets:
+    case EyeTrackingCalibrationFailureReason::InsufficientSamples:
+    case EyeTrackingCalibrationFailureReason::InsufficientHorizontalCoverage:
+    case EyeTrackingCalibrationFailureReason::InsufficientVerticalCoverage:
+    case EyeTrackingCalibrationFailureReason::InsufficientSpatialGridCoverage:
+    case EyeTrackingCalibrationFailureReason::RegressionFailed:
+    case EyeTrackingCalibrationFailureReason::CrossValidationMeanErrorExceeded:
+    case EyeTrackingCalibrationFailureReason::CrossValidationMaxErrorExceeded:
+    case EyeTrackingCalibrationFailureReason::InvalidCrossValidationResult:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
+    EmotionCalibrationFailureReason reason
+) -> bool
+{
+    switch (reason)
+    {
+    case EmotionCalibrationFailureReason::None:
+    case EmotionCalibrationFailureReason::NotCalibrating:
+    case EmotionCalibrationFailureReason::UnsupportedModel:
+    case EmotionCalibrationFailureReason::MissingEmotions:
+    case EmotionCalibrationFailureReason::InsufficientSamples:
+    case EmotionCalibrationFailureReason::SolveFailed:
+    case EmotionCalibrationFailureReason::IndistinctExpressions:
         return true;
     }
     return false;
@@ -218,6 +241,19 @@ void require(
 )
 {
     throwUnless(checkStatus(native, operation), operation, accepted);
+}
+
+auto trueUnless(
+    std::int32_t native, std::string_view operation, Status failure
+) -> bool
+{
+    const Status status = checkStatus(native, operation);
+    if (status == failure)
+    {
+        return false;
+    }
+    throwUnless(status, operation);
+    return true;
 }
 
 auto toUtf8(
@@ -620,7 +656,7 @@ void Processor::cancelEyeTrackingCalibration()
     require(ufeel_cancel_eye_tracking_calibration(handle()), "cancel eye-tracking calibration");
 }
 
-auto Processor::eyeTrackingCalibrationProgress() -> CalibrationProgress
+auto Processor::eyeTrackingCalibrationProgress() -> EyeTrackingCalibrationProgress
 {
     UFeelEyeTrackingCalibrationProgress native{};
     require(
@@ -636,7 +672,7 @@ auto Processor::eyeTrackingCalibrationProgress() -> CalibrationProgress
     };
 }
 
-auto Processor::eyeTrackingCalibrationDiagnostics() -> CalibrationDiagnostics
+auto Processor::eyeTrackingCalibrationDiagnostics() -> EyeTrackingCalibrationDiagnostics
 {
     constexpr std::string_view operation = "retrieve eye-tracking calibration diagnostics";
 
@@ -644,8 +680,9 @@ auto Processor::eyeTrackingCalibrationDiagnostics() -> CalibrationDiagnostics
     require(ufeel_get_eye_tracking_calibration_diagnostics(handle(), &native), operation);
 
     return {
-        .failureReason =
-            toKnown<CalibrationFailureReason>(native.failureReason, operation, "failure reason"),
+        .failureReason = toKnown<EyeTrackingCalibrationFailureReason>(
+            native.failureReason, operation, "failure reason"
+        ),
         .inputTargetCount = native.inputTargetCount,
         .targetsWithEnoughRawSamples = native.targetsWithEnoughRawSamples,
         .targetsWithEnoughRetainedSamples = native.targetsWithEnoughRetainedSamples,
@@ -682,6 +719,106 @@ auto Processor::saveEyeTrackingCalibrationProfile(
     }
     throwUnless(status, operation);
     return true;
+}
+
+auto Processor::beginEmotionCalibration() -> bool
+{
+    return trueUnless(
+        ufeel_begin_emotion_calibration(handle()),
+        "begin emotion calibration",
+        Status::EmotionCalibrationFailed
+    );
+}
+
+void Processor::setEmotionCalibrationTarget(
+    Emotion emotion
+)
+{
+    require(
+        ufeel_set_emotion_calibration_target(handle(), std::string(toString(emotion)).c_str()),
+        "set the emotion calibration target"
+    );
+}
+
+auto Processor::finishEmotionCalibration() -> bool
+{
+    return trueUnless(
+        ufeel_finish_emotion_calibration(handle()),
+        "finish emotion calibration",
+        Status::EmotionCalibrationFailed
+    );
+}
+
+void Processor::cancelEmotionCalibration()
+{
+    require(ufeel_cancel_emotion_calibration(handle()), "cancel emotion calibration");
+}
+
+void Processor::clearEmotionCalibration()
+{
+    require(ufeel_clear_emotion_calibration(handle()), "clear emotion calibration");
+}
+
+auto Processor::emotionCalibrationProgress() -> EmotionCalibrationProgress
+{
+    UFeelEmotionCalibrationProgress native{};
+    require(
+        ufeel_get_emotion_calibration_progress(handle(), &native),
+        "retrieve emotion calibration progress"
+    );
+
+    return {
+        .targetsWithEnoughSamples = native.targetsWithEnoughSamples,
+        .targetCount = native.targetCount,
+        .samplesForCurrentTarget = native.samplesForCurrentTarget,
+        .requiredSamplesPerTarget = native.requiredSamplesPerTarget,
+    };
+}
+
+auto Processor::emotionCalibrationDiagnostics() -> EmotionCalibrationDiagnostics
+{
+    constexpr std::string_view operation = "retrieve emotion calibration diagnostics";
+
+    UFeelEmotionCalibrationDiagnostics native{};
+    require(ufeel_get_emotion_calibration_diagnostics(handle(), &native), operation);
+
+    return {
+        .failureReason = toKnown<EmotionCalibrationFailureReason>(
+            native.failureReason, operation, "failure reason"
+        ),
+        .targetCount = native.targetCount,
+        .targetsWithEnoughSamples = native.targetsWithEnoughSamples,
+        .minimumSamples = native.minimumSamples,
+        .maximumSamples = native.maximumSamples,
+        .meanAccuracy = native.meanAccuracy,
+        .weakestTarget =
+            native.weakestTarget >= 0 ? std::optional<int>(native.weakestTarget) : std::nullopt,
+        .weakestTargetAccuracy = native.weakestTargetAccuracy,
+    };
+}
+
+auto Processor::saveEmotionCalibrationProfile(
+    const std::filesystem::path& path
+) -> bool
+{
+    requirePath(path, "profile path");
+    return trueUnless(
+        ufeel_save_emotion_calibration_profile(handle(), toUtf8(path).c_str()),
+        "save the emotion calibration profile",
+        Status::EmotionProfileFailed
+    );
+}
+
+auto Processor::loadEmotionCalibrationProfile(
+    const std::filesystem::path& path
+) -> bool
+{
+    requirePath(path, "profile path");
+    return trueUnless(
+        ufeel_load_emotion_calibration_profile(handle(), toUtf8(path).c_str()),
+        "load the emotion calibration profile",
+        Status::EmotionProfileFailed
+    );
 }
 
 auto Processor::loadEyeTrackingCalibrationProfile(
