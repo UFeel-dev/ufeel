@@ -46,7 +46,7 @@ All contributions must:
 
 Contributors are responsible for maintaining backward compatibility where applicable.
 
-Before submitting, run `./build.sh test` to test and `./build.sh lint --tests` to check the C++ sources and tests: it runs clang-tidy and then checks formatting, and fails on any warning or unformatted file. `./build.sh lint --fix` applies clang-tidy fixes and formats the sources. CI rejects pull requests to `main` when `./build.sh lint --tests` fails. To run the CI locally, use `Tools/test-ci-with-act.sh`. New top-level directories must be added to the `sparse-checkout` list in `lint.yml`.
+Install the pre-commit hooks once with `pre-commit install`: they format staged C++ (clang-format 22) and C# files. Before submitting, run `./build.sh test` to test and `./build.sh lint --tests` to check the C++ sources and tests: it runs clang-tidy and then checks formatting, and fails on any warning or unformatted file. `./build.sh lint --fix` applies clang-tidy fixes and formats the sources. CI rejects pull requests to `main` when `./build.sh lint --tests` fails. To run the CI locally, use `Tools/test-ci-with-act.sh`. New top-level directories must be added to the `sparse-checkout` list in `lint.yml`.
 
 ## Commit Message Format
 
