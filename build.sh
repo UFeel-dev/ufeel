@@ -283,8 +283,7 @@ feature_options()
 
 runtime_path()
 {
-    local build_directory="$1"
-    local package_directory="${2:-}"
+    local package_directory="${1:-}"
     local -a paths=()
     if [[ -n "$package_directory" ]]; then
         paths+=("$package_directory/dependencies")
@@ -418,7 +417,7 @@ csharp_test_harness()
         --configuration "$configuration"
 
     run_with_environment UFEEL_PACKAGE_PATH "$package_directory/libufeel_wrapper.so" \
-        env LD_LIBRARY_PATH="$(runtime_path "$(build_dir "$configuration")" "$package_directory")" \
+        env LD_LIBRARY_PATH="$(runtime_path "$package_directory")" \
         dotnet run \
             --project "$CSHARP_TEST_HARNESS_PROJECT" \
             --configuration "$configuration" \
@@ -459,9 +458,9 @@ run_native_tests()
     local directory="$BUILD_ROOT/tests"
     configure_test_build "$directory"
     build "$directory"
-    run_with_environment LD_LIBRARY_PATH "$(runtime_path "$directory")" \
+    run_with_environment LD_LIBRARY_PATH "$(runtime_path)" \
         ctest --test-dir "$directory" --output-on-failure "$@" \
-        --parallel "$(nproc - 1)"
+        --parallel "$(nproc --ignore=1)"
 }
 
 test_all()
@@ -496,9 +495,9 @@ run_native_tests_with_coverage()
     build "$directory"
     rm -f "$directory"/coverage-*.profraw
     run_with_environment LLVM_PROFILE_FILE "$directory/coverage-%p.profraw" \
-        env LD_LIBRARY_PATH="$(runtime_path "$directory")" \
+        env LD_LIBRARY_PATH="$(runtime_path)" \
         ctest --test-dir "$directory" --output-on-failure \
-        --parallel "$(nproc - 1)"
+        --parallel "$(nproc --ignore=1)"
     local profdata
     local cov
     profdata="$(command -v llvm-profdata-22 || command -v llvm-profdata)" ||
@@ -541,9 +540,9 @@ test_feature_matrix()
             "${options[@]}"
         run cmake --build "$directory" --parallel
         run cmake --install "$directory" --prefix "$destination"
-        run_with_environment LD_LIBRARY_PATH "$(runtime_path "$directory" "$destination")" \
+        run_with_environment LD_LIBRARY_PATH "$(runtime_path "$destination")" \
             ctest --test-dir "$directory" --label-exclude '^hardware$' --output-on-failure \
-            --parallel "$(nproc - 1)"
+            --parallel "$(nproc --ignore=1)"
     done
 }
 
@@ -591,18 +590,10 @@ static_analysis()
         esac
     done
 
-    if "$apply_fixes"; then
-        local filtered=()
-        for target in "${targets[@]}"; do
-            [[ "$target" != --fix ]] && filtered+=("$target")
-        done
-        targets=("${filtered[@]}")
-    fi
-
     local directory
     if "$include_tests"; then
-        directory="$BUILD_ROOT/coverage"
-        [[ -f "$directory/build.ninja" ]] || run_native_tests_with_coverage
+        directory="$BUILD_ROOT/tests"
+        [[ -f "$directory/build.ninja" ]] || configure_test_build "$directory"
     else
         directory="$(build_dir Release)"
     fi
@@ -656,7 +647,8 @@ lint()
 
 include_fix()
 {
-    local directory="$(build_dir Release)"
+    local directory
+    directory="$(build_dir Release)"
     require_configured "$directory"
     local -a targets=("$ROOT_DIR/Library" "$ROOT_DIR/Wrapper" "$ROOT_DIR/Adapters/cpp")
     (("$#" == 0)) || targets=("$@")
