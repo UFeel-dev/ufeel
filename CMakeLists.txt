@@ -178,7 +178,9 @@ if(UFEEL_ENABLE_EYE_TRACKING)
         ${LIBRARY_DIR}/src/EyeTracking/EyeGazeDirection.cpp
         ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingCalibrationModel.cpp
         ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingDetector.cpp
-        ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingKalmanFilter.cpp
+        ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingDriftCorrection.cpp
+        ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingFilter.cpp
+        ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingGeometry.cpp
     )
 endif()
 

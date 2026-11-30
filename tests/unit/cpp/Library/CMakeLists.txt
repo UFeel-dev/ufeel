@@ -40,7 +40,9 @@ if(UFEEL_ENABLE_EYE_TRACKING)
         EyeTracking/TestEyeGazeDirection.cpp
         EyeTracking/TestEyeTrackingCalibrationModel.cpp
         EyeTracking/TestEyeTrackingDetector.cpp
-        EyeTracking/TestEyeTrackingKalmanFilter.cpp
+        EyeTracking/TestEyeTrackingDriftCorrection.cpp
+        EyeTracking/TestEyeTrackingFilter.cpp
+        EyeTracking/TestEyeTrackingGeometry.cpp
     )
 endif()
 
