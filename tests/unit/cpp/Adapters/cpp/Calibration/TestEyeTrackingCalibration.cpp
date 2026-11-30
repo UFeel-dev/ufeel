@@ -35,6 +35,7 @@ constexpr ufeel::EyeTrackingCalibrationTiming fastTiming{
     .readinessPoll = ufeel::Clock::duration::zero(),
     .maxPerTarget = std::chrono::seconds(5),
     .progressPoll = ufeel::Clock::duration::zero(),
+    .headMovement = std::chrono::milliseconds(20),
 };
 
 class RecordingPresenter final : public ufeel::EyeTrackingCalibrationPresenter
@@ -157,9 +158,64 @@ TEST_F(
     EXPECT_FALSE(eyeTrackingPinned());
     EXPECT_FALSE(presenter.visible);
     EXPECT_EQ(presenter.hides, 1);
-    ASSERT_EQ(presenter.targets.size(), ufeel::EyeTrackingCalibration::targets.size() + 1);
-    EXPECT_FLOAT_EQ(presenter.targets.back().x, ufeel::EyeTrackingCalibration::targets.back().x);
-    EXPECT_FLOAT_EQ(presenter.targets.back().y, ufeel::EyeTrackingCalibration::targets.back().y);
+    ASSERT_EQ(presenter.targets.size(), ufeel::EyeTrackingCalibration::targets.size() + 2);
+    EXPECT_FLOAT_EQ(
+        presenter.targets.back().x, ufeel::EyeTrackingCalibration::headMovementTarget.x
+    );
+    EXPECT_FLOAT_EQ(
+        presenter.targets.back().y, ufeel::EyeTrackingCalibration::headMovementTarget.y
+    );
+
+    auto const& nativeTargets = backend().eyeTrackingCalibrationTargets;
+    ASSERT_EQ(nativeTargets.size(), ufeel::EyeTrackingCalibration::targets.size() + 1);
+    EXPECT_FLOAT_EQ(nativeTargets.at(8).first, ufeel::EyeTrackingCalibration::targets.back().x);
+    EXPECT_FLOAT_EQ(
+        nativeTargets.back().first, ufeel::EyeTrackingCalibration::headMovementTarget.x
+    );
+    EXPECT_FLOAT_EQ(
+        nativeTargets.back().second, ufeel::EyeTrackingCalibration::headMovementTarget.y
+    );
+}
+
+TEST_F(
+    EyeTrackingCalibrationTest, AsksForHeadMovementOnTheLastStep
+)
+{
+    RecordingPresenter presenter;
+    auto timing = fastTiming;
+    timing.headMovement = std::chrono::seconds(30);
+    ufeel::EyeTrackingCalibration calibration(session(), presenter, nullptr, timing);
+    session().start();
+
+    calibration.start();
+    EXPECT_TRUE(eventually([&calibration, &presenter] -> bool {
+        static_cast<void>(calibration.update());
+        return presenter.status == "Calibrating head movement";
+    }));
+    EXPECT_NE(presenter.instruction.find("turn your head"), std::string::npos);
+    EXPECT_TRUE(calibration.isRunning());
+
+    calibration.cancel();
+    EXPECT_EQ(runToEnd(calibration).outcome, ufeel::CalibrationOutcome::Cancelled);
+}
+
+TEST_F(
+    EyeTrackingCalibrationTest, SkipsHeadMovementWithoutADuration
+)
+{
+    RecordingPresenter presenter;
+    auto timing = fastTiming;
+    timing.headMovement = ufeel::Clock::duration::zero();
+    ufeel::EyeTrackingCalibration calibration(session(), presenter, nullptr, timing);
+    session().start();
+
+    calibration.start();
+    EXPECT_EQ(runToEnd(calibration).outcome, ufeel::CalibrationOutcome::Succeeded);
+    EXPECT_EQ(presenter.targets.size(), ufeel::EyeTrackingCalibration::targets.size() + 1);
+    EXPECT_EQ(
+        backend().eyeTrackingCalibrationTargets.size(),
+        ufeel::EyeTrackingCalibration::targets.size()
+    );
 }
 
 TEST_F(

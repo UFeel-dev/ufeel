@@ -22,10 +22,13 @@ namespace UFeel
             (0.5F, 0.9F),
         };
 
+        public static readonly (float X, float Y) HeadMovementTarget = (0.5F, 0.5F);
+
         private static readonly TimeSpan SteadyFaceDuration = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan ReadinessPoll = TimeSpan.FromMilliseconds(100);
         private static readonly TimeSpan MaxTargetDuration = TimeSpan.FromSeconds(4);
         private static readonly TimeSpan ProgressPoll = TimeSpan.FromMilliseconds(200);
+        private static readonly TimeSpan HeadMovementDuration = TimeSpan.FromSeconds(6);
 
         private readonly UFeelSession session;
         private readonly IEyeTrackingCalibrationPresenter presenter;
@@ -67,6 +70,8 @@ namespace UFeel
 
                 for (int i = 0; i < Targets.Length; i++)
                     await CollectTargetAsync(i, token);
+
+                await CollectHeadMovementAsync(token);
 
                 EyeTrackingCalibrationResult result = await session.ExecuteAsync(Finish);
                 nativeActive = false;
@@ -142,6 +147,18 @@ namespace UFeel
 
                 await Task.Delay(ProgressPoll, token);
             }
+        }
+
+        private async Task CollectHeadMovementAsync(CancellationToken token)
+        {
+            (float x, float y) = HeadMovementTarget;
+
+            presenter.ShowTarget(x, y);
+            presenter.ShowInstruction("Keep looking at the target and slowly turn your head left, right, up and down");
+            presenter.ShowStatus("Calibrating head movement");
+            await session.ExecuteAsync(p => p.SetEyeTrackingCalibrationTarget(x, y));
+
+            await Task.Delay(HeadMovementDuration, token);
         }
 
         private EyeTrackingCalibrationResult Finish(UFeelProcessor processor)

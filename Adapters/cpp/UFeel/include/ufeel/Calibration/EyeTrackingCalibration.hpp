@@ -30,6 +30,7 @@ struct EyeTrackingCalibrationTiming
     Clock::duration readinessPoll = std::chrono::milliseconds(100);
     Clock::duration maxPerTarget = std::chrono::seconds(4);
     Clock::duration progressPoll = std::chrono::milliseconds(200);
+    Clock::duration headMovement = std::chrono::seconds(6);
 };
 
 class EyeTrackingCalibration
@@ -49,6 +50,7 @@ public:
             {.x = 0.5F, .y = 0.9F},
         },
     };
+    static constexpr EyeTrackingCalibrationTarget headMovementTarget{.x = 0.5F, .y = 0.5F};
 
     EyeTrackingCalibration(
         Session& session,
@@ -79,6 +81,7 @@ private:
         WaitingForFace,
         SettingTarget,
         CollectingTarget,
+        MovingHead,
         Finishing,
     };
 
@@ -87,6 +90,8 @@ private:
     void waitForSteadyFace(Clock::time_point now);
     void beginTarget(std::size_t index);
     void collectTarget(Clock::time_point now);
+    void beginHeadMovement();
+    void requestResult();
 
     void releaseSession();
     void stop();
@@ -99,6 +104,7 @@ private:
     Phase phase_ = Phase::Idle;
     bool cancelRequested_ = false;
     bool nativeStarted_ = false;
+    bool movingHead_ = false;
     std::size_t targetIndex_ = 0;
     std::optional<Clock::time_point> steadySince_;
     Clock::time_point nextPoll_;

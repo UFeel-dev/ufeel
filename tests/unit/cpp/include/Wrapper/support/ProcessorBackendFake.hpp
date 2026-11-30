@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 class ProcessorBackendFake final : public ufeel::internal::ProcessorBackend
@@ -108,6 +109,7 @@ public:
     bool throwOnEmotionCalibration = false;
 
     bool eyeTrackingCalibrationTargetAccepted = true;
+    std::vector<std::pair<float, float>> eyeTrackingCalibrationTargets;
     bool eyeTrackingCalibrationFinished = true;
     bool eyeTrackingProfileSaved = true;
     bool eyeTrackingProfileLoaded = true;
@@ -359,9 +361,8 @@ public:
         float targetX, float targetY
     ) -> bool override
     {
-        static_cast<void>(targetX);
-        static_cast<void>(targetY);
         throwIfEnabled(throwOnEyeTrackingCalibration);
+        eyeTrackingCalibrationTargets.emplace_back(targetX, targetY);
         return eyeTrackingCalibrationTargetAccepted;
     }
 
