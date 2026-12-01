@@ -74,6 +74,19 @@ namespace UFeel.Interop
             IntPtr processor, IntPtr destination, int destinationRowBytes, int width, int height);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_get_cameras_result(IntPtr processor, IntPtr result);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_select_camera(
+            IntPtr processor, [MarshalAs(UnmanagedType.LPUTF8Str)] string? utf8Id, int width, int height, int format);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ufeel_create_cameras_result();
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void ufeel_free_cameras_result(IntPtr result);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_update_emotions(IntPtr processor);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]

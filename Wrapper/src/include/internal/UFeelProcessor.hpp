@@ -8,6 +8,7 @@
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "Utils/CameraList.hpp"
 #include "Utils/FrameSource.hpp"
 #include "WrapperAllocator.hpp"
 #include "opencv2/core/mat.hpp"
@@ -40,6 +41,9 @@ public:
     virtual auto updateFromFrame(std::uint32_t detectionType, const cv::Mat& frame)
         -> DataProcessorStatus = 0;
     virtual auto updateFromCurrentFrame(std::uint32_t detectionType) -> DataProcessorStatus = 0;
+    [[nodiscard]] virtual auto cameras() const -> std::vector<CameraInfo> = 0;
+    virtual auto selectCamera(const std::string& id, int width, int height, CameraFormat format)
+        -> DataProcessorStatus = 0;
     virtual auto updateFrame() -> DataProcessorStatus = 0;
     virtual auto setFrame(const cv::Mat& frame) -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getFrame() const -> cv::Mat = 0;
@@ -120,6 +124,8 @@ constexpr auto toUFeelStatus(
         return UFEEL_STATUS_UNSUPPORTED_FEATURE;
     case DataProcessorStatus::CameraUnavailable:
         return UFEEL_STATUS_CAMERA_UNAVAILABLE;
+    case DataProcessorStatus::InvalidState:
+        return UFEEL_STATUS_INVALID_STATE;
     }
 
     return UFEEL_STATUS_INTERNAL_ERROR;

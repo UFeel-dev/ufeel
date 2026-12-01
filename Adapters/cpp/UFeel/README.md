@@ -34,6 +34,8 @@ std::optional<ufeel::Emotion> dominant = session.latest()->emotions.dominant();
 const bool cameraLost = session.latest()->frameStatus == ufeel::Status::CameraUnavailable; // reopened every second
 const auto latency = ufeel::Clock::now() - session.latest()->emotionsTiming.capturedAt; // also processingTime
 
+std::vector<ufeel::Camera> cameras = session.cameras().get(); // id, name, isInfrared
+session.selectCamera({.id = cameras.at(0).id, .width = 1280, .height = 720, .format = ufeel::CameraFormat::Mjpg});
 std::vector<ufeel::Microphone> microphones = session.microphones().get();
 session.selectMicrophone(microphones.at(0).id); // "": default microphone
 session.execute([](ufeel::Processor& processor) { return processor.setSpeechVocabulary({"turn on the light"}); });

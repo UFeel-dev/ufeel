@@ -12,6 +12,7 @@
 #include "ufeel/Configuration/EyeTrackingCalibrationProfileStore.hpp" // IWYU pragma: export
 #include "ufeel/Configuration/PackageLayout.hpp"                      // IWYU pragma: export
 #include "ufeel/Configuration/ProfileStorage.hpp"                     // IWYU pragma: export
+#include "ufeel/Model/Camera.hpp"                                     // IWYU pragma: export
 #include "ufeel/Model/Detection.hpp"                                  // IWYU pragma: export
 #include "ufeel/Model/EmotionCalibration.hpp"                         // IWYU pragma: export
 #include "ufeel/Model/EmotionResult.hpp"                              // IWYU pragma: export

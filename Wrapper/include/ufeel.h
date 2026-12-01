@@ -93,6 +93,29 @@ typedef struct
     int32_t loop;
 } UFeelFrameSource;
 
+typedef enum
+{
+    UFEEL_CAMERA_FORMAT_ANY = 0,
+    UFEEL_CAMERA_FORMAT_MJPG = 1,
+    UFEEL_CAMERA_FORMAT_YUYV = 2
+} UFeelCameraFormat;
+
+/** A video capture device. id stays the same across runs while the camera stays plugged in the same
+ * port, name is for display. isInfrared marks a camera with grey formats only, like the infrared
+ * camera of many laptops. */
+typedef struct
+{
+    char* id;
+    char* name;
+    int32_t isInfrared;
+} UFeelCamera;
+
+typedef struct
+{
+    int32_t count;
+    UFeelCamera* cameras;
+} UFeelCamerasResult;
+
 /** A region of the frame, normalized to 0..1 with the origin at the top-left corner. */
 typedef struct
 {
@@ -386,6 +409,24 @@ UFEEL_API int32_t ufeel_copy_frame_bgra(
     int32_t width,
     int32_t height
 );
+
+/** Lists the cameras into a result created with ufeel_create_cameras_result(). Reusing a result
+ * releases its previous list. */
+UFEEL_API int32_t ufeel_get_cameras_result(UFeelProcessor* processor, UFeelCamerasResult* result);
+
+/** Opens the camera with this id instead of the current one, NULL or "" for the camera of the frame
+ * source. width and height 0 keep the camera's size. format is a UFeelCameraFormat value: MJPG
+ * allows 720p and more at full frame rate on USB 2. Returns UFEEL_STATUS_INVALID_ARGUMENT when no
+ * listed camera has this id, UFEEL_STATUS_INVALID_STATE when the frame source is not a camera. */
+UFEEL_API int32_t ufeel_select_camera(
+    UFeelProcessor* processor, const char* utf8Id, int32_t width, int32_t height, int32_t format
+);
+
+/** Create cameras results. */
+UFEEL_API UFeelCamerasResult* ufeel_create_cameras_result(void);
+
+/** Releases cameras result returned by ufeel_get_cameras_result(). Accepts NULL. */
+UFEEL_API void ufeel_free_cameras_result(UFeelCamerasResult* cameras);
 
 /** Updates emotion detection from the next camera frame. Returns a UFeelStatus code. */
 UFEEL_API int32_t ufeel_update_emotions(UFeelProcessor* processor);

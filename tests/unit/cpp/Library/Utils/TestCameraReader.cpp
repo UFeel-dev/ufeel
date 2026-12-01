@@ -1,3 +1,4 @@
+#include "Utils/CameraList.hpp"
 #include "Utils/CameraReader.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
@@ -16,6 +17,7 @@ struct CameraState
     bool delivers = true;
     int opens = 0;
     int releases = 0;
+    CameraSettings opened;
 };
 
 class FakeCamera final : public CameraDevice
@@ -30,10 +32,11 @@ public:
     }
 
     auto open(
-        int /*index*/
+        const CameraSettings& settings
     ) -> bool override
     {
         ++state_->opens;
+        state_->opened = settings;
         return state_->canOpen;
     }
 
@@ -63,7 +66,9 @@ auto makeReader(
     CameraState& state, CameraReader::Clock::duration retryInterval = std::chrono::seconds(0)
 ) -> std::unique_ptr<CameraReader>
 {
-    return std::make_unique<CameraReader>(0, std::make_unique<FakeCamera>(state), retryInterval);
+    return std::make_unique<CameraReader>(
+        CameraSettings{}, std::make_unique<FakeCamera>(state), retryInterval
+    );
 }
 
 } // namespace
@@ -117,4 +122,25 @@ TEST(
     state.delivers = true;
     EXPECT_EQ(reader->read(frame), FrameRead::Frame);
     EXPECT_EQ(state.opens, 2);
+}
+
+TEST(
+    CameraReaderTest, SwitchesToTheSelectedCameraAtOnce
+)
+{
+    CameraState state;
+    auto reader = makeReader(state, std::chrono::hours(1));
+    cv::Mat frame;
+    ASSERT_EQ(reader->read(frame), FrameRead::Frame);
+
+    reader->select(
+        {.path = "/dev/video2", .width = 1280, .height = 720, .format = CameraFormat::Mjpg}
+    );
+
+    EXPECT_EQ(state.releases, 1);
+    EXPECT_EQ(state.opens, 2);
+    EXPECT_EQ(state.opened.path, "/dev/video2");
+    EXPECT_EQ(state.opened.width, 1280);
+    EXPECT_EQ(state.opened.format, CameraFormat::Mjpg);
+    EXPECT_EQ(reader->read(frame), FrameRead::Frame);
 }

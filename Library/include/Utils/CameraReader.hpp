@@ -1,12 +1,14 @@
 #ifndef UTILS_CAMERAREADER_HPP
 #define UTILS_CAMERAREADER_HPP
 
+#include "Utils/CameraList.hpp"
 #include "opencv2/core/mat.hpp"
 
 #include <chrono>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 
 enum class FrameRead : std::uint8_t
 {
@@ -26,7 +28,7 @@ public:
     CameraDevice(CameraDevice&&) = delete;
     auto operator=(CameraDevice&&) -> CameraDevice& = delete;
 
-    [[nodiscard]] virtual auto open(int index) -> bool = 0;
+    [[nodiscard]] virtual auto open(const CameraSettings& settings) -> bool = 0;
     [[nodiscard]] virtual auto read(cv::Mat& frame) -> bool = 0;
     virtual void release() = 0;
 };
@@ -41,7 +43,7 @@ public:
     static constexpr Clock::duration kDefaultRetryInterval = std::chrono::seconds(1);
 
     explicit CameraReader(
-        int index,
+        CameraSettings settings,
         std::unique_ptr<CameraDevice> device = nullptr,
         Clock::duration retryInterval = kDefaultRetryInterval
     );
@@ -54,12 +56,17 @@ public:
 
     [[nodiscard]] auto read(cv::Mat& frame) -> FrameRead;
 
+    void select(CameraSettings settings);
+
+    [[nodiscard]] auto settings() const -> const CameraSettings&;
+
 private:
 
     [[nodiscard]] auto open() -> bool;
     void close();
+    [[nodiscard]] auto name() const -> std::string;
 
-    int index_;
+    CameraSettings settings_;
     std::unique_ptr<CameraDevice> device_;
     Clock::duration retryInterval_;
     std::optional<Clock::time_point> lastOpenAttempt_;

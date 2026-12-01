@@ -27,6 +27,8 @@ EmotionType? dominant = session.Latest.Emotions.Dominant;
 bool cameraLost = session.Latest.FrameStatus == UFeelStatus.CameraUnavailable; // reopened every second
 TimeSpan latency = Clock.Since(session.Latest.EmotionsTiming.CapturedAt); // also ProcessingTime
 
+IReadOnlyList<CameraDevice> cameras = await session.GetCamerasAsync(); // Id, Name, IsInfrared
+await session.SelectCameraAsync(cameras[0].Id, 1280, 720, CameraFormat.Mjpg); // null: camera of the frame source
 IReadOnlyList<MicrophoneDevice> microphones = await session.GetMicrophonesAsync();
 await session.SelectMicrophoneAsync(microphones[0].Id); // null: default microphone
 session.MicrophonesChanged += RefreshMicrophoneList; // plugged, unplugged or new system default

@@ -8,6 +8,7 @@
 #include "HeartRate/HeartRateDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "Utils/CameraList.hpp"
 #include "Utils/CameraReader.hpp"
 #include "Utils/FrameSource.hpp"
 #include "opencv2/core/mat.hpp"
@@ -48,6 +49,7 @@ enum class DataProcessorStatus : std::uint8_t
     UnsupportedFeature,
     InvalidArgument,
     CameraUnavailable,
+    InvalidState,
 };
 
 enum class SpeechToTextStatus : std::uint8_t
@@ -68,6 +70,7 @@ struct DataProcessorDevices
     std::function<bool(cv::Mat&)> frameReader;
     FrameSource frameSource;
     std::unique_ptr<CameraDevice> camera;
+    std::function<std::vector<CameraInfo>()> cameraLister;
     std::unique_ptr<AudioSource> audioSource;
     std::vector<std::unique_ptr<HeartRateSource>> heartRateSources;
 };
@@ -109,6 +112,10 @@ public:
     [[nodiscard]] static auto isBuiltIn(uint32_t detectionType) -> bool;
     [[nodiscard]] auto isSupported(uint32_t detectionType) const -> bool;
     [[nodiscard]] auto supportedDetections() const -> uint32_t;
+
+    [[nodiscard]] auto cameras() const -> std::vector<CameraInfo>;
+    auto selectCamera(const std::string& id, int width, int height, CameraFormat format)
+        -> DataProcessorStatus;
 
     auto updateFrame() -> DataProcessorStatus;
     auto setFrame(const cv::Mat& frame) -> DataProcessorStatus;
@@ -175,6 +182,8 @@ private:
     void processCurrentFrame(uint32_t detectionType);
 
     std::unique_ptr<CameraReader> camera_;
+    std::function<std::vector<CameraInfo>()> cameraLister_;
+    int cameraIndex_ = 0;
     std::function<FrameRead(cv::Mat&)> frameReader_;
     cv::Mat frame_;
 

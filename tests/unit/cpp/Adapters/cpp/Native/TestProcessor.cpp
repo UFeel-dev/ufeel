@@ -5,6 +5,7 @@
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
+#include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
@@ -81,6 +82,30 @@ TEST(
     EXPECT_EQ(
         errorStatus([&processor] -> void { processor.setHeartRatePairingCode("4:8"); }),
         ufeel::Status::InvalidArgument
+    );
+}
+
+TEST(
+    ProcessorTest, ListsAndSelectsCameras
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    const auto cameras = processor.cameras();
+    ASSERT_EQ(cameras.size(), 2U);
+    EXPECT_EQ(cameras.at(0).name, "Webcam");
+    EXPECT_TRUE(cameras.at(1).isInfrared);
+
+    EXPECT_TRUE(processor.selectCamera(
+        {.id = "/dev/video2", .width = 1280, .height = 720, .format = ufeel::CameraFormat::Mjpg}
+    ));
+    EXPECT_EQ(backend->selectedCamera.width, 1280);
+    backend->selectCameraStatus = DataProcessorStatus::InvalidArgument;
+    EXPECT_FALSE(processor.selectCamera({.id = "missing"}));
+    backend->selectCameraStatus = DataProcessorStatus::InvalidState;
+    EXPECT_EQ(
+        errorStatus([&processor] -> void { static_cast<void>(processor.selectCamera({})); }),
+        ufeel::Status::InvalidState
     );
 }
 

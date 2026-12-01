@@ -1,5 +1,6 @@
 add_library(ufeel_wrapper SHARED
     src/processor.cpp
+    src/camera.cpp
     src/emotions.cpp
     src/eye_tracking.cpp
     src/speech_to_text.cpp

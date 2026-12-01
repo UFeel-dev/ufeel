@@ -5,6 +5,7 @@
 #include "Emotions/EmotionResult.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/SpeechToTextDetector.hpp"
+#include "Utils/CameraList.hpp"
 #include "Utils/CameraReader.hpp"
 #include "Utils/FrameSource.hpp"
 #include "Utils/VideoFileReader.hpp"
@@ -17,6 +18,7 @@
 #include "HeartRate/HeartRateSource.hpp"
 #endif
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -123,7 +125,11 @@ DataProcessor::DataProcessor(
     const std::string& speechModelPath,
     DataProcessorDevices devices
 )
-    : supportedDetections_(kSupportedDetectionMask)
+    : cameraLister_(
+          devices.cameraLister ? std::move(devices.cameraLister)
+                               : [] -> std::vector<CameraInfo> { return listCameras(); }
+      )
+    , supportedDetections_(kSupportedDetectionMask)
 {
 #if UFEEL_ENABLE_EMOTIONS
     emotionDetector_ = std::make_unique<EmotionDetector>(modelDirectory);
@@ -166,7 +172,10 @@ DataProcessor::DataProcessor(
     switch (source.kind)
     {
     case FrameSourceKind::Camera:
-        camera_ = std::make_unique<CameraReader>(source.cameraIndex, std::move(devices.camera));
+        cameraIndex_ = source.cameraIndex;
+        camera_ = std::make_unique<CameraReader>(
+            CameraSettings{.index = source.cameraIndex}, std::move(devices.camera)
+        );
         frameReader_ = [this](cv::Mat& frame) -> FrameRead { return camera_->read(frame); };
         break;
     case FrameSourceKind::VideoFile: {
@@ -181,6 +190,44 @@ DataProcessor::DataProcessor(
         frameReader_ = [](cv::Mat&) -> FrameRead { return FrameRead::NoFrame; };
         break;
     }
+}
+
+auto DataProcessor::cameras() const -> std::vector<CameraInfo>
+{
+    return cameraLister_();
+}
+
+auto DataProcessor::selectCamera(
+    const std::string& id, int width, int height, CameraFormat format
+) -> DataProcessorStatus
+{
+    if (!camera_)
+    {
+        return DataProcessorStatus::InvalidState;
+    }
+    if (width < 0 || height < 0)
+    {
+        return DataProcessorStatus::InvalidArgument;
+    }
+
+    CameraSettings settings{
+        .index = cameraIndex_, .width = width, .height = height, .format = format};
+    if (!id.empty())
+    {
+        const auto cameras = cameraLister_();
+        const auto camera = std::ranges::find_if(cameras, [&id](const CameraInfo& info) -> bool {
+            return info.id == id || info.path == id;
+        });
+        if (camera == cameras.end())
+        {
+            return DataProcessorStatus::InvalidArgument;
+        }
+        settings.path = camera->path;
+    }
+
+    camera_->select(std::move(settings));
+    frame_.release();
+    return DataProcessorStatus::Ok;
 }
 
 auto DataProcessor::updateFrame() -> DataProcessorStatus

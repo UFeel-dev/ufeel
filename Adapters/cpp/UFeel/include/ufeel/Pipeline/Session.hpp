@@ -1,6 +1,7 @@
 #ifndef UFEEL_PIPELINE_SESSION_HPP
 #define UFEEL_PIPELINE_SESSION_HPP
 
+#include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
@@ -80,6 +81,8 @@ public:
     void submitFrame(Frame frame);
 
     auto setSpeechToTextEnabled(bool enabled) -> std::future<void>;
+    auto cameras() -> std::future<std::vector<Camera>>;
+    auto selectCamera(CameraSelection selection) -> std::future<bool>;
     auto microphones() -> std::future<std::vector<Microphone>>;
     auto selectMicrophone(std::string id) -> std::future<bool>;
 

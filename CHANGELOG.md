@@ -9,6 +9,7 @@
 - `ufeel_set_log_callback()`: the library messages go to the host instead of stderr. In the adapters: `UFeelLog.SetHandler` / `ufeel::setLogHandler`.
 - `ufeel_get_create_error()`: why `ufeel_create()` returned NULL. The adapters put it in their creation exception.
 - `UFEEL_STATUS_CAMERA_UNAVAILABLE`: the camera cannot be opened or stopped sending frames. It is reopened, at most once per second, so an unplugged or busy camera comes back without a restart. Adapter snapshots report it in `FrameStatus` / `frameStatus`, with the message "Camera unavailable, reconnecting".
+- `ufeel_get_cameras_result()` lists the cameras with an id that stays the same across runs, without the metadata nodes, and marks the infrared ones. `ufeel_select_camera()` switches to one of them without recreating the processor, with a requested size and format (MJPG for 720p on USB 2). In the adapters: `GetCameras` / `SelectCamera` (`SelectCameraAsync` on the session) and `cameras` / `selectCamera`.
 - `ufeel_set_heart_rate_pairing_code()`: watch packets are accepted only as `CODE:BPM` with this code, from the first watch that sends it. In the adapters: `SetHeartRatePairingCode` / `setHeartRatePairingCode`.
 - Adapter snapshots time each feature: `EmotionsTiming`, `EyeTrackingTiming`, `SpeechToTextTiming` and `HeartRateTiming` hold the capture time of the result and its processing time.
 - `./build.sh test-sanitizers`: the tests with AddressSanitizer and UBSan, run nightly.

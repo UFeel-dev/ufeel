@@ -1,6 +1,7 @@
 add_executable(
     run_library_unit_tests
 
+    Utils/TestCameraList.cpp
     Utils/TestCameraReader.cpp
     Utils/TestFrameChecker.cpp
     Utils/TestFrameFormat.cpp

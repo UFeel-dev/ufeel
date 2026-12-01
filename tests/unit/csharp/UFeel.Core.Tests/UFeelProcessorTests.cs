@@ -69,6 +69,16 @@ public class UFeelProcessorTests
     }
 
     [Fact]
+    public void CamerasAreSelectedOnlyForACameraSource()
+    {
+        using UFeelProcessor processor = TestEnvironment.FaceVideoProcessor();
+
+        Assert.All(processor.GetCameras(), camera => Assert.False(string.IsNullOrEmpty(camera.Id)));
+        UFeelException error = Assert.Throws<UFeelException>(() => processor.SelectCamera(null));
+        Assert.Equal(UFeelStatus.InvalidState, error.Status);
+    }
+
+    [Fact]
     public void InvalidFrameSourcesAreRejected()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => FrameSource.Camera(-1));

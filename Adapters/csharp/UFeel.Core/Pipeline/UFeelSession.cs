@@ -41,6 +41,7 @@ namespace UFeel
         private bool externalFrameSet;
         private volatile bool speechEnabled;
         private volatile string? selectedMicrophoneId;
+        private volatile string? selectedCameraId;
         private volatile bool stopping;
         private bool disposed;
 
@@ -96,6 +97,9 @@ namespace UFeel
 
         /// <summary>Gets the selected microphone identifier, null while the default microphone is used.</summary>
         public string? SelectedMicrophoneId => selectedMicrophoneId;
+
+        /// <summary>Gets the selected camera identifier, null while the camera of the frame source is used.</summary>
+        public string? SelectedCameraId => selectedCameraId;
 
         public void Start() => thread.Start();
 
@@ -191,6 +195,28 @@ namespace UFeel
                     return false;
 
                 selectedMicrophoneId = id;
+                return true;
+            });
+        }
+
+        public Task<IReadOnlyList<CameraDevice>> GetCamerasAsync()
+        {
+            return ExecuteAsync(p => p.GetCameras());
+        }
+
+        /// <summary>Null selects the camera of the frame source. False when no listed camera has this id.</summary>
+        public Task<bool> SelectCameraAsync(string? id, int width = 0, int height = 0, CameraFormat format = CameraFormat.Any)
+        {
+            if (string.IsNullOrEmpty(id))
+                id = null;
+
+            return ExecuteAsync(p =>
+            {
+                if (!p.SelectCamera(id, width, height, format))
+                    return false;
+
+                selectedCameraId = id;
+                capture.Reset();
                 return true;
             });
         }

@@ -11,6 +11,7 @@
 #include "SpeechToText/AudioCapture.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/TestDoubles.hpp"
+#include "Utils/CameraList.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
@@ -132,6 +133,38 @@ TEST(
     EXPECT_EQ(processor.getEyeTracking().status, EyeTrackingStatus::FrameUnavailable);
     EXPECT_EQ(processor.updateEmotions(), DataProcessorStatus::CameraUnavailable);
     EXPECT_EQ(processor.updateEyeTracking(), DataProcessorStatus::CameraUnavailable);
+}
+
+TEST(
+    DataProcessorTest, SelectsOnlyListedCamerasOfACameraSource
+)
+{
+    auto devices = makeDevices();
+    devices.frameReader = nullptr;
+    devices.frameSource.cameraIndex = 999999;
+    devices.cameraLister = [] -> std::vector<CameraInfo> {
+        return {{.id = "usb-cam", .name = "Webcam", .path = "/dev/video999999"}};
+    };
+    auto processor = createProcessor(std::move(devices));
+
+    ASSERT_EQ(processor.cameras().size(), 1U);
+    EXPECT_EQ(
+        processor.selectCamera("missing", 0, 0, CameraFormat::Any),
+        DataProcessorStatus::InvalidArgument
+    );
+    EXPECT_EQ(
+        processor.selectCamera("usb-cam", -1, 0, CameraFormat::Any),
+        DataProcessorStatus::InvalidArgument
+    );
+    EXPECT_EQ(
+        processor.selectCamera("usb-cam", 1280, 720, CameraFormat::Mjpg), DataProcessorStatus::Ok
+    );
+    EXPECT_EQ(processor.updateFrame(), DataProcessorStatus::CameraUnavailable);
+
+    auto withFrameReader = createProcessor();
+    EXPECT_EQ(
+        withFrameReader.selectCamera("", 0, 0, CameraFormat::Any), DataProcessorStatus::InvalidState
+    );
 }
 
 TEST(

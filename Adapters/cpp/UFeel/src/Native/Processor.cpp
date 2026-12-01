@@ -2,6 +2,7 @@
 
 #include "ufeel.h"
 #include "ufeel/Configuration/PackageLayout.hpp"
+#include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
@@ -733,6 +734,47 @@ void Processor::resetEyeTrackingDriftCorrection()
     require(
         ufeel_reset_eye_tracking_drift_correction(handle()),
         "reset the eye-tracking drift correction"
+    );
+}
+
+auto Processor::cameras() -> std::vector<Camera>
+{
+    constexpr std::string_view operation = "list the cameras";
+
+    const auto result =
+        createNativeResult<ufeel_create_cameras_result, ufeel_free_cameras_result>();
+    require(ufeel_get_cameras_result(handle(), result.get()), operation);
+
+    std::vector<Camera> cameras;
+    for (const UFeelCamera& camera : items(result->cameras, result->count, operation))
+    {
+        if (camera.id == nullptr || camera.name == nullptr)
+        {
+            throw malformed(operation, "null camera id or name");
+        }
+        cameras.push_back({
+            .id = camera.id,
+            .name = camera.name,
+            .isInfrared = camera.isInfrared != 0,
+        });
+    }
+    return cameras;
+}
+
+auto Processor::selectCamera(
+    const CameraSelection& selection
+) -> bool
+{
+    return trueUnless(
+        ufeel_select_camera(
+            handle(),
+            selection.id.c_str(),
+            selection.width,
+            selection.height,
+            static_cast<std::int32_t>(selection.format)
+        ),
+        "select the camera",
+        Status::InvalidArgument
     );
 }
 

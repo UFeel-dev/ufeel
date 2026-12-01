@@ -17,6 +17,7 @@ namespace UFeel
         private readonly SpeechToTextReader speechToText;
         private readonly MicrophonesReader microphones;
         private readonly HeartRateReader heartRate;
+        private readonly CamerasReader cameras;
         private readonly FrameReader frames = new();
 
         private IntPtr handle;
@@ -46,6 +47,7 @@ namespace UFeel
                 speechToText = new SpeechToTextReader();
                 microphones = new MicrophonesReader();
                 heartRate = new HeartRateReader();
+                cameras = new CamerasReader();
             }
             catch
             {
@@ -155,6 +157,20 @@ namespace UFeel
         {
             return (UFeelStatus)NativeMethods.ufeel_copy_frame_bgra(
                 Handle, destination, destinationRowBytes, width, height) == UFeelStatus.Ok;
+        }
+
+        public IReadOnlyList<CameraDevice> GetCameras() => cameras.Read(Handle);
+
+        /// <summary>
+        /// Opens this camera instead of the current one, null for the camera of the frame source. A width and height of 0 keep the camera's size.
+        /// False when no listed camera has this id. Throws <see cref="UFeelException"/> when the frame source is not a camera.
+        /// </summary>
+        public bool SelectCamera(string? id, int width = 0, int height = 0, CameraFormat format = CameraFormat.Any)
+        {
+            return TrueUnless(
+                (UFeelStatus)NativeMethods.ufeel_select_camera(Handle, id, width, height, (int)format),
+                UFeelStatus.InvalidArgument,
+                "select the camera");
         }
 
         public EmotionResult GetEmotions() => emotions.Read(Handle);
@@ -472,6 +488,7 @@ namespace UFeel
 
         private void Release()
         {
+            cameras?.Dispose();
             heartRate?.Dispose();
             microphones?.Dispose();
             speechToText?.Dispose();

@@ -2,6 +2,7 @@
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
+#include "Utils/CameraList.hpp"
 #include "Wrapper/support/ProcessorBackendFake.hpp"
 #include "internal/WrapperAllocator.hpp"
 #include "opencv2/core/hal/interface.h"
@@ -57,6 +58,13 @@ public:
     ) noexcept -> UFeelMicrophone* override
     {
         return failMicrophones ? nullptr : new (std::nothrow) UFeelMicrophone[count]{};
+    }
+
+    [[nodiscard]] auto allocateCameras(
+        std::size_t count
+    ) noexcept -> UFeelCamera* override
+    {
+        return new (std::nothrow) UFeelCamera[count]{};
     }
 
     [[nodiscard]] auto duplicateString(
@@ -992,4 +1000,34 @@ TEST(
     );
     EXPECT_EQ(microphones.microphones, nullptr);
     EXPECT_EQ(microphones.count, 0);
+}
+
+TEST(
+    WrapperBehaviorTest, ListsAndSelectsCameras
+)
+{
+    TestProcessor test;
+    std::unique_ptr<UFeelCamerasResult, decltype(&ufeel_free_cameras_result)> cameras(
+        ufeel_create_cameras_result(), &ufeel_free_cameras_result
+    );
+
+    ASSERT_EQ(ufeel_get_cameras_result(&test.processor, cameras.get()), UFEEL_STATUS_OK);
+    ASSERT_EQ(cameras->count, 2);
+    EXPECT_STREQ(cameras->cameras[0].id, "/dev/v4l/by-id/usb-Webcam-video-index0");
+    EXPECT_STREQ(cameras->cameras[1].name, "IR Camera");
+    EXPECT_EQ(cameras->cameras[1].isInfrared, 1);
+
+    EXPECT_EQ(
+        ufeel_select_camera(&test.processor, "/dev/video2", 1280, 720, UFEEL_CAMERA_FORMAT_MJPG),
+        UFEEL_STATUS_OK
+    );
+    EXPECT_EQ(test.backend->selectedCamera.path, "/dev/video2");
+    EXPECT_EQ(test.backend->selectedCamera.format, CameraFormat::Mjpg);
+    EXPECT_EQ(
+        ufeel_select_camera(&test.processor, nullptr, 0, 0, 7), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    test.backend->selectCameraStatus = DataProcessorStatus::InvalidState;
+    EXPECT_EQ(ufeel_select_camera(&test.processor, nullptr, 0, 0, 0), UFEEL_STATUS_INVALID_STATE);
+    EXPECT_EQ(ufeel_get_cameras_result(nullptr, cameras.get()), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_EQ(cameras->count, 0);
 }

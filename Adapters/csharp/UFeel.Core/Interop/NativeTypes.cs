@@ -36,6 +36,21 @@ namespace UFeel.Interop
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeCamera
+    {
+        public IntPtr Id;
+        public IntPtr Name;
+        public int IsInfrared;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeCamerasResult
+    {
+        public int Count;
+        public IntPtr Cameras;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct NativeRect
     {
         public float X;

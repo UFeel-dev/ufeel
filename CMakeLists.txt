@@ -224,6 +224,7 @@ endif()
 
 add_library(ufeel_detection_library STATIC
     ${LIBRARY_DIR}/src/DataProcessor.cpp
+    ${LIBRARY_DIR}/src/Utils/CameraList.cpp
     ${LIBRARY_DIR}/src/Utils/CameraReader.cpp
     ${LIBRARY_DIR}/src/Utils/VideoFileReader.cpp
 )

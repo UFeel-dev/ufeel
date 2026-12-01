@@ -1,5 +1,6 @@
 #include "ufeel/Pipeline/Session.hpp"
 
+#include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
@@ -131,6 +132,25 @@ auto Session::setSpeechToTextEnabled(
         demand_.unpin(DetectionType::SpeechToText);
         speechToText_ = {};
         publish(latest()->message);
+    });
+}
+
+auto Session::cameras() -> std::future<std::vector<Camera>>
+{
+    return execute([](Processor& processor) -> std::vector<Camera> { return processor.cameras(); });
+}
+
+auto Session::selectCamera(
+    CameraSelection selection
+) -> std::future<bool>
+{
+    return execute([this, selection = std::move(selection)](Processor& processor) -> bool {
+        if (!processor.selectCamera(selection))
+        {
+            return false;
+        }
+        capture_.reset();
+        return true;
     });
 }
 

@@ -56,6 +56,12 @@ public:
     bool microphonesChanged = false;
     HeartRateResult heartRate{.bpm = 73, .status = HeartRateStatus::Valid};
     std::string pairingCode;
+    std::vector<CameraInfo> cameraList{
+        {.id = "/dev/v4l/by-id/usb-Webcam-video-index0", .name = "Webcam", .path = "/dev/video2"},
+        {.id = "/dev/video0", .name = "IR Camera", .path = "/dev/video0", .infrared = true},
+    };
+    CameraSettings selectedCamera;
+    DataProcessorStatus selectCameraStatus = DataProcessorStatus::Ok;
     EyeTrackingCalibrationProgress eyeTrackingCalibrationProgress{
         .targetsWithEnoughSamples = 2,
         .targetCount = 3,
@@ -199,6 +205,20 @@ public:
             }
         }
         return updateStatus;
+    }
+
+    [[nodiscard]] auto cameras() const -> std::vector<CameraInfo> override
+    {
+        return cameraList;
+    }
+
+    auto selectCamera(
+        const std::string& id, int width, int height, CameraFormat format
+    ) -> DataProcessorStatus override
+    {
+        selectedCamera =
+            CameraSettings{.path = id, .width = width, .height = height, .format = format};
+        return selectCameraStatus;
     }
 
     auto updateFrame() -> DataProcessorStatus override

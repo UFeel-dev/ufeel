@@ -5,6 +5,7 @@
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "Utils/CameraList.hpp"
 #include "Utils/FrameSource.hpp"
 #include "Utils/Log.hpp"
 #include "internal/ErrorHandling.hpp"
@@ -99,6 +100,18 @@ public:
     ) -> DataProcessorStatus override
     {
         return processor_.updateFromCurrentFrame(detectionType);
+    }
+
+    [[nodiscard]] auto cameras() const -> std::vector<CameraInfo> override
+    {
+        return processor_.cameras();
+    }
+
+    auto selectCamera(
+        const std::string& id, int width, int height, CameraFormat format
+    ) -> DataProcessorStatus override
+    {
+        return processor_.selectCamera(id, width, height, format);
     }
 
     auto updateFrame() -> DataProcessorStatus override

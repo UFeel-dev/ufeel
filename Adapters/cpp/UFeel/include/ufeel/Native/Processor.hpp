@@ -3,6 +3,7 @@
 
 #include "ufeel.h"
 #include "ufeel/Configuration/PackageLayout.hpp"
+#include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
@@ -70,6 +71,11 @@ public:
     void setEyeTrackingHeadWeight(float weight);
     [[nodiscard]] auto correctEyeTrackingDrift(float screenX, float screenY) -> bool;
     void resetEyeTrackingDriftCorrection();
+
+    [[nodiscard]] auto cameras() -> std::vector<Camera>;
+    /** An empty id selects the camera of the frame source. False when no listed camera has this id.
+     */
+    [[nodiscard]] auto selectCamera(const CameraSelection& selection) -> bool;
 
     [[nodiscard]] auto microphones() -> std::vector<Microphone>;
     [[nodiscard]] auto selectMicrophone(const std::string& id) -> bool;
