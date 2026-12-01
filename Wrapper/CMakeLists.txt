@@ -32,10 +32,12 @@ if(UFEEL_ENABLE_EYE_TRACKING)
     )
 endif()
 
-target_link_options(ufeel_wrapper
-    PRIVATE
-        "-Wl,--no-undefined"
-)
+if(NOT UFEEL_ENABLE_SANITIZERS)
+    target_link_options(ufeel_wrapper
+        PRIVATE
+            "-Wl,--no-undefined"
+    )
+endif()
 
 set_target_properties(ufeel_wrapper PROPERTIES
     CXX_VISIBILITY_PRESET hidden

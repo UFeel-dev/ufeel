@@ -51,6 +51,7 @@ Commands:
   test-csharp             Build and package the library, then run the C# adapter tests against it
   test-harness            Build and run the interactive test harness (C#, or --adapter cpp)
   test-feature-matrix     Build, package and test every feature configuration
+  test-sanitizers         Run the native tests of "test" with AddressSanitizer and UBSan
   coverage                Run all native tests and generate coverage
   format                  Format C++ files
   check-format            Report unformatted C++ files without changing them
@@ -231,7 +232,7 @@ parse_args()
                 ;;
             configure|build|package|all|test|clean|deps|format|check-format|lint|fix|include-fix|\
             test-unit|test-integration|test-e2e|test-harness|test-csharp|\
-            test-feature-matrix|coverage)
+            test-feature-matrix|test-sanitizers|coverage)
                 [[ -z "$command" ]] || error "only one command may be specified"
                 command="$1"
                 ;;
@@ -582,6 +583,26 @@ test_feature_matrix()
     done
 }
 
+test_sanitizers()
+{
+    local directory="$BUILD_ROOT/sanitizers"
+    "$clean" && remove_generated "$directory"
+    local -a options=()
+    mapfile -t options < <(feature_options)
+    configure_project "$directory" \
+        -DCMAKE_BUILD_TYPE=Debug \
+        -DUFEEL_BUILD_TESTS=ON \
+        -DUFEEL_ENABLE_SANITIZERS=ON \
+        "${options[@]}"
+    build "$directory"
+    run_with_environment LD_LIBRARY_PATH "$(runtime_path)" \
+        env ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1 \
+        UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+        "LSAN_OPTIONS=suppressions=$ROOT_DIR/tests/sanitizers/lsan.supp" \
+        ctest --test-dir "$directory" --label-exclude '^hardware$' --output-on-failure \
+        --parallel "$(nproc --ignore=1)"
+}
+
 collect_format_sources()
 {
     local -n collected="$1"
@@ -718,6 +739,7 @@ dispatch()
         test-harness) test_harness ;;
         test-csharp) test_csharp ;;
         test-feature-matrix) test_feature_matrix ;;
+        test-sanitizers) test_sanitizers ;;
         coverage) run_native_tests_with_coverage ;;
         *) error "unsupported command '$command'" ;;
     esac
@@ -734,7 +756,7 @@ case "$command" in
     test) require_commands cmake ctest ;;
     test-harness) require_commands cmake ;;
     test-csharp) require_commands cmake dotnet ;;
-    test-feature-matrix) require_commands cmake ctest ;;
+    test-feature-matrix|test-sanitizers) require_commands cmake ctest ;;
     *) require_commands cmake ;;
 esac
 dispatch

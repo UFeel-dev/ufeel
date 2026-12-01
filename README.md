@@ -122,6 +122,7 @@ The [Dockerfile](docker/Dockerfile) documents the build environment.
 ./build.sh test-harness --adapter cpp  # Build the interactive C++ test harness
 ./build.sh test-csharp                 # Run the C# adapter tests on a packaged build
 ./build.sh test-feature-matrix         # Test every feature configuration
+./build.sh test-sanitizers             # Run the tests with AddressSanitizer and UBSan
 ./build.sh coverage                    # Run native tests and generate coverage
 ```
 
