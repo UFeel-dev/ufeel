@@ -21,6 +21,7 @@ struct Camera
     std::string id;
     std::string name;
     bool isInfrared = false;
+    bool isDefault = false;
 };
 
 struct CameraSelection

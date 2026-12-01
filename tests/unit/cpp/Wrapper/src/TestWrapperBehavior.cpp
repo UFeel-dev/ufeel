@@ -1016,6 +1016,8 @@ TEST(
     EXPECT_STREQ(cameras->cameras[0].id, "/dev/v4l/by-id/usb-Webcam-video-index0");
     EXPECT_STREQ(cameras->cameras[1].name, "IR Camera");
     EXPECT_EQ(cameras->cameras[1].isInfrared, 1);
+    EXPECT_EQ(cameras->cameras[0].isDefault, 1);
+    EXPECT_EQ(cameras->cameras[1].isDefault, 0);
 
     EXPECT_EQ(
         ufeel_select_camera(&test.processor, "/dev/video2", 1280, 720, UFEEL_CAMERA_FORMAT_MJPG),

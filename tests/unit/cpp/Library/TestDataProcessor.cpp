@@ -148,6 +148,7 @@ TEST(
     auto processor = createProcessor(std::move(devices));
 
     ASSERT_EQ(processor.cameras().size(), 1U);
+    EXPECT_TRUE(processor.cameras().at(0).isDefault);
     EXPECT_EQ(
         processor.selectCamera("missing", 0, 0, CameraFormat::Any),
         DataProcessorStatus::InvalidArgument

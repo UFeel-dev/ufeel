@@ -764,6 +764,7 @@ auto Processor::cameras() -> std::vector<Camera>
             .id = camera.id,
             .name = camera.name,
             .isInfrared = camera.isInfrared != 0,
+            .isDefault = camera.isDefault != 0,
         });
     }
     return cameras;

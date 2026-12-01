@@ -102,12 +102,14 @@ typedef enum
 
 /** A video capture device. id stays the same across runs while the camera stays plugged in the same
  * port, name is for display. isInfrared marks a camera with grey formats only, like the infrared
- * camera of many laptops. */
+ * camera of many laptops. isDefault marks the camera of the frame source, used when none is
+ * selected. */
 typedef struct
 {
     char* id;
     char* name;
     int32_t isInfrared;
+    int32_t isDefault;
 } UFeelCamera;
 
 typedef struct

@@ -30,6 +30,7 @@ struct CameraInfo
     std::string name;
     std::string path;
     bool infrared = false;
+    bool isDefault = false;
 };
 
 struct CameraProbe

@@ -41,6 +41,7 @@ namespace UFeel.Interop
         public IntPtr Id;
         public IntPtr Name;
         public int IsInfrared;
+        public int IsDefault;
     }
 
     [StructLayout(LayoutKind.Sequential)]

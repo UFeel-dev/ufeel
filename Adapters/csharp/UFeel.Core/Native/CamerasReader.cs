@@ -35,7 +35,7 @@ namespace UFeel.Native
                 if (id is null || name is null)
                     throw new InvalidOperationException("The native cameras result has a null id or name.");
 
-                cameras[i] = new CameraDevice(id, name, item.IsInfrared != 0);
+                cameras[i] = new CameraDevice(id, name, item.IsInfrared != 0, item.IsDefault != 0);
             }
 
             return cameras;

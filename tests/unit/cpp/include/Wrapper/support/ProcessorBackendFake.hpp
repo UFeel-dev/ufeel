@@ -59,7 +59,10 @@ public:
     std::string pairingCode;
     std::optional<double> variability;
     std::vector<CameraInfo> cameraList{
-        {.id = "/dev/v4l/by-id/usb-Webcam-video-index0", .name = "Webcam", .path = "/dev/video2"},
+        {.id = "/dev/v4l/by-id/usb-Webcam-video-index0",
+         .name = "Webcam",
+         .path = "/dev/video2",
+         .isDefault = true},
         {.id = "/dev/video0", .name = "IR Camera", .path = "/dev/video0", .infrared = true},
     };
     CameraSettings selectedCamera;

@@ -195,7 +195,16 @@ DataProcessor::DataProcessor(
 
 auto DataProcessor::cameras() const -> std::vector<CameraInfo>
 {
-    return cameraLister_();
+    auto cameras = cameraLister_();
+    if (camera_)
+    {
+        const std::string defaultPath = "/dev/video" + std::to_string(cameraIndex_);
+        for (auto& camera : cameras)
+        {
+            camera.isDefault = camera.path == defaultPath;
+        }
+    }
+    return cameras;
 }
 
 auto DataProcessor::selectCamera(

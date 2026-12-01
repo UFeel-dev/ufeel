@@ -102,6 +102,7 @@ auto ufeel_get_cameras_result(
                     return UFEEL_STATUS_INTERNAL_ERROR;
                 }
                 output.isInfrared = camera->infrared ? 1 : 0;
+                output.isDefault = camera->isDefault ? 1 : 0;
                 ++camera;
             }
 
