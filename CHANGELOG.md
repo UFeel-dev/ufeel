@@ -2,6 +2,21 @@
 
 > [<- Back to README](README.md)
 
+## [2.2.0]
+
+### Added
+
+- `ufeel_set_log_callback()`: the library messages go to the host instead of stderr. In the adapters: `UFeelLog.SetHandler` / `ufeel::setLogHandler`.
+- `ufeel_get_create_error()`: why `ufeel_create()` returned NULL. The adapters put it in their creation exception.
+- `UFEEL_STATUS_CAMERA_UNAVAILABLE`: the camera cannot be opened or stopped sending frames. It is reopened, at most once per second, so an unplugged or busy camera comes back without a restart. Adapter snapshots report it in `FrameStatus` / `frameStatus`, with the message "Camera unavailable, reconnecting".
+- `ufeel_set_heart_rate_pairing_code()`: watch packets are accepted only as `CODE:BPM` with this code, from the first watch that sends it. In the adapters: `SetHeartRatePairingCode` / `setHeartRatePairingCode`.
+- Adapter snapshots time each feature: `EmotionsTiming`, `EyeTrackingTiming`, `SpeechToTextTiming` and `HeartRateTiming` hold the capture time of the result and its processing time.
+- `./build.sh test-sanitizers`: the tests with AddressSanitizer and UBSan, run nightly.
+
+### Changed
+
+- The adapter sessions run each due feature separately, so one failing feature no longer drops the results of the others.
+
 ## [2.1.0]
 
 ### Added

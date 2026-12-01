@@ -33,6 +33,17 @@ typedef struct
     uint64_t dataSize;
 } UFeelFrame;
 
+typedef enum
+{
+    UFEEL_LOG_LEVEL_DEBUG = 0,
+    UFEEL_LOG_LEVEL_INFO = 1,
+    UFEEL_LOG_LEVEL_WARNING = 2,
+    UFEEL_LOG_LEVEL_ERROR = 3
+} UFeelLogLevel;
+
+/** level is a UFeelLogLevel value. utf8Message is valid only during the call. */
+typedef void (*UFeelLogCallback)(int32_t level, const char* utf8Message, void* userData);
+
 /** Status returned by functions that can fail. */
 typedef enum
 {
@@ -51,6 +62,7 @@ typedef enum
     UFEEL_STATUS_UNSUPPORTED_FEATURE = 12,
     UFEEL_STATUS_EMOTION_CALIBRATION_FAILED = 13,
     UFEEL_STATUS_EMOTION_PROFILE_FAILED = 14,
+    UFEEL_STATUS_CAMERA_UNAVAILABLE = 15,
 } UFeelStatus;
 
 /** Feature flags for the detectionType parameters and ufeel_get_supported_features(). */
@@ -301,14 +313,24 @@ typedef struct
  * string is static. */
 UFEEL_API const char* ufeel_get_version(void);
 
+/** Sends the library messages to callback instead of stderr, from any thread. NULL restores stderr.
+ * Returns once no call to the previous callback runs, so the callback must not call this function.
+ */
+UFEEL_API void ufeel_set_log_callback(UFeelLogCallback callback, void* userData);
+
 /** Creates a processor. utf8SpeechModelPath may be NULL or empty: speech-to-text then reports
  * UFEEL_STATUS_UNSUPPORTED_FEATURE. frameSource may be NULL for camera 0. Returns NULL if
- * initialization fails, including a video file that cannot be opened. */
+ * initialization fails, including a video file that cannot be opened: ufeel_get_create_error()
+ * tells why. */
 UFEEL_API UFeelProcessor* ufeel_create(
     const char* utf8ModelDirectory,
     const char* utf8SpeechModelPath,
     const UFeelFrameSource* frameSource
 );
+
+/** Returns why the last ufeel_create() call on this thread returned NULL, "" after a success. The
+ * string stays valid until the next ufeel_create() call on this thread. */
+UFEEL_API const char* ufeel_get_create_error(void);
 
 /** Sets features to the UFeelDetectionType flags this processor can run: built into the library
  * and, for speech-to-text, created with a speech model. Requesting other features returns
@@ -330,7 +352,9 @@ ufeel_update_from_frame(UFeelProcessor* processor, int32_t detectionType, const 
 /** Processes the requested features on the frame from the last ufeel_update_frame() or
  * ufeel_set_frame() call, without capturing or copying it. Returns a UFeelStatus code. */
 UFEEL_API int32_t ufeel_update_from_current_frame(UFeelProcessor* processor, int32_t detectionType);
-/** Captures the next camera frame. Returns a UFeelStatus code. */
+/** Captures the next camera frame. Returns a UFeelStatus code: UFEEL_STATUS_CAMERA_UNAVAILABLE
+ * while the camera cannot be opened or stopped sending frames. The camera is then reopened, at most
+ * once per second. */
 UFEEL_API int32_t ufeel_update_frame(UFeelProcessor* processor);
 
 /** Copies frame into processor-owned storage. dataSize must be at least stride * height bytes.
@@ -540,6 +564,12 @@ UFEEL_API void ufeel_free_microphones_result(UFeelMicrophonesResult* microphones
 
 /** Updates heart rate. Returns a UFeelStatus code, including UFEEL_STATUS_NO_HEARTRATE. */
 UFEEL_API int32_t ufeel_update_heart_rate(UFeelProcessor* processor);
+
+/** Accepts watch heart-rate packets only when they carry this code, and only from the first watch
+ * that sends it until it is silent for 10 seconds. NULL or "" accepts every packet. Returns
+ * UFEEL_STATUS_INVALID_ARGUMENT for a code longer than 16 bytes or holding ':'. */
+UFEEL_API int32_t
+ufeel_set_heart_rate_pairing_code(UFeelProcessor* processor, const char* utf8Code);
 
 /** Fetches and returns the current heartrate and its validity status. */
 UFEEL_API int32_t

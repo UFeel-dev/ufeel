@@ -1,6 +1,7 @@
 add_executable(
     run_wrapper_unit_tests
 
+    src/TestLogging.cpp
     src/TestWrapperBehavior.cpp
 
     internal/TestErrorHandling.cpp
@@ -41,6 +42,7 @@ target_link_libraries(
         GTest::gtest_main
         ufeel_wrapper
         ufeel_feature_flags
+        ufeel_log
         "${OPENCV_DIR}/lib/libopencv_core.so"
 )
 

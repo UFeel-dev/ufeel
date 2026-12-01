@@ -192,6 +192,7 @@ TEST(
 )
 {
     EXPECT_EQ(ufeel_create("missing-model-directory", "missing-speech-model", nullptr), nullptr);
+    EXPECT_STRNE(ufeel_get_create_error(), "");
 }
 
 TEST(

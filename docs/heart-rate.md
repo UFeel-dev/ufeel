@@ -17,7 +17,11 @@ sudo firewall-cmd --permanent --add-port=9999/udp && sudo firewall-cmd --reload 
 
 4. Tap **Start** in the watch app and keep the watch on your wrist. The first reading usually takes 10-20 seconds.
 
-The watch sends the BPM as plain text (e.g. `72`) in a UDP packet to port `9999`. There is no authentication or encryption yet: use trusted networks only.
+The watch sends the BPM as plain text in a UDP packet to port `9999`: `72`, or `4821:72` with a pairing code.
+
+### Pairing
+
+After `ufeel_set_heart_rate_pairing_code(processor, "4821")`, only `4821:BPM` packets are read, and only from the first watch that sends one, until it is silent for 10 seconds. Enter the same code in the watch app. Without a code, every packet is read. Packets are not encrypted: anyone on the network can read the code.
 
 ## Dedicated sensor
 
@@ -65,4 +69,5 @@ Always `NoData` with the watch:
 
 - Check that UDP port `9999` is open and both devices are on the same network.
 - If your router blocks broadcast, set `TARGET` to your computer's IP in the watch app.
-- Test the receiver without the watch: `echo 72 | nc -u -w0 127.0.0.1 9999`
+- Check that the watch app holds the pairing code shown by the game.
+- Test the receiver without the watch: `echo 72 | nc -u -w0 127.0.0.1 9999` (`echo 4821:72` with a pairing code)

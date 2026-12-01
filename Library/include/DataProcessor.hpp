@@ -8,9 +8,9 @@
 #include "HeartRate/HeartRateDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "Utils/CameraReader.hpp"
 #include "Utils/FrameSource.hpp"
 #include "opencv2/core/mat.hpp"
-#include "opencv2/videoio.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -47,6 +47,7 @@ enum class DataProcessorStatus : std::uint8_t
     InvalidDetectionType,
     UnsupportedFeature,
     InvalidArgument,
+    CameraUnavailable,
 };
 
 enum class SpeechToTextStatus : std::uint8_t
@@ -66,6 +67,7 @@ struct DataProcessorDevices
 {
     std::function<bool(cv::Mat&)> frameReader;
     FrameSource frameSource;
+    std::unique_ptr<CameraDevice> camera;
     std::unique_ptr<AudioSource> audioSource;
     std::vector<std::unique_ptr<HeartRateSource>> heartRateSources;
 };
@@ -137,6 +139,7 @@ public:
 
     auto updateHeartRate() -> DataProcessorStatus;
     [[nodiscard]] auto getHeartRate() const -> HeartRateResult;
+    auto setHeartRatePairingCode(const std::string& code) -> DataProcessorStatus;
 
     void beginEyeTrackingCalibration();
     [[nodiscard]] auto setEyeTrackingCalibrationTarget(float x, float y) -> bool;
@@ -171,8 +174,8 @@ private:
     void markFrameUnavailable(uint32_t detectionType);
     void processCurrentFrame(uint32_t detectionType);
 
-    cv::VideoCapture cap_;
-    std::function<bool(cv::Mat&)> frameReader_;
+    std::unique_ptr<CameraReader> camera_;
+    std::function<FrameRead(cv::Mat&)> frameReader_;
     cv::Mat frame_;
 
     EmotionResult emotions_;

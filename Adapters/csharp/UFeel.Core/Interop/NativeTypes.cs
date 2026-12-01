@@ -159,6 +159,9 @@ namespace UFeel.Interop
     }
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate void NativeLogCallback(int level, IntPtr message, IntPtr userData);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate void NativeEmotionsResultHandler(IntPtr result);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

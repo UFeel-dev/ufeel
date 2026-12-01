@@ -25,6 +25,7 @@
 #include "ufeel/Model/SpeechToTextResult.hpp"                         // IWYU pragma: export
 #include "ufeel/Model/Status.hpp"                                     // IWYU pragma: export
 #include "ufeel/Native/Error.hpp"                                     // IWYU pragma: export
+#include "ufeel/Native/Log.hpp"                                       // IWYU pragma: export
 #include "ufeel/Native/Processor.hpp"                                 // IWYU pragma: export
 #include "ufeel/Native/Version.hpp"                                   // IWYU pragma: export
 #include "ufeel/Pipeline/Clock.hpp"                                   // IWYU pragma: export

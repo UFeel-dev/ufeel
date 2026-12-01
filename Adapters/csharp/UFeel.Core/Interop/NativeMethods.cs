@@ -17,10 +17,16 @@ namespace UFeel.Interop
         internal static extern IntPtr ufeel_get_version();
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void ufeel_set_log_callback(NativeLogCallback? callback, IntPtr userData);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr ufeel_create(
             [MarshalAs(UnmanagedType.LPUTF8Str)] string modelDirectory,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string? speechModelPath,
             in NativeFrameSource frameSource);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ufeel_get_create_error();
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_get_supported_features(IntPtr processor, out int features);
@@ -210,6 +216,10 @@ namespace UFeel.Interop
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_update_heart_rate(IntPtr processor);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_set_heart_rate_pairing_code(
+            IntPtr processor, [MarshalAs(UnmanagedType.LPUTF8Str)] string? utf8Code);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_get_heart_rate_result(IntPtr processor, IntPtr result);

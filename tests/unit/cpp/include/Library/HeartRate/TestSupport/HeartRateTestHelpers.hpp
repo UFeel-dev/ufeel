@@ -86,12 +86,21 @@ inline auto reserveUdpPort() -> std::uint16_t
 }
 
 inline auto sendHeartRatePacket(
-    std::uint16_t port, const char* data, std::size_t size
+    std::uint16_t port, const char* data, std::size_t size, std::uint32_t sourceAddress = INADDR_ANY
 ) -> bool
 {
     const int socket = ::socket(AF_INET, SOCK_DGRAM, 0);
     if (socket < 0)
     {
+        return false;
+    }
+
+    sockaddr_in source{};
+    source.sin_family = AF_INET;
+    source.sin_addr.s_addr = htonl(sourceAddress);
+    if (::bind(socket, reinterpret_cast<sockaddr*>(&source), sizeof(source)) < 0)
+    {
+        static_cast<void>(::close(socket));
         return false;
     }
 

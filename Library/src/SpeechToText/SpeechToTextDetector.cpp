@@ -2,10 +2,10 @@
 
 #include "SpeechToText/AudioCapture.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "Utils/Log.hpp"
 
 #include <chrono>
 #include <cstdint>
-#include <iostream>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -105,8 +105,9 @@ void SpeechToTextDetector::start()
 
     if (!recognizer_.setSampleRate(audioSource_->sampleRate()))
     {
-        std::cerr << "[SpeechToText] Cannot recognize audio at " << audioSource_->sampleRate()
-                  << " Hz\n";
+        logMessage(
+            LogLevel::Error, "Cannot recognize audio at ", audioSource_->sampleRate(), " Hz"
+        );
         audioSource_->stop();
         running_ = false;
         return;

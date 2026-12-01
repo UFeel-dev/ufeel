@@ -115,7 +115,7 @@ TEST(
 }
 
 TEST(
-    DataProcessorTest, ReportsUnavailableCameraFrames
+    DataProcessorTest, ReportsAnUnavailableCamera
 )
 {
     auto devices = makeDevices();
@@ -125,13 +125,13 @@ TEST(
     const cv::Mat frame(8, 8, CV_8UC3, cv::Scalar(0, 0, 0));
     ASSERT_EQ(processor.setFrame(frame), DataProcessorStatus::Ok);
 
-    EXPECT_EQ(processor.updateFrame(), DataProcessorStatus::FrameUnavailable);
+    EXPECT_EQ(processor.updateFrame(), DataProcessorStatus::CameraUnavailable);
     EXPECT_TRUE(processor.getFrame().empty());
-    EXPECT_EQ(processor.update(Emotions | EyeTracking), DataProcessorStatus::FrameUnavailable);
+    EXPECT_EQ(processor.update(Emotions | EyeTracking), DataProcessorStatus::CameraUnavailable);
     EXPECT_EQ(processor.getEmotions().status, EmotionStatus::FrameUnavailable);
     EXPECT_EQ(processor.getEyeTracking().status, EyeTrackingStatus::FrameUnavailable);
-    EXPECT_EQ(processor.updateEmotions(), DataProcessorStatus::FrameUnavailable);
-    EXPECT_EQ(processor.updateEyeTracking(), DataProcessorStatus::FrameUnavailable);
+    EXPECT_EQ(processor.updateEmotions(), DataProcessorStatus::CameraUnavailable);
+    EXPECT_EQ(processor.updateEyeTracking(), DataProcessorStatus::CameraUnavailable);
 }
 
 TEST(

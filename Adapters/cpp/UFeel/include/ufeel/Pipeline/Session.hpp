@@ -17,6 +17,7 @@
 #include "ufeel/Pipeline/LatestFrameCapture.hpp"
 #include "ufeel/Pipeline/Snapshot.hpp"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -94,12 +95,18 @@ private:
     void checkMicrophones();
     void step(const std::stop_token& stop);
 
+    struct SubmittedFrame
+    {
+        Frame frame;
+        Clock::time_point submittedAt;
+    };
+
     [[nodiscard]] auto captureFrame(const std::stop_token& stop) -> bool;
     [[nodiscard]] auto captureExternalFrame(const std::stop_token& stop) -> Status;
-    [[nodiscard]] auto takeSubmittedFrame() -> std::optional<Frame>;
+    [[nodiscard]] auto takeSubmittedFrame() -> std::optional<SubmittedFrame>;
     [[nodiscard]] auto process(DetectionType due) -> Status;
-    [[nodiscard]] auto update(DetectionType features) -> Status;
     void readResults(DetectionType features);
+    void resetTiming(DetectionType features);
     void resetInactive(DetectionType active);
     void markUnsupported(DetectionType feature);
 
@@ -121,8 +128,11 @@ private:
     EyeTrackingResult eyeTracking_;
     SpeechToTextResult speechToText_;
     HeartRateResult heartRate_;
+    std::array<FeatureTiming, singleDetectionTypes.size()> timings_{};
     DetectionType lastActive_ = DetectionType::None;
     bool frameAvailable_ = false;
+    Status frameStatus_ = Status::InvalidFrame;
+    Clock::time_point frameCapturedAt_;
     std::uint64_t sequence_ = 0;
     std::optional<Clock::time_point> lastMicrophoneCheck_;
 
@@ -132,7 +142,7 @@ private:
 
     std::mutex submittedMutex_;
     std::condition_variable_any frameSubmitted_;
-    std::optional<Frame> submitted_;
+    std::optional<SubmittedFrame> submitted_;
     bool externalFrameSet_ = false;
     std::atomic<bool> speechEnabled_ = false;
     mutable std::mutex microphoneMutex_;

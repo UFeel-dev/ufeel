@@ -11,7 +11,8 @@ Engine-agnostic C# binding for `libufeel_wrapper`. Limited to C# 9 / netstandard
 ## Use
 
 ```csharp
-var processor = new UFeelProcessor(UFeelPackageLayout.FromRoot(packageDirectory)); // camera 0
+UFeelLog.SetHandler((level, message) => Console.WriteLine($"{level}: {message}")); // any thread, null: stderr
+var processor = new UFeelProcessor(UFeelPackageLayout.FromRoot(packageDirectory)); // camera 0, throws with the reason
 // or FrameSource.Camera(1), FrameSource.VideoFile("demo.mp4"), FrameSource.External() with session.SubmitFrame(frame)
 var eyeTrackingProfiles = EyeTrackingCalibrationProfileStore.CreateDefault();
 var emotionProfiles = EmotionCalibrationProfileStore.CreateDefault();
@@ -23,6 +24,8 @@ session.Start();
 
 session.Demand.Request(DetectionType.Emotions); // each frame you read it (or Demand.Pin once)
 EmotionType? dominant = session.Latest.Emotions.Dominant;
+bool cameraLost = session.Latest.FrameStatus == UFeelStatus.CameraUnavailable; // reopened every second
+TimeSpan latency = Clock.Since(session.Latest.EmotionsTiming.CapturedAt); // also ProcessingTime
 
 IReadOnlyList<MicrophoneDevice> microphones = await session.GetMicrophonesAsync();
 await session.SelectMicrophoneAsync(microphones[0].Id); // null: default microphone
@@ -30,6 +33,7 @@ session.MicrophonesChanged += RefreshMicrophoneList; // plugged, unplugged or ne
 await session.ExecuteAsync(p => p.SetSpeechVocabulary(new[] { "ouvre la porte", "allume la lumière" })); // false: no known word
 await session.ExecuteAsync(p => p.SetSpeechClearDelay(TimeSpan.FromSeconds(1)));
 await session.SetSpeechToTextEnabledAsync(true);
+await session.ExecuteAsync(p => p.SetHeartRatePairingCode("4821")); // code entered in the watch app
 await new EyeTrackingCalibration(session, eyeTrackingPresenter, eyeTrackingProfiles).RunAsync(token);
 await new EmotionCalibration(session, emotionPresenter, emotionProfiles).RunAsync(token); // about one minute
 await session.ExecuteAsync(p => p.ClearEmotionCalibration()); // back to the general model

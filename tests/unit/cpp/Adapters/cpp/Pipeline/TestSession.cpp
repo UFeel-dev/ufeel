@@ -11,7 +11,9 @@
 #include "ufeel/Model/FrameSource.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
+#include "ufeel/Model/Status.hpp"
 #include "ufeel/Native/Processor.hpp"
+#include "ufeel/Pipeline/Clock.hpp"
 #include "ufeel/Pipeline/Session.hpp"
 #include "ufeel/Pipeline/Snapshot.hpp"
 
@@ -77,6 +79,53 @@ TEST(
     }));
     EXPECT_FALSE(session.latest()->frameAvailable);
     EXPECT_EQ(session.latest()->emotions.status, ufeel::EmotionStatus::FrameUnavailable);
+}
+
+TEST(
+    SessionTest, ReportsACameraThatCannotBeOpened
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    backend->updateFrameStatus = DataProcessorStatus::CameraUnavailable;
+    ufeel::Session session(std::move(processor));
+    session.demand().pin(ufeel::DetectionType::Emotions);
+
+    session.start();
+
+    ASSERT_TRUE(eventually([&session] -> bool {
+        return session.latest()->message == "Camera unavailable, reconnecting";
+    }));
+    EXPECT_EQ(session.latest()->frameStatus, ufeel::Status::CameraUnavailable);
+    EXPECT_FALSE(session.latest()->frameAvailable);
+
+    backend->frame = cv::Mat(4, 4, CV_8UC3, cv::Scalar::all(10));
+    backend->updateFrameStatus = DataProcessorStatus::Ok;
+    ASSERT_TRUE(eventually([&session] -> bool { return session.latest()->emotions.isValid(); }));
+    EXPECT_EQ(session.latest()->frameStatus, ufeel::Status::Ok);
+}
+
+TEST(
+    SessionTest, TimesEachFeatureFromItsCapture
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    backend->frame = cv::Mat(4, 4, CV_8UC3, cv::Scalar::all(10));
+    ufeel::Session session(std::move(processor));
+    EXPECT_EQ(session.latest()->emotionsTiming.capturedAt, ufeel::Clock::time_point());
+    session.demand().pin(ufeel::DetectionType::Emotions | ufeel::DetectionType::HeartRate);
+    const auto started = ufeel::Clock::now();
+
+    session.start();
+
+    ASSERT_TRUE(eventually([&session] -> bool {
+        const auto latest = session.latest();
+        return latest->emotions.isValid() && latest->heartRate.isValid();
+    }));
+    const auto latest = session.latest();
+    EXPECT_GE(latest->emotionsTiming.capturedAt, started);
+    EXPECT_GE(latest->heartRateTiming.capturedAt, started);
+    EXPECT_GE(latest->emotionsTiming.processingTime, ufeel::Clock::duration::zero());
+    EXPECT_EQ(latest->eyeTrackingTiming.capturedAt, ufeel::Clock::time_point());
 }
 
 TEST(

@@ -166,6 +166,15 @@ set(VOSK_KALDI_LIBRARIES
     "${VOSK_DIR}/lib/openblas/libopenblas-r0.3.20.a"
 )
 
+add_library(ufeel_log STATIC
+    ${LIBRARY_DIR}/src/Utils/Log.cpp
+)
+
+target_include_directories(ufeel_log
+    PUBLIC
+        "${LIBRARY_DIR}/include"
+)
+
 if(UFEEL_ENABLE_EMOTIONS)
     add_library(ufeel_feature_emotions STATIC
         ${LIBRARY_DIR}/src/Emotions/EmotionCalibrationModel.cpp
@@ -215,6 +224,7 @@ endif()
 
 add_library(ufeel_detection_library STATIC
     ${LIBRARY_DIR}/src/DataProcessor.cpp
+    ${LIBRARY_DIR}/src/Utils/CameraReader.cpp
     ${LIBRARY_DIR}/src/Utils/VideoFileReader.cpp
 )
 
@@ -237,6 +247,7 @@ foreach(FEATURE_TARGET IN LISTS UFEEL_FEATURE_TARGETS)
         PUBLIC
             "${LIBRARY_DIR}/include"
     )
+    target_link_libraries(${FEATURE_TARGET} PUBLIC ufeel_log)
     target_include_directories(${FEATURE_TARGET}
         SYSTEM PUBLIC
             "${OPENCV_DIR}/include/opencv4"
@@ -266,6 +277,7 @@ target_link_libraries(ufeel_detection_library
         "${OPENCV_DIR}/lib/libopencv_core.so"
         "${OPENCV_DIR}/lib/libopencv_videoio.so"
         "${OPENCV_DIR}/lib/libopencv_imgproc.so"
+        ufeel_log
         $<$<BOOL:${UFEEL_ENABLE_EMOTIONS}>:ufeel_feature_emotions>
         $<$<BOOL:${UFEEL_ENABLE_EYE_TRACKING}>:ufeel_feature_eye_tracking>
         $<$<BOOL:${UFEEL_ENABLE_SPEECH_TO_TEXT}>:ufeel_feature_speech_to_text>
@@ -320,6 +332,11 @@ option(UFEEL_ENABLE_COVERAGE "Enable LLVM source-based coverage" OFF)
 
 if(UFEEL_ENABLE_COVERAGE)
     target_compile_options(ufeel_detection_library PRIVATE
+        -fprofile-instr-generate
+        -fcoverage-mapping
+    )
+
+    target_compile_options(ufeel_log PRIVATE
         -fprofile-instr-generate
         -fcoverage-mapping
     )

@@ -38,10 +38,34 @@ public class UFeelProcessorTests
     }
 
     [Fact]
-    public void MissingVideoFileFailsCreation()
+    public void MissingVideoFileFailsCreationWithTheReason()
     {
-        Assert.Throws<InvalidOperationException>(() => new UFeelProcessor(
-            TestEnvironment.Layout.ModelDirectory, null, FrameSource.VideoFile("missing-video.avi")));
+        List<(UFeelLogLevel Level, string Message)> messages = new();
+        UFeelLog.SetHandler((level, message) => messages.Add((level, message)));
+        try
+        {
+            InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => new UFeelProcessor(
+                TestEnvironment.Layout.ModelDirectory, null, FrameSource.VideoFile("missing-video.avi")));
+
+            Assert.Contains("Cannot open the video file 'missing-video.avi'", error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            UFeelLog.SetHandler(null);
+        }
+
+        Assert.Contains(messages, m => m.Level == UFeelLogLevel.Error && m.Message.StartsWith("ufeel_create failed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void HeartRatePairingCodesAreValidated()
+    {
+        using UFeelProcessor processor = TestEnvironment.ExternalProcessor();
+
+        processor.SetHeartRatePairingCode("4821");
+        processor.SetHeartRatePairingCode(null);
+        UFeelException error = Assert.Throws<UFeelException>(() => processor.SetHeartRatePairingCode("48:21"));
+        Assert.Equal(UFeelStatus.InvalidArgument, error.Status);
     }
 
     [Fact]

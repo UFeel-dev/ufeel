@@ -70,6 +70,7 @@ public:
 
     virtual auto updateHeartRate() -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getHeartRate() const -> HeartRateResult = 0;
+    virtual auto setHeartRatePairingCode(const std::string& code) -> DataProcessorStatus = 0;
 
     virtual void beginEyeTrackingCalibration() = 0;
     [[nodiscard]] virtual auto setEyeTrackingCalibrationTarget(float x, float y) -> bool = 0;
@@ -117,6 +118,8 @@ constexpr auto toUFeelStatus(
         return UFEEL_STATUS_INVALID_ARGUMENT;
     case DataProcessorStatus::UnsupportedFeature:
         return UFEEL_STATUS_UNSUPPORTED_FEATURE;
+    case DataProcessorStatus::CameraUnavailable:
+        return UFEEL_STATUS_CAMERA_UNAVAILABLE;
     }
 
     return UFEEL_STATUS_INTERNAL_ERROR;

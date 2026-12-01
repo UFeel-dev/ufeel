@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -31,6 +32,16 @@ HeartRateSensorDetector::HeartRateSensorDetector(
 )
     : sources_(std::move(sources))
 {
+}
+
+void HeartRateSensorDetector::setPairingCode(
+    std::string_view code
+)
+{
+    for (const auto& source : sources_)
+    {
+        source->setPairingCode(code);
+    }
 }
 
 auto HeartRateSensorDetector::process() const -> HeartRateResult

@@ -20,7 +20,12 @@ namespace UFeel
             EmotionResult emotions,
             EyeTrackingResult eyeTracking,
             SpeechToTextResult speechToText,
-            HeartRateResult heartRate)
+            HeartRateResult heartRate,
+            UFeelStatus frameStatus = UFeelStatus.InvalidFrame,
+            FeatureTiming emotionsTiming = default,
+            FeatureTiming eyeTrackingTiming = default,
+            FeatureTiming speechToTextTiming = default,
+            FeatureTiming heartRateTiming = default)
         {
             Sequence = sequence;
             FrameAvailable = frameAvailable;
@@ -29,11 +34,19 @@ namespace UFeel
             EyeTracking = eyeTracking;
             SpeechToText = speechToText;
             HeartRate = heartRate;
+            FrameStatus = frameStatus;
+            EmotionsTiming = emotionsTiming;
+            EyeTrackingTiming = eyeTrackingTiming;
+            SpeechToTextTiming = speechToTextTiming;
+            HeartRateTiming = heartRateTiming;
         }
 
         public long Sequence { get; }
 
         public bool FrameAvailable { get; }
+
+        /// <summary>Gets <see cref="UFeelStatus.Ok"/>, <see cref="UFeelStatus.InvalidFrame"/> or <see cref="UFeelStatus.CameraUnavailable"/>.</summary>
+        public UFeelStatus FrameStatus { get; }
 
         /// <summary>Gets the status message, null when the last step succeeded.</summary>
         public string? Message { get; }
@@ -45,5 +58,10 @@ namespace UFeel
 
         public SpeechToTextResult SpeechToText { get; }
         public HeartRateResult HeartRate { get; }
+
+        public FeatureTiming EmotionsTiming { get; }
+        public FeatureTiming EyeTrackingTiming { get; }
+        public FeatureTiming SpeechToTextTiming { get; }
+        public FeatureTiming HeartRateTiming { get; }
     }
 }

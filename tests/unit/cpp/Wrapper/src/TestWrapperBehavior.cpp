@@ -165,6 +165,8 @@ TEST(
 
     test.backend->updateFrameStatus = DataProcessorStatus::FrameUnavailable;
     EXPECT_EQ(ufeel_update_frame(&test.processor), UFEEL_STATUS_INVALID_FRAME);
+    test.backend->updateFrameStatus = DataProcessorStatus::CameraUnavailable;
+    EXPECT_EQ(ufeel_update_frame(&test.processor), UFEEL_STATUS_CAMERA_UNAVAILABLE);
     test.backend->setFrameStatus = DataProcessorStatus::InvalidFrame;
     EXPECT_EQ(ufeel_set_frame(&test.processor, &frame), UFEEL_STATUS_INVALID_FRAME);
     test.backend->setFrameStatus = DataProcessorStatus::Ok;

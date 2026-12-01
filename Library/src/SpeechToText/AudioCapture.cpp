@@ -2,6 +2,7 @@
 
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/PulseSources.hpp"
+#include "Utils/Log.hpp"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +10,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <iostream>
 #include <optional>
 #include <portaudio.h>
 #include <string>
@@ -63,7 +63,7 @@ auto AudioCapture::initialize() -> bool
 
     if (error != paNoError)
     {
-        std::cerr << "[AudioCapture] Pa_Initialize failed: " << Pa_GetErrorText(error) << '\n';
+        logMessage(LogLevel::Error, "Pa_Initialize failed: ", Pa_GetErrorText(error));
 
         return false;
     }
@@ -293,8 +293,9 @@ auto AudioCapture::findInputDevice() const -> std::optional<Device>
             return *selected;
         }
 
-        std::cerr << "[AudioCapture] Microphone \"" << selectedId_
-                  << "\" not found, using the default one\n";
+        logMessage(
+            LogLevel::Warning, "Microphone \"", selectedId_, "\" not found, using the default one"
+        );
     }
 
     return devices_.fallback;
@@ -352,13 +353,21 @@ auto AudioCapture::openStream() -> bool
 
     if (!device.has_value())
     {
-        std::cerr << "[AudioCapture] No compatible input device found\n";
+        logMessage(LogLevel::Error, "No compatible input device found");
 
         return false;
     }
 
-    std::clog << "[AudioCapture] Capturing from " << device->microphone.name << " ("
-              << device->format.channelCount << " ch, " << device->format.sampleRate << " Hz)\n";
+    logMessage(
+        LogLevel::Info,
+        "Capturing from ",
+        device->microphone.name,
+        " (",
+        device->format.channelCount,
+        " ch, ",
+        device->format.sampleRate,
+        " Hz)"
+    );
 
     PaStreamParameters inputParameters{};
     inputParameters.device = device->index;
@@ -379,7 +388,7 @@ auto AudioCapture::openStream() -> bool
 
     if (error != paNoError)
     {
-        std::cerr << "[AudioCapture] Pa_OpenStream failed: " << Pa_GetErrorText(error) << '\n';
+        logMessage(LogLevel::Error, "Pa_OpenStream failed: ", Pa_GetErrorText(error));
 
         stream_ = nullptr;
         return false;
@@ -420,7 +429,7 @@ auto AudioCapture::start() -> bool
 
         wakeCounter_.notify_all();
 
-        std::cerr << "[AudioCapture] Pa_StartStream failed: " << Pa_GetErrorText(error) << '\n';
+        logMessage(LogLevel::Error, "Pa_StartStream failed: ", Pa_GetErrorText(error));
 
         closeStream();
 
@@ -449,7 +458,7 @@ void AudioCapture::stop()
 
         if (error != paNoError)
         {
-            std::cerr << "[AudioCapture] Pa_StopStream failed: " << Pa_GetErrorText(error) << '\n';
+            logMessage(LogLevel::Warning, "Pa_StopStream failed: ", Pa_GetErrorText(error));
         }
     }
 

@@ -18,7 +18,8 @@ target_link_libraries(my_app PRIVATE ufeel::ufeel)
 ```cpp
 #include "ufeel/UFeel.hpp"
 
-ufeel::Processor processor(ufeel::PackageLayout::fromRoot(packageDirectory, ufeel::SpeechLanguage::English)); // camera 0
+ufeel::setLogHandler([](ufeel::LogLevel level, std::string_view message) { /* any thread */ }); // empty: stderr
+ufeel::Processor processor(ufeel::PackageLayout::fromRoot(packageDirectory, ufeel::SpeechLanguage::English)); // camera 0, throws with the reason
 // or ufeel::FrameSource::videoFile("demo.mp4"), ufeel::FrameSource::external() with session.submitFrame(frame)
 const auto eyeTrackingProfiles = ufeel::EyeTrackingCalibrationProfileStore::createDefault();
 const auto emotionProfiles = ufeel::EmotionCalibrationProfileStore::createDefault();
@@ -30,11 +31,14 @@ session.start();
 
 session.demand().request(ufeel::DetectionType::Emotions); // each frame you read it (or demand().pin once)
 std::optional<ufeel::Emotion> dominant = session.latest()->emotions.dominant();
+const bool cameraLost = session.latest()->frameStatus == ufeel::Status::CameraUnavailable; // reopened every second
+const auto latency = ufeel::Clock::now() - session.latest()->emotionsTiming.capturedAt; // also processingTime
 
 std::vector<ufeel::Microphone> microphones = session.microphones().get();
 session.selectMicrophone(microphones.at(0).id); // "": default microphone
 session.execute([](ufeel::Processor& processor) { return processor.setSpeechVocabulary({"turn on the light"}); });
 session.setSpeechToTextEnabled(true);
+session.execute([](ufeel::Processor& processor) { processor.setHeartRatePairingCode("4821"); }); // code entered in the watch app
 
 ufeel::EyeTrackingCalibration eyeTrackingCalibration(session, eyeTrackingPresenter, &eyeTrackingProfiles);
 eyeTrackingCalibration.start();

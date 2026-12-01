@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 enum class HeartRateSourceType : std::uint8_t
@@ -37,6 +38,8 @@ public:
 
     [[nodiscard]]
     auto process() const -> HeartRateResult;
+
+    void setPairingCode(std::string_view code);
 
 private:
 

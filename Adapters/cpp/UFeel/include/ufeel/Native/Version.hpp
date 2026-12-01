@@ -8,7 +8,7 @@ namespace ufeel
 {
 
 /** The native library version this adapter was written for. */
-inline constexpr std::string_view requiredNativeVersion = "2.1.0";
+inline constexpr std::string_view requiredNativeVersion = "2.2.0";
 
 /** Same major version, and a minor version at least the required one. */
 [[nodiscard]] auto isCompatibleNativeVersion(

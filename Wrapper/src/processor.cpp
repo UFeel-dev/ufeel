@@ -6,6 +6,7 @@
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "Utils/FrameSource.hpp"
+#include "Utils/Log.hpp"
 #include "internal/ErrorHandling.hpp"
 #include "internal/FrameConversion.hpp"
 #include "internal/UFeelProcessor.hpp"
@@ -19,17 +20,20 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <limits>
 #include <memory>
 #include <new>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using ufeel::internal::convertFrame;
 using ufeel::internal::FrameCopyPolicy;
 using ufeel::internal::guarded;
 using ufeel::internal::guardedVoid;
+using ufeel::internal::logFailure;
 using ufeel::internal::toUFeelStatus;
 
 namespace
@@ -216,6 +220,13 @@ public:
         return processor_.getHeartRate();
     }
 
+    auto setHeartRatePairingCode(
+        const std::string& code
+    ) -> DataProcessorStatus override
+    {
+        return processor_.setHeartRatePairingCode(code);
+    }
+
     void beginEyeTrackingCalibration() override
     {
         processor_.beginEyeTrackingCalibration();
@@ -387,7 +398,7 @@ auto tightFrameLayout(
 }
 
 auto toFrameSource(
-    const UFeelFrameSource* source
+    const UFeelFrameSource* source, std::string_view& error
 ) -> std::optional<FrameSource>
 {
     if (source == nullptr)
@@ -400,12 +411,14 @@ auto toFrameSource(
     case UFEEL_FRAME_SOURCE_CAMERA:
         if (source->cameraIndex < 0)
         {
+            error = "The camera index is negative";
             return std::nullopt;
         }
         return FrameSource{.kind = FrameSourceKind::Camera, .cameraIndex = source->cameraIndex};
     case UFEEL_FRAME_SOURCE_VIDEO_FILE:
         if (source->utf8VideoPath == nullptr || source->utf8VideoPath[0] == '\0')
         {
+            error = "The video path is empty";
             return std::nullopt;
         }
         return FrameSource{
@@ -416,8 +429,57 @@ auto toFrameSource(
     case UFEEL_FRAME_SOURCE_EXTERNAL:
         return FrameSource{.kind = FrameSourceKind::External};
     default:
+        error = "Unknown frame source kind";
         return std::nullopt;
     }
+}
+
+auto createError() -> std::string&
+{
+    thread_local std::string error;
+    return error;
+}
+
+auto failCreate(
+    std::string_view reason
+) noexcept -> UFeelProcessor*
+{
+    logFailure("ufeel_create", reason);
+    try
+    {
+        createError().assign(reason);
+    }
+    catch (const std::bad_alloc&)
+    {
+        createError().clear();
+    }
+    return nullptr;
+}
+
+auto createProcessor(
+    const char* utf8ModelDirectory,
+    const char* utf8SpeechModelPath,
+    const UFeelFrameSource* frameSource
+) -> UFeelProcessor*
+{
+    if (utf8ModelDirectory == nullptr || utf8ModelDirectory[0] == '\0')
+    {
+        return failCreate("The model directory is empty");
+    }
+
+    std::string_view error;
+    const auto source = toFrameSource(frameSource, error);
+    if (!source)
+    {
+        return failCreate(error);
+    }
+
+    auto* processor = new (std::nothrow) UFeelProcessor(
+        utf8ModelDirectory,
+        utf8SpeechModelPath != nullptr ? utf8SpeechModelPath : std::string(),
+        *source
+    );
+    return processor != nullptr ? processor : failCreate("Out of memory");
 }
 
 } // namespace
@@ -429,33 +491,48 @@ auto ufeel_get_version() -> const char*
     return UFEEL_VERSION;
 }
 
+void ufeel_set_log_callback(
+    UFeelLogCallback callback, void* userData
+)
+{
+    guardedVoid("ufeel_set_log_callback", [callback, userData] -> void {
+        if (callback == nullptr)
+        {
+            setLogHandler(nullptr);
+            return;
+        }
+
+        setLogHandler([callback, userData](LogLevel level, std::string_view message) -> void {
+            const std::string text(message);
+            callback(static_cast<int32_t>(level), text.c_str(), userData);
+        });
+    });
+}
+
 auto ufeel_create(
     const char* utf8ModelDirectory,
     const char* utf8SpeechModelPath,
     const UFeelFrameSource* frameSource
 ) -> UFeelProcessor*
 {
-    if (utf8ModelDirectory == nullptr || utf8ModelDirectory[0] == '\0')
+    createError().clear();
+    try
     {
-        return nullptr;
+        return createProcessor(utf8ModelDirectory, utf8SpeechModelPath, frameSource);
     }
+    catch (const std::exception& exception)
+    {
+        return failCreate(exception.what());
+    }
+    catch (...)
+    {
+        return failCreate("unknown exception");
+    }
+}
 
-    return guarded(
-        "ufeel_create",
-        static_cast<UFeelProcessor*>(nullptr),
-        [utf8ModelDirectory, utf8SpeechModelPath, frameSource] -> UFeelProcessor* {
-            const auto source = toFrameSource(frameSource);
-            if (!source)
-            {
-                return nullptr;
-            }
-            return new (std::nothrow) UFeelProcessor(
-                utf8ModelDirectory,
-                utf8SpeechModelPath != nullptr ? utf8SpeechModelPath : std::string(),
-                *source
-            );
-        }
-    );
+auto ufeel_get_create_error() -> const char*
+{
+    return createError().c_str();
 }
 
 auto ufeel_get_supported_features(

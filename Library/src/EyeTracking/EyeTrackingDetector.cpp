@@ -6,6 +6,7 @@
 #include "EyeTracking/IrisDetection/IrisLandmark.hpp"
 #include "Utils/FrameChecker.hpp"
 #include "Utils/FrameFormat.hpp"
+#include "Utils/Log.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/matx.hpp"
 #include "opencv2/core/types.hpp"
@@ -16,7 +17,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <iostream>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -272,8 +272,7 @@ void EyeTrackingDetector::toggleEyeTrackingDetection(
         resetTracking();
         landmarkProvider_->resetTracking();
     }
-    std::cout << "[EyeTrackingDetector] eye tracking detection " << (state ? "enabled" : "disabled")
-              << '\n';
+    logMessage(LogLevel::Debug, state ? "Eye tracking enabled" : "Eye tracking disabled");
 }
 
 void EyeTrackingDetector::setHeadWeight(

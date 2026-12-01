@@ -5,6 +5,7 @@
 #include "Emotions/EmotionResult.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/SpeechToTextDetector.hpp"
+#include "Utils/CameraReader.hpp"
 #include "Utils/FrameSource.hpp"
 #include "Utils/VideoFileReader.hpp"
 #if UFEEL_ENABLE_EYE_TRACKING
@@ -17,12 +18,11 @@
 #endif
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <iostream>
 #include <memory>
 #include <opencv2/core/mat.hpp>
-#include <opencv2/videoio.hpp>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -78,6 +78,13 @@ auto requireFrameReader(
     return frameReader;
 }
 
+auto toFrameRead(
+    bool read
+) -> FrameRead
+{
+    return read ? FrameRead::Frame : FrameRead::NoFrame;
+}
+
 } // namespace
 
 DataProcessor::DataProcessor(
@@ -116,8 +123,7 @@ DataProcessor::DataProcessor(
     const std::string& speechModelPath,
     DataProcessorDevices devices
 )
-    : frameReader_(std::move(devices.frameReader))
-    , supportedDetections_(kSupportedDetectionMask)
+    : supportedDetections_(kSupportedDetectionMask)
 {
 #if UFEEL_ENABLE_EMOTIONS
     emotionDetector_ = std::make_unique<EmotionDetector>(modelDirectory);
@@ -148,8 +154,11 @@ DataProcessor::DataProcessor(
             : std::make_unique<HeartRateSensorDetector>(std::move(devices.heartRateSources));
 #endif
 
-    if (frameReader_)
+    if (devices.frameReader)
     {
+        frameReader_ = [reader = std::move(devices.frameReader)](cv::Mat& frame) -> FrameRead {
+            return toFrameRead(reader(frame));
+        };
         return;
     }
 
@@ -157,20 +166,19 @@ DataProcessor::DataProcessor(
     switch (source.kind)
     {
     case FrameSourceKind::Camera:
-        if (!cap_.open(source.cameraIndex))
-        {
-            std::cerr << "[ERROR] Cannot open camera capture_id=" << source.cameraIndex << "\n";
-        }
-        frameReader_ = [this](cv::Mat& frame) -> bool { return cap_.read(frame); };
+        camera_ = std::make_unique<CameraReader>(source.cameraIndex, std::move(devices.camera));
+        frameReader_ = [this](cv::Mat& frame) -> FrameRead { return camera_->read(frame); };
         break;
     case FrameSourceKind::VideoFile: {
         auto reader = std::make_shared<VideoFileReader>(source.videoPath, source.loop);
-        frameReader_ = [reader](cv::Mat& frame) -> bool { return reader->read(frame); };
+        frameReader_ = [reader](cv::Mat& frame) -> FrameRead {
+            return toFrameRead(reader->read(frame));
+        };
         break;
     }
     case FrameSourceKind::External:
         externalFrames_ = true;
-        frameReader_ = [](cv::Mat&) -> bool { return false; };
+        frameReader_ = [](cv::Mat&) -> FrameRead { return FrameRead::NoFrame; };
         break;
     }
 }
@@ -183,10 +191,12 @@ auto DataProcessor::updateFrame() -> DataProcessorStatus
     }
 
     cv::Mat capturedFrame;
-    if (!frameReader_(capturedFrame) || capturedFrame.empty())
+    const auto read = frameReader_(capturedFrame);
+    if (read != FrameRead::Frame || capturedFrame.empty())
     {
         frame_.release();
-        return DataProcessorStatus::FrameUnavailable;
+        return read == FrameRead::CameraUnavailable ? DataProcessorStatus::CameraUnavailable
+                                                    : DataProcessorStatus::FrameUnavailable;
     }
 
     frame_ = std::move(capturedFrame);
@@ -781,6 +791,24 @@ auto DataProcessor::getHeartRate() const -> HeartRateResult
     return heartRate_;
 }
 
+auto DataProcessor::setHeartRatePairingCode(
+    [[maybe_unused]] const std::string& code
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_HEART_RATE
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    constexpr std::size_t kMaxPairingCodeLength = 16;
+    if (code.size() > kMaxPairingCodeLength || code.contains(':'))
+    {
+        return DataProcessorStatus::InvalidArgument;
+    }
+
+    heartRateSensorDetector_->setPairingCode(code);
+    return DataProcessorStatus::Ok;
+#endif
+}
+
 void DataProcessor::toggleSpeechToText(
     bool state
 )
@@ -803,13 +831,7 @@ void DataProcessor::toggleSpeechToText(
 #endif
 }
 
-DataProcessor::~DataProcessor()
-{
-    if (cap_.isOpened())
-    {
-        cap_.release();
-    }
-}
+DataProcessor::~DataProcessor() = default;
 
 auto DataProcessor::setSpeechVocabulary(
     [[maybe_unused]] const std::vector<std::string>& phrases

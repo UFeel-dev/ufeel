@@ -55,6 +55,7 @@ public:
     std::string selectedMicrophone = "none";
     bool microphonesChanged = false;
     HeartRateResult heartRate{.bpm = 73, .status = HeartRateStatus::Valid};
+    std::string pairingCode;
     EyeTrackingCalibrationProgress eyeTrackingCalibrationProgress{
         .targetsWithEnoughSamples = 2,
         .targetCount = 3,
@@ -350,6 +351,15 @@ public:
     {
         throwIfEnabled(throwOnHeartRate);
         return heartRate;
+    }
+
+    auto setHeartRatePairingCode(
+        const std::string& code
+    ) -> DataProcessorStatus override
+    {
+        throwIfEnabled(throwOnHeartRate);
+        pairingCode = code;
+        return heartRateStatus;
     }
 
     void beginEyeTrackingCalibration() override

@@ -69,6 +69,22 @@ TEST(
 }
 
 TEST(
+    ProcessorTest, ForwardsTheHeartRatePairingCode
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    processor.setHeartRatePairingCode("4821");
+    EXPECT_EQ(backend->pairingCode, "4821");
+
+    backend->heartRateStatus = DataProcessorStatus::InvalidArgument;
+    EXPECT_EQ(
+        errorStatus([&processor] -> void { processor.setHeartRatePairingCode("4:8"); }),
+        ufeel::Status::InvalidArgument
+    );
+}
+
+TEST(
     ProcessorTest, ReturnsUpdateStatuses
 )
 {

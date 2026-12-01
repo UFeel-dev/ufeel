@@ -34,7 +34,10 @@ namespace UFeel
             FrameSource = frameSource ?? FrameSource.Camera();
             handle = Create(modelDirectory, speechModelPath, FrameSource);
             if (handle == IntPtr.Zero)
-                throw new InvalidOperationException("Failed to create the native UFeel processor: check the models and the frame source.");
+            {
+                string reason = Marshal.PtrToStringUTF8(NativeMethods.ufeel_get_create_error()) ?? string.Empty;
+                throw new InvalidOperationException($"Failed to create the native UFeel processor: {reason}.");
+            }
 
             try
             {
@@ -204,6 +207,17 @@ namespace UFeel
             UFeelException.ThrowIfFailed(
                 (UFeelStatus)NativeMethods.ufeel_set_speech_clear_delay(Handle, (int)delay.TotalMilliseconds),
                 "set the speech clear delay");
+        }
+
+        /// <summary>
+        /// Accepts watch heart-rate packets only with this code, from the first watch that sends it.
+        /// Null or empty accepts every packet. At most 16 bytes, without ':'.
+        /// </summary>
+        public void SetHeartRatePairingCode(string? code)
+        {
+            UFeelException.ThrowIfFailed(
+                (UFeelStatus)NativeMethods.ufeel_set_heart_rate_pairing_code(Handle, code),
+                "set the heart-rate pairing code");
         }
 
         public void SetEyeTrackingHeadWeight(float weight)

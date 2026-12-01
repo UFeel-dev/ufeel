@@ -89,6 +89,7 @@ constexpr auto isKnown(
     case Status::UnsupportedFeature:
     case Status::EmotionCalibrationFailed:
     case Status::EmotionProfileFailed:
+    case Status::CameraUnavailable:
         return true;
     }
     return false;
@@ -324,11 +325,7 @@ auto createNative(
     auto* handle = ufeel_create(models.c_str(), toUtf8(speechModelPath).c_str(), &source);
     if (handle == nullptr)
     {
-        throw Error(
-            Status::InternalError,
-            "create the native processor",
-            "the models in " + models + " or the frame source could not be loaded"
-        );
+        throw Error(Status::InternalError, "create the native processor", ufeel_get_create_error());
     }
     return handle;
 }
@@ -679,6 +676,15 @@ auto Processor::setSpeechVocabulary(
     }
     throwUnless(status, operation);
     return true;
+}
+
+void Processor::setHeartRatePairingCode(
+    const std::string& code
+)
+{
+    require(
+        ufeel_set_heart_rate_pairing_code(handle(), code.c_str()), "set the heart-rate pairing code"
+    );
 }
 
 void Processor::setSpeechClearDelay(
