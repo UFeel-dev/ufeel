@@ -301,7 +301,7 @@ runtime_path()
         paths+=("$package_directory/dependencies")
     else
         paths+=(
-            "$ROOT_DIR/3rdparty/opencv/lib"
+            "$ROOT_DIR/3rdparty/linux/opencv/lib"
             "$(dependencies_prefix)/lib"
         )
     fi

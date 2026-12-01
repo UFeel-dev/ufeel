@@ -1,6 +1,6 @@
-[submodule "3rdparty/cpr"]
-	path = 3rdparty/cpr
-	url = https://github.com/libcpr/cpr.git
-[submodule "3rdparty/portaudio"]
-	path = 3rdparty/portaudio
-	url = https://github.com/PortAudio/portaudio.git
+[submodule "3rdparty/linux/cpr"]
+	path = 3rdparty/linux/cpr
+	url = https://github.com/libcpr/cpr
+[submodule "3rdparty/linux/portaudio"]
+	path = 3rdparty/linux/portaudio
+	url = https://github.com/PortAudio/portaudio

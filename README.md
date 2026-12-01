@@ -47,7 +47,9 @@ Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Dock
 4. Open a shell in the container (the repository is mounted at `/mnt`), then build and test:
 
    ```bash
-   ./docker/run.sh
+   ./docker/linux/run.sh # to run in a Linux environment
+   ./docker/windows/run.sh # to run in Windows environment
+
    ./build.sh all    # in the container: builds the library into package/release
    ./build.sh test   # in the container: every test that needs no camera or microphone
    ```

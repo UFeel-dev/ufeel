@@ -52,7 +52,7 @@ if(ENABLE_CLANG_TIDY)
     endif()
 endif()
 
-set(THIRDPARTY_DIR "${CMAKE_SOURCE_DIR}/3rdparty")
+set(THIRDPARTY_DIR "${CMAKE_SOURCE_DIR}/3rdparty/linux")
 set(LIBRARY_DIR "${CMAKE_SOURCE_DIR}/Library")
 set(WRAPPER_DIR "${CMAKE_SOURCE_DIR}/Wrapper")
 set(MODELS_DIR "${CMAKE_SOURCE_DIR}/models")
