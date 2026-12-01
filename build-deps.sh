@@ -151,6 +151,7 @@ build_cpr()
         -DENABLE_CURL_MANUAL=OFF
     run cmake --build "$build_directory/cpr" --parallel
     run cmake --install "$build_directory/cpr" --prefix "$prefix"
+    run install -D -m 644 "$curl_directory/COPYING" "$prefix/share/licenses/curl/COPYING"
 }
 
 build_portaudio()

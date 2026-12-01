@@ -14,6 +14,7 @@
 - `ufeel_set_heart_rate_pairing_code()`: watch packets are accepted only as `CODE:BPM` with this code, from the first watch that sends it. In the adapters: `SetHeartRatePairingCode` / `setHeartRatePairingCode`.
 - Adapter snapshots time each feature: `EmotionsTiming`, `EyeTrackingTiming`, `SpeechToTextTiming` and `HeartRateTiming` hold the capture time of the result and its processing time.
 - `./build.sh test-sanitizers`: the tests with AddressSanitizer and UBSan, run nightly.
+- The package ships `LICENSE`, `THIRD_PARTY_NOTICES.md` and the third-party licenses in `licenses/`.
 
 ### Changed
 
