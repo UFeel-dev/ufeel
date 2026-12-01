@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <new>
+#include <optional>
 #include <string>
 
 using ufeel::internal::guarded;
@@ -39,6 +40,26 @@ auto toUFeelHeartRateStatus(
 } // namespace
 
 extern "C" {
+
+auto ufeel_get_heart_rate_variability(
+    UFeelProcessor* processor, float* rmssdMilliseconds
+) -> int32_t
+{
+    return guardedFeature<HeartRate>(
+        "ufeel_get_heart_rate_variability",
+        processor,
+        rmssdMilliseconds != nullptr,
+        [rmssdMilliseconds](ufeel::internal::ProcessorBackend& backend) -> int32_t {
+            const auto variability = backend.getHeartRateVariability();
+            if (!variability)
+            {
+                return UFEEL_STATUS_NO_HEARTRATE;
+            }
+            *rmssdMilliseconds = static_cast<float>(*variability);
+            return UFEEL_STATUS_OK;
+        }
+    );
+}
 
 auto ufeel_set_heart_rate_pairing_code(
     UFeelProcessor* processor, const char* utf8Code

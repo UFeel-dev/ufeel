@@ -18,6 +18,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -147,6 +148,7 @@ public:
     auto updateHeartRate() -> DataProcessorStatus;
     [[nodiscard]] auto getHeartRate() const -> HeartRateResult;
     auto setHeartRatePairingCode(const std::string& code) -> DataProcessorStatus;
+    [[nodiscard]] auto getHeartRateVariability() const -> std::optional<double>;
 
     void beginEyeTrackingCalibration();
     [[nodiscard]] auto setEyeTrackingCalibrationTarget(float x, float y) -> bool;

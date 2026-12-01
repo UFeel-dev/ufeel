@@ -632,9 +632,17 @@ auto Processor::heartRate() -> HeartRateResult
     UFeelHeartRateResult native{};
     require(ufeel_get_heart_rate_result(handle(), &native), operation, Status::NoHeartRate);
 
+    float rmssd = 0.0F;
+    const Status variability = checkStatus(
+        ufeel_get_heart_rate_variability(handle(), &rmssd), "retrieve the heart-rate variability"
+    );
+    throwUnless(variability, "retrieve the heart-rate variability", Status::NoHeartRate);
+
     return {
         .status = toKnown<HeartRateStatus>(native.status, operation, "heart-rate status"),
         .bpm = native.bpm,
+        .variabilityMilliseconds =
+            variability == Status::Ok ? std::optional<float>(rmssd) : std::nullopt,
     };
 }
 

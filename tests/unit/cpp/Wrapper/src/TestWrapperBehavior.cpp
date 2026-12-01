@@ -1031,3 +1031,19 @@ TEST(
     EXPECT_EQ(ufeel_get_cameras_result(nullptr, cameras.get()), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(cameras->count, 0);
 }
+
+TEST(
+    WrapperBehaviorTest, ReportsTheHeartRateVariability
+)
+{
+    TestProcessor test;
+    float rmssd = 0.0F;
+
+    EXPECT_EQ(ufeel_get_heart_rate_variability(&test.processor, &rmssd), UFEEL_STATUS_NO_HEARTRATE);
+    test.backend->variability = 38.5;
+    EXPECT_EQ(ufeel_get_heart_rate_variability(&test.processor, &rmssd), UFEEL_STATUS_OK);
+    EXPECT_FLOAT_EQ(rmssd, 38.5F);
+    EXPECT_EQ(
+        ufeel_get_heart_rate_variability(&test.processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+}

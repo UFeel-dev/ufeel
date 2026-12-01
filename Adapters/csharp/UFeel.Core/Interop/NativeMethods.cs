@@ -231,6 +231,9 @@ namespace UFeel.Interop
         internal static extern int ufeel_update_heart_rate(IntPtr processor);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_get_heart_rate_variability(IntPtr processor, out float rmssdMilliseconds);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_set_heart_rate_pairing_code(
             IntPtr processor, [MarshalAs(UnmanagedType.LPUTF8Str)] string? utf8Code);
 

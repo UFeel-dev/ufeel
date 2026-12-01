@@ -86,6 +86,17 @@ TEST(
 }
 
 TEST(
+    ProcessorTest, ReadsTheHeartRateVariabilityWhenTheSourceGivesIt
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    EXPECT_FALSE(processor.heartRate().variabilityMilliseconds.has_value());
+    backend->variability = 41.0;
+    EXPECT_FLOAT_EQ(processor.heartRate().variabilityMilliseconds.value_or(0.0F), 41.0F);
+}
+
+TEST(
     ProcessorTest, ListsAndSelectsCameras
 )
 {

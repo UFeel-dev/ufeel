@@ -25,6 +25,7 @@
 #include <functional>
 #include <memory>
 #include <opencv2/core/mat.hpp>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -836,6 +837,15 @@ auto DataProcessor::updateHeartRate() -> DataProcessorStatus
 auto DataProcessor::getHeartRate() const -> HeartRateResult
 {
     return heartRate_;
+}
+
+auto DataProcessor::getHeartRateVariability() const -> std::optional<double>
+{
+#if !UFEEL_ENABLE_HEART_RATE
+    return std::nullopt;
+#else
+    return heartRateSensorDetector_->variability();
+#endif
 }
 
 auto DataProcessor::setHeartRatePairingCode(

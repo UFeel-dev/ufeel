@@ -240,6 +240,11 @@ public:
         return processor_.setHeartRatePairingCode(code);
     }
 
+    [[nodiscard]] auto getHeartRateVariability() const -> std::optional<double> override
+    {
+        return processor_.getHeartRateVariability();
+    }
+
     void beginEyeTrackingCalibration() override
     {
         processor_.beginEyeTrackingCalibration();

@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -56,6 +57,7 @@ public:
     bool microphonesChanged = false;
     HeartRateResult heartRate{.bpm = 73, .status = HeartRateStatus::Valid};
     std::string pairingCode;
+    std::optional<double> variability;
     std::vector<CameraInfo> cameraList{
         {.id = "/dev/v4l/by-id/usb-Webcam-video-index0", .name = "Webcam", .path = "/dev/video2"},
         {.id = "/dev/video0", .name = "IR Camera", .path = "/dev/video0", .infrared = true},
@@ -371,6 +373,11 @@ public:
     {
         throwIfEnabled(throwOnHeartRate);
         return heartRate;
+    }
+
+    [[nodiscard]] auto getHeartRateVariability() const -> std::optional<double> override
+    {
+        return variability;
     }
 
     auto setHeartRatePairingCode(

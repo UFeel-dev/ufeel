@@ -214,8 +214,14 @@ if(UFEEL_ENABLE_SPEECH_TO_TEXT)
 endif()
 
 if(UFEEL_ENABLE_HEART_RATE)
+    find_package(PkgConfig)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(DBUS IMPORTED_TARGET dbus-1)
+    endif()
     add_library(ufeel_feature_heart_rate STATIC
         ${LIBRARY_DIR}/src/HeartRate/HeartRateDetector.cpp
+        ${LIBRARY_DIR}/src/HeartRate/HeartRateMeasurement.cpp
+        $<$<BOOL:${DBUS_FOUND}>:${LIBRARY_DIR}/src/HeartRate/BleHeartRateSource.cpp>
         ${LIBRARY_DIR}/src/HeartRate/HeartRateSource.cpp
         ${LIBRARY_DIR}/src/HeartRate/SensorHeartRateSource.cpp
         ${LIBRARY_DIR}/src/HeartRate/WatchHeartRateSource.cpp
@@ -327,6 +333,10 @@ if(UFEEL_ENABLE_HEART_RATE)
         PUBLIC
             cpr::cpr
     )
+    target_compile_definitions(ufeel_feature_heart_rate PUBLIC UFEEL_HAS_BLUEZ=$<BOOL:${DBUS_FOUND}>)
+    if(DBUS_FOUND)
+        target_link_libraries(ufeel_feature_heart_rate PRIVATE PkgConfig::DBUS)
+    endif()
 endif()
 
 option(UFEEL_ENABLE_COVERAGE "Enable LLVM source-based coverage" OFF)

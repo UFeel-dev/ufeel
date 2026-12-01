@@ -23,6 +23,15 @@ The watch sends the BPM as plain text in a UDP packet to port `9999`: `72`, or `
 
 After `ufeel_set_heart_rate_pairing_code(processor, "4821")`, only `4821:BPM` packets are read, and only from the first watch that sends one, until it is silent for 10 seconds. Enter the same code in the watch app. Without a code, every packet is read. Packets are not encrypted: anyone on the network can read the code.
 
+## Bluetooth strap or watch
+
+Any device with the standard Heart Rate Service (0x180D): chest straps, arm bands, and watches in heart-rate broadcast mode.
+
+1. Pair it once in the system Bluetooth settings. UFeel does not scan, so other Bluetooth devices (headsets) are not disturbed.
+2. Wear it. UFeel connects to it within a few seconds and reconnects when it comes back in range.
+
+These devices also send the RR intervals (time between beats). `ufeel_get_heart_rate_variability()` gives their RMSSD over the last minute, which drops under stress. Linux builds need `libdbus-1-dev` (Ubuntu) or `dbus-devel` (Fedora): without it, the Bluetooth source is left out.
+
 ## Dedicated sensor
 
 A local HTTP server at `http://localhost:8000` must answer with:
@@ -35,9 +44,10 @@ A local HTTP server at `http://localhost:8000` must answer with:
 
 | Value | Behavior |
 | --- | --- |
-| `Auto` (default) | Uses the sensor if available, otherwise the watch |
+| `Auto` (default) | Uses the sensor if available, otherwise the watch app, otherwise a Bluetooth device |
 | `Sensor` | Dedicated sensor only |
-| `Watch` | Smartwatch only |
+| `Watch` | Smartwatch app only |
+| `Bluetooth` | Bluetooth Heart Rate Service only |
 
 ```cpp
 HeartRateSensorDetector detector(HeartRateSourceType::Watch);

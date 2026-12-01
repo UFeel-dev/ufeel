@@ -60,6 +60,7 @@ endif()
 if(UFEEL_ENABLE_HEART_RATE)
     target_sources(run_library_unit_tests PRIVATE
         HeartRate/TestHeartRateDetector.cpp
+        HeartRate/TestHeartRateMeasurement.cpp
         HeartRate/TestHeartRateSource.cpp
         HeartRate/TestSensorHeartRateSource.cpp
         HeartRate/TestWatchHeartRateSource.cpp

@@ -23,6 +23,7 @@ RUN apt-get update && \
         patchelf \
         libasound2-dev \
         libpulse-dev \
+        libdbus-1-dev \
         && \
     rm -rf /var/lib/apt/lists/*
 

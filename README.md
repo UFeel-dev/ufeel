@@ -77,7 +77,7 @@ Manual builds are supported but require compatible versions of all third-party d
 - Linux x86-64
 - GLIBC >= 2.35
 - libstdc++ providing GLIBCXX_3.4.30
-- ALSA and PulseAudio development libraries (`libasound2-dev`, `libpulse-dev`)
+- ALSA and PulseAudio development libraries (`libasound2-dev`, `libpulse-dev`), and D-Bus (`libdbus-1-dev`) for Bluetooth heart rate
 - .NET SDK 10.0
 - X11 and OpenGL development libraries (C++ test harness)
 - Clang >= 22.0
@@ -90,7 +90,7 @@ Manual builds are supported but require compatible versions of all third-party d
 - IWYU >= 0.26
 - act  => 0.2.97
 
-The native package still relies on some operating-system libraries, including glibc, libstdc++, the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server) and other system dependencies.
+The native package still relies on some operating-system libraries, including glibc, libstdc++, the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server), D-Bus (`libdbus-1.so.3`, BlueZ for Bluetooth heart rate) and other system dependencies.
 
 The [Dockerfile](docker/Dockerfile) documents the build environment.
 

@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string_view>
 
 struct HeartRateResult
@@ -34,6 +35,11 @@ public:
         std::string_view /*code*/
     )
     {
+    }
+
+    [[nodiscard]] virtual auto variability() const -> std::optional<double>
+    {
+        return std::nullopt;
     }
 };
 

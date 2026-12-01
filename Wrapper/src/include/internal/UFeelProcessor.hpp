@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -75,6 +76,7 @@ public:
     virtual auto updateHeartRate() -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getHeartRate() const -> HeartRateResult = 0;
     virtual auto setHeartRatePairingCode(const std::string& code) -> DataProcessorStatus = 0;
+    [[nodiscard]] virtual auto getHeartRateVariability() const -> std::optional<double> = 0;
 
     virtual void beginEyeTrackingCalibration() = 0;
     [[nodiscard]] virtual auto setEyeTrackingCalibrationTarget(float x, float y) -> bool = 0;

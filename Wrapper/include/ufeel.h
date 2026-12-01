@@ -612,6 +612,12 @@ UFEEL_API int32_t ufeel_update_heart_rate(UFeelProcessor* processor);
 UFEEL_API int32_t
 ufeel_set_heart_rate_pairing_code(UFeelProcessor* processor, const char* utf8Code);
 
+/** Sets rmssdMilliseconds to the heart-rate variability (RMSSD of the RR intervals of the last
+ * minute), a stress signal: it drops under stress. Returns UFEEL_STATUS_NO_HEARTRATE when the
+ * current source sends no RR intervals (only Bluetooth straps and watches do) or too few. */
+UFEEL_API int32_t
+ufeel_get_heart_rate_variability(UFeelProcessor* processor, float* rmssdMilliseconds);
+
 /** Fetches and returns the current heartrate and its validity status. */
 UFEEL_API int32_t
 ufeel_get_heart_rate_result(UFeelProcessor* processor, UFeelHeartRateResult* result);
