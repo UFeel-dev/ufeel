@@ -5,6 +5,7 @@
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "Utils/Log.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <dbus/dbus-protocol.h>
@@ -27,9 +28,10 @@ constexpr const char* kBluez = "org.bluez";
 constexpr const char* kProperties = "org.freedesktop.DBus.Properties";
 constexpr std::string_view kHeartRateService = "0000180d-0000-1000-8000-00805f9b34fb";
 constexpr std::string_view kHeartRateMeasurement = "00002a37-0000-1000-8000-00805f9b34fb";
-constexpr int kCallTimeoutMs = 15000;
+constexpr auto kCallTimeout = std::chrono::seconds(15);
 constexpr int kPollMs = 200;
 constexpr auto kRetryWait = std::chrono::seconds(5);
+constexpr auto kMaxConnectWait = std::chrono::seconds(30);
 constexpr auto kResolveTime = std::chrono::seconds(10);
 constexpr auto kSilenceLimit = std::chrono::seconds(10);
 
@@ -54,8 +56,23 @@ struct MessageDeleter
     }
 };
 
+struct PendingCallDeleter
+{
+    void operator()(
+        DBusPendingCall* pending
+    ) const
+    {
+        if (dbus_pending_call_get_completed(pending) == 0)
+        {
+            dbus_pending_call_cancel(pending);
+        }
+        dbus_pending_call_unref(pending);
+    }
+};
+
 using Connection = std::unique_ptr<DBusConnection, ConnectionDeleter>;
 using Message = std::unique_ptr<DBusMessage, MessageDeleter>;
+using PendingCall = std::unique_ptr<DBusPendingCall, PendingCallDeleter>;
 
 struct Device
 {
@@ -96,11 +113,6 @@ public:
         return &error_;
     }
 
-    [[nodiscard]] auto isSet() const -> bool
-    {
-        return dbus_error_is_set(&error_) != 0;
-    }
-
     [[nodiscard]] auto message() const -> std::string
     {
         return error_.message != nullptr ? error_.message : "unknown D-Bus error";
@@ -113,6 +125,7 @@ private:
 
 auto call(
     DBusConnection* bus,
+    const std::stop_token& stop,
     const std::string& path,
     const char* interface,
     const char* method,
@@ -120,21 +133,48 @@ auto call(
 ) -> Message
 {
     const Message request(dbus_message_new_method_call(kBluez, path.c_str(), interface, method));
-    if (!request)
+    DBusPendingCall* sent = nullptr;
+    if (!request ||
+        dbus_connection_send_with_reply(bus, request.get(), &sent, DBUS_TIMEOUT_INFINITE) == 0 ||
+        sent == nullptr)
     {
-        failure = "out of memory";
+        failure = "the system bus is disconnected";
         return nullptr;
     }
 
+    const PendingCall pending(sent);
+    const auto deadline = std::chrono::steady_clock::now() + kCallTimeout;
+    while (dbus_pending_call_get_completed(pending.get()) == 0)
+    {
+        if (stop.stop_requested() || std::chrono::steady_clock::now() > deadline ||
+            dbus_connection_read_write_dispatch(bus, kPollMs) == 0)
+        {
+            failure = std::string(method) + " got no reply";
+            return nullptr;
+        }
+    }
+
+    Message reply(dbus_pending_call_steal_reply(pending.get()));
     Error error;
-    Message reply(
-        dbus_connection_send_with_reply_and_block(bus, request.get(), kCallTimeoutMs, error.get())
-    );
-    if (error.isSet())
+    if (!reply || dbus_set_error_from_message(error.get(), reply.get()) != 0)
     {
         failure = error.message();
+        return nullptr;
     }
     return reply;
+}
+
+void send(
+    DBusConnection* bus, const std::string& path, const char* interface, const char* method
+)
+{
+    const Message request(dbus_message_new_method_call(kBluez, path.c_str(), interface, method));
+    if (request)
+    {
+        dbus_message_set_no_reply(request.get(), 1);
+        dbus_connection_send(bus, request.get(), nullptr);
+        dbus_connection_flush(bus);
+    }
 }
 
 auto readString(
@@ -261,11 +301,11 @@ void readObject(
 }
 
 auto findObjects(
-    DBusConnection* bus, std::string& failure
+    DBusConnection* bus, const std::stop_token& stop, std::string& failure
 ) -> std::optional<BluezObjects>
 {
     const Message reply =
-        call(bus, "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", failure);
+        call(bus, stop, "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects", failure);
     if (!reply)
     {
         return std::nullopt;
@@ -407,10 +447,11 @@ void BleHeartRateSource::run(
     dbus_connection_set_exit_on_disconnect(bus.get(), 0);
 
     std::string lastFailure;
+    auto connectWait = std::chrono::steady_clock::duration(kRetryWait);
     while (!stop.stop_requested())
     {
         std::string failure;
-        const auto objects = findObjects(bus.get(), failure);
+        const auto objects = findObjects(bus.get(), stop, failure);
         if (!objects || objects->adapter.empty())
         {
             if (failure != lastFailure)
@@ -434,9 +475,16 @@ void BleHeartRateSource::run(
 
         const Device& device = *objects->device;
         if (!device.connected &&
-            !call(bus.get(), device.path, "org.bluez.Device1", "Connect", failure))
+            !call(bus.get(), stop, device.path, "org.bluez.Device1", "Connect", failure))
         {
-            waitForAny(stop, kRetryWait);
+            if (failure != lastFailure && !stop.stop_requested())
+            {
+                logMessage(LogLevel::Info, "Bluetooth heart rate: ", device.name, ": ", failure);
+                lastFailure = failure;
+            }
+            waitForAny(stop, connectWait);
+            connectWait =
+                std::min<std::chrono::steady_clock::duration>(connectWait * 2, kMaxConnectWait);
             continue;
         }
 
@@ -446,19 +494,25 @@ void BleHeartRateSource::run(
                std::chrono::steady_clock::now() < resolveEnd)
         {
             waitForAny(stop, std::chrono::milliseconds(500));
-            const auto refreshed = findObjects(bus.get(), failure);
+            const auto refreshed = findObjects(bus.get(), stop, failure);
             characteristic = refreshed ? refreshed->characteristic : std::string();
         }
-        if (characteristic.empty() ||
-            !call(
-                bus.get(), characteristic, "org.bluez.GattCharacteristic1", "StartNotify", failure
-            ))
+        if (characteristic.empty() || !call(
+                                          bus.get(),
+                                          stop,
+                                          characteristic,
+                                          "org.bluez.GattCharacteristic1",
+                                          "StartNotify",
+                                          failure
+                                      ))
         {
             waitForAny(stop, kRetryWait);
             continue;
         }
 
         logMessage(LogLevel::Info, "Bluetooth heart rate connected: ", device.name);
+        lastFailure.clear();
+        connectWait = kRetryWait;
         const std::string rule = std::string("type='signal',sender='org.bluez',interface='") +
                                  kProperties + "',member='PropertiesChanged',path='" +
                                  characteristic + "'";
@@ -497,9 +551,7 @@ void BleHeartRateSource::run(
         }
 
         dbus_bus_remove_match(bus.get(), rule.c_str(), nullptr);
-        static_cast<void>(
-            call(bus.get(), characteristic, "org.bluez.GattCharacteristic1", "StopNotify", failure)
-        );
+        send(bus.get(), characteristic, "org.bluez.GattCharacteristic1", "StopNotify");
         {
             const std::scoped_lock lock(variabilityMutex_);
             variability_.clear();
