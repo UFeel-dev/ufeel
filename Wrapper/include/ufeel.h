@@ -515,7 +515,8 @@ UFEEL_API int32_t ufeel_cancel_eye_tracking_calibration(UFeelProcessor* processo
 UFEEL_API int32_t ufeel_set_eye_tracking_head_weight(UFeelProcessor* processor, float weight);
 
 /** Tells eye tracking that the player is looking at screenX, screenY (0..1) now, for example at a
- * target they just selected. Later estimates are corrected toward it until the next calibration.
+ * target they just selected. Later estimates around it are corrected toward it until the next
+ * calibration. Targets spread over the screen also correct the whole screen.
  * Returns UFEEL_STATUS_INVALID_STATE without a calibration or an estimate from the last 0.5 s. */
 UFEEL_API int32_t
 ufeel_correct_eye_tracking_drift(UFeelProcessor* processor, float screenX, float screenY);

@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <ranges>
 
 namespace
 {
@@ -20,6 +21,9 @@ constexpr double OFFSET_PRIOR = 0.25;
 constexpr double SLOPE_PRIOR = 1.0;
 constexpr double MAXIMUM_OFFSET = 0.35;
 constexpr double MAXIMUM_SLOPE = 0.6;
+constexpr double LOCAL_RADIUS = 0.15;
+constexpr double LOCAL_PRIOR = 0.15;
+constexpr double MINIMUM_GLOBAL_SPAN = 0.4;
 
 } // namespace
 
@@ -44,14 +48,29 @@ auto EyeTrackingDriftCorrection::apply(
     cv::Point2f estimate
 ) const -> cv::Point2f
 {
-    double const u = static_cast<double>(estimate.x) - 0.5;
-    double const v = static_cast<double>(estimate.y) - 0.5;
-    auto const shift = [u, v](const std::array<double, 3>& axis) -> double {
-        return axis.at(0) + (axis.at(1) * u) + (axis.at(2) * v);
-    };
+    cv::Point2d const point(estimate.x, estimate.y);
+    cv::Point2d const globallyCorrected = global(point);
+
+    cv::Point2d residual;
+    double totalWeight = LOCAL_PRIOR;
+    for (auto const& sample : samples_)
+    {
+        cv::Point2d const offset = point - sample.estimate;
+        double const weight =
+            sample.weight * std::exp(-offset.dot(offset) / (2.0 * LOCAL_RADIUS * LOCAL_RADIUS));
+        residual += weight * (sample.target - global(sample.estimate));
+        totalWeight += weight;
+    }
+    residual *= 1.0 / totalWeight;
+    double const length = std::hypot(residual.x, residual.y);
+    if (length > MAXIMUM_OFFSET)
+    {
+        residual *= MAXIMUM_OFFSET / length;
+    }
+
     return {
-        estimate.x + static_cast<float>(shift(correction_.at(0))),
-        estimate.y + static_cast<float>(shift(correction_.at(1)))};
+        static_cast<float>(globallyCorrected.x + residual.x),
+        static_cast<float>(globallyCorrected.y + residual.y)};
 }
 
 void EyeTrackingDriftCorrection::reset()
@@ -65,6 +84,31 @@ auto EyeTrackingDriftCorrection::sampleCount() const -> std::size_t
     return samples_.size();
 }
 
+auto EyeTrackingDriftCorrection::global(
+    cv::Point2d estimate
+) const -> cv::Point2d
+{
+    double const u = estimate.x - 0.5;
+    double const v = estimate.y - 0.5;
+    auto const shift = [u, v](const std::array<double, 3>& axis) -> double {
+        return axis.at(0) + (axis.at(1) * u) + (axis.at(2) * v);
+    };
+    return {estimate.x + shift(correction_.at(0)), estimate.y + shift(correction_.at(1))};
+}
+
+auto EyeTrackingDriftCorrection::coversTheScreen() const -> bool
+{
+    auto const [minimumX, maximumX] =
+        std::ranges::minmax(samples_ | std::views::transform([](const Sample& sample) -> double {
+                                return sample.target.x;
+                            }));
+    auto const [minimumY, maximumY] =
+        std::ranges::minmax(samples_ | std::views::transform([](const Sample& sample) -> double {
+                                return sample.target.y;
+                            }));
+    return maximumX - minimumX >= MINIMUM_GLOBAL_SPAN && maximumY - minimumY >= MINIMUM_GLOBAL_SPAN;
+}
+
 void EyeTrackingDriftCorrection::refit()
 {
     correction_ = {};
@@ -74,18 +118,29 @@ void EyeTrackingDriftCorrection::refit()
     }
 
     auto const newest = samples_.back().time;
+    for (auto& sample : samples_)
+    {
+        double const age = std::chrono::duration<double>(newest - sample.time).count();
+        sample.weight = std::exp(-std::max(age, 0.0) / SAMPLE_LIFETIME_SECONDS);
+    }
+    if (coversTheScreen())
+    {
+        fitGlobal();
+    }
+}
+
+void EyeTrackingDriftCorrection::fitGlobal()
+{
     cv::Matx33d normal = cv::Matx33d::diag({OFFSET_PRIOR, SLOPE_PRIOR, SLOPE_PRIOR});
     cv::Matx<double, 3, 2> residuals;
     for (auto const& sample : samples_)
     {
-        double const age = std::chrono::duration<double>(newest - sample.time).count();
-        double const weight = std::exp(-std::max(age, 0.0) / SAMPLE_LIFETIME_SECONDS);
         cv::Vec3d const row(1.0, sample.estimate.x - 0.5, sample.estimate.y - 0.5);
-        normal += weight * (row * row.t());
+        normal += sample.weight * (row * row.t());
         cv::Matx12d const residual(
             sample.target.x - sample.estimate.x, sample.target.y - sample.estimate.y
         );
-        residuals += weight * (row * residual);
+        residuals += sample.weight * (row * residual);
     }
 
     cv::Mat solution;

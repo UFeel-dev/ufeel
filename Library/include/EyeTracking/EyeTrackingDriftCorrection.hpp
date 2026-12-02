@@ -28,9 +28,13 @@ private:
         cv::Point2d estimate;
         cv::Point2d target;
         Clock::time_point time;
+        double weight = 1.0;
     };
 
     void refit();
+    void fitGlobal();
+    [[nodiscard]] auto global(cv::Point2d estimate) const -> cv::Point2d;
+    [[nodiscard]] auto coversTheScreen() const -> bool;
 
     std::deque<Sample> samples_;
     std::array<std::array<double, 3>, 2> correction_{};

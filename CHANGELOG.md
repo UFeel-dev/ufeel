@@ -20,6 +20,7 @@
 ### Changed
 
 - The adapter sessions run each due feature separately, so one failing feature no longer drops the results of the others.
+- Eye-tracking drift correction is local: a confirmed target corrects the estimates around it and leaves the rest of the screen alone. The whole screen is corrected once the confirmed targets span 0.4 of it on both axes.
 
 ### Fixed
 

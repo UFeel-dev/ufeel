@@ -44,7 +44,7 @@ TEST(
 }
 
 TEST(
-    EyeTrackingDriftCorrectionTest, MovesEstimatesTowardAConfirmedTarget
+    EyeTrackingDriftCorrectionTest, CorrectsOnlyAroundAConfirmedTarget
 )
 {
     EyeTrackingDriftCorrection correction;
@@ -54,7 +54,7 @@ TEST(
     auto const corrected = correction.apply({0.6F, 0.45F});
     EXPECT_NEAR(corrected.x, 0.5F, 0.03F);
     EXPECT_NEAR(corrected.y, 0.5F, 0.03F);
-    EXPECT_LT(cv::norm(correction.apply({0.2F, 0.8F}) - cv::Point2f(0.12F, 0.84F)), 0.05);
+    EXPECT_LT(cv::norm(correction.apply({0.2F, 0.8F}) - cv::Point2f(0.2F, 0.8F)), 0.005);
 }
 
 TEST(
@@ -111,8 +111,8 @@ TEST(
         correction.addSample({0.9F, 0.9F}, {0.1F, 0.1F}, now);
     }
     EXPECT_EQ(correction.sampleCount(), EyeTrackingDriftCorrection::MAXIMUM_SAMPLES);
-    auto const corrected = correction.apply({0.5F, 0.5F});
-    EXPECT_GE(corrected.x, 0.5F - 0.36F);
+    auto const corrected = correction.apply({0.9F, 0.9F});
+    EXPECT_GE(corrected.x, 0.9F - 0.36F);
 
     correction.reset();
     EXPECT_EQ(correction.sampleCount(), 0U);

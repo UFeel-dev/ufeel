@@ -34,7 +34,7 @@ The adapters' `EyeTrackingCalibration` shows the 9 targets of a 3×3 grid, then 
 
 ## Drift correction
 
-When the player confirms a target they look at, for example a menu item selected by dwell, the host calls `ufeel_correct_eye_tracking_drift` with its position. The median of the estimates of the last 0.5 s becomes a sample of an affine [correction](../Library/src/EyeTracking/EyeTrackingDriftCorrection.cpp) fitted on the last 24 samples, older ones fading over 5 minutes. It returns `UFEEL_STATUS_INVALID_STATE` without a calibration or a recent estimate. A calibration, a profile load or `ufeel_reset_eye_tracking_drift_correction` removes it.
+When the player confirms a target they look at, for example a menu item selected by dwell, the host calls `ufeel_correct_eye_tracking_drift` with its position. The median of the estimates of the last 0.5 s becomes a sample of the [correction](../Library/src/EyeTracking/EyeTrackingDriftCorrection.cpp), which keeps the last 24 samples, older ones fading over 5 minutes. Each sample corrects the estimates around it, fading out over about 0.3 screen widths. Once the samples span 0.4 of the screen on both axes, an affine correction of the whole screen is fitted on them too. It returns `UFEEL_STATUS_INVALID_STATE` without a calibration or a recent estimate. A calibration, a profile load or `ufeel_reset_eye_tracking_drift_correction` removes it.
 
 ## Accuracy
 
