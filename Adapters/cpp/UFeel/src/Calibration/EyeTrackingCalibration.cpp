@@ -91,7 +91,6 @@ void EyeTrackingCalibration::start()
     session_.scheduler().setOverride(DetectionType::EyeTracking, Clock::duration::zero());
 
     cancelRequested_ = false;
-    movingHead_ = false;
     steadySince_.reset();
     phase_ = Phase::Beginning;
 }
@@ -157,17 +156,11 @@ auto EyeTrackingCalibration::advance(
             pendingCommand_.get();
             targetStart_ = now;
             nextPoll_ = now;
-            phase_ = movingHead_ ? Phase::MovingHead : Phase::CollectingTarget;
+            phase_ = Phase::CollectingTarget;
         }
         break;
     case Phase::CollectingTarget:
         collectTarget(now);
-        break;
-    case Phase::MovingHead:
-        if (now - targetStart_ >= timing_.headMovement)
-        {
-            requestResult();
-        }
         break;
     case Phase::Finishing:
         if (isReady(pendingResult_))
@@ -274,32 +267,6 @@ void EyeTrackingCalibration::collectTarget(
         return;
     }
 
-    if (timing_.headMovement > Clock::duration::zero())
-    {
-        beginHeadMovement();
-        return;
-    }
-
-    requestResult();
-}
-
-void EyeTrackingCalibration::beginHeadMovement()
-{
-    movingHead_ = true;
-    presenter_.showTarget(headMovementTarget.x, headMovementTarget.y);
-    presenter_.showInstruction(
-        "Keep looking at the target and slowly turn your head left, right, up and down"
-    );
-    presenter_.showStatus("Calibrating head movement");
-
-    pendingCommand_ = session_.execute([](Processor& processor) -> void {
-        processor.setEyeTrackingCalibrationTarget(headMovementTarget.x, headMovementTarget.y);
-    });
-    phase_ = Phase::SettingTarget;
-}
-
-void EyeTrackingCalibration::requestResult()
-{
     pendingResult_ = session_.execute(
         [profiles = profiles_ != nullptr ? std::optional(*profiles_) : std::nullopt](
             Processor& processor

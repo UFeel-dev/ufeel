@@ -30,7 +30,7 @@ Blinks come from the eye contour opening ([EyeBlinkTracker](../Library/src/EyeTr
    - Robust mean per target, then a quadratic ridge mapping to the screen. Leave-one-out validation fails the calibration when the mean error exceeds 0.4 or one target 0.6.
 4. Profiles use version 7. Older profiles do not load: players recalibrate.
 
-The adapters' `EyeTrackingCalibration` shows the 9 targets of a 3×3 grid, then the center again for 6 s while the player keeps looking at it and slowly turns their head. This last step measures the eye gain.
+The adapters' `EyeTrackingCalibration` shows the 9 targets of a 3×3 grid.
 
 ## Drift correction
 
@@ -43,10 +43,10 @@ When the player confirms a target they look at, for example a menu item selected
 | Head after calibration | Before 2.1 | 2.1 |
 | --- | --- | --- |
 | Unchanged | 0.03 | 0.02 |
-| Turned 15° | 0.63, 40% invalid | 0.02 |
-| Tilted 10° up or down | 0.65 to 0.74, 50% invalid | 0.02 |
-| Rolled 10° | 0.10 to 0.13 | 0.03 |
-| Moved 8 cm sideways | 0.08 | 0.02 |
-| 15 cm closer or further | 0.30 to 0.48 | 0.03 to 0.05 |
+| Turned 15° | 0.63, 40% invalid | 0.05 to 0.06 |
+| Tilted 10° up or down | 0.65 to 0.74, 50% invalid | 0.03 |
+| Rolled 10° | 0.10 to 0.13 | 0.02 |
+| Moved 8 cm sideways | 0.08 | 0.03 |
+| 15 cm closer or further | 0.30 to 0.48 | 0.03 to 0.04 |
 
-Without the head-movement step, a 15° turn gives 0.05. `EyeTrackingDetectorTest.CompensatesHeadMovementAfterCalibration` keeps these errors below 0.07.
+`EyeTrackingDetectorTest.CompensatesHeadMovementAfterCalibration` keeps these errors below 0.07.

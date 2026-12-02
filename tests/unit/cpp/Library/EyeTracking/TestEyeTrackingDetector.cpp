@@ -105,9 +105,7 @@ public:
         face->pose.roll += offset.roll;
     }
 
-    auto calibrate(
-        bool headMovement = true
-    ) -> bool
+    auto calibrate() -> bool
     {
         const std::array<cv::Point2d, 9> targets{{
             {0.5, 0.5},
@@ -138,21 +136,6 @@ public:
                  ++poll)
             {
                 step(6);
-            }
-        }
-        if (headMovement)
-        {
-            static_cast<void>(detector->setCalibrationTarget(0.5F, 0.5F, now));
-            for (int index = 0; index < 180; ++index)
-            {
-                double const time = index / 30.0;
-                look(
-                    {0.5, 0.5},
-                    {.yaw = 12.0 * DEGREE * std::sin(2.0 * std::numbers::pi * time / 3.0),
-                     .pitch = 7.0 * DEGREE * std::sin(2.0 * std::numbers::pi * time / 2.0)},
-                    0.0
-                );
-                step();
             }
         }
         return detector->finishCalibration();
@@ -560,17 +543,6 @@ TEST(
             << offset.yaw << ' ' << offset.pitch << ' ' << offset.roll << ' ' << offset.position(0)
             << ' ' << offset.position(1) << ' ' << offset.position(2);
     }
-}
-
-TEST(
-    EyeTrackingDetectorTest, CompensatesHeadRotationWithoutTheHeadMovementStep
-)
-{
-    Simulation simulation;
-    ASSERT_TRUE(simulation.calibrate(false));
-
-    EXPECT_LT(simulation.meanError({.yaw = 15.0 * DEGREE}), 0.08);
-    EXPECT_LT(simulation.meanError({.pitch = -10.0 * DEGREE}), 0.08);
 }
 
 TEST(
