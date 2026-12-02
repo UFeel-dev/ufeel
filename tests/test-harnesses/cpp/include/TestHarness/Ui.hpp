@@ -29,6 +29,7 @@ inline constexpr Color borderHover{.r = 0x71, .g = 0x86, .b = 0x9B, .a = 0xFF};
 inline constexpr Color borderPressed{.r = 0x53, .g = 0x6B, .b = 0x82, .a = 0xFF};
 inline constexpr Color rowHover{.r = 0xEE, .g = 0xF2, .b = 0xF6, .a = 0xFF};
 inline constexpr Color overlay{.r = 0x17, .g = 0x1B, .b = 0x22, .a = 0xE6};
+inline constexpr Color faceOutline{.r = 0x35, .g = 0xD0, .b = 0x7F, .a = 0xFF};
 inline constexpr Color gazeMarker{.r = 0xF2, .g = 0xC9, .b = 0x4C, .a = 0xFF};
 inline constexpr Color eyeTrackingCalibrationTarget{.r = 0x35, .g = 0xD0, .b = 0x7F, .a = 0xFF};
 inline constexpr Color emotionCalibrationProgress{.r = 0x35, .g = 0xD0, .b = 0x7F, .a = 0xFF};

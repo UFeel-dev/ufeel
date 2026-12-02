@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
 using UFeel;
 
 namespace UFeelTest;
@@ -19,6 +20,8 @@ internal sealed partial class MainWindow
             ? $"Dominant: {UFeelText.DominantEmotion(snapshot.Emotions)}{Environment.NewLine}{UFeelText.Emotions(snapshot.Emotions)}"
             : UFeelText.Emotions(snapshot.Emotions);
 
+        UpdateFaceOutline(snapshot.Emotions.Face);
+
         lastEyeTracking = snapshot.EyeTracking;
         DirectionsText.Text = lastEyeTracking.IsTracked
             ? UFeelText.Directions(lastEyeTracking) + Environment.NewLine + UFeelText.Eyes(lastEyeTracking)
@@ -28,6 +31,19 @@ internal sealed partial class MainWindow
 
         SpeechToTextText.Text = UFeelText.SpeechToText(snapshot.SpeechToText);
         HeartRateText.Text = UFeelText.HeartRate(snapshot.HeartRate);
+    }
+
+    private void UpdateFaceOutline(FaceBox? face)
+    {
+        FaceOutline.IsVisible = face.HasValue && FrameImage.Source is Bitmap;
+        if (!FaceOutline.IsVisible || FrameImage.Source is not Bitmap frame)
+            return;
+
+        FaceBox box = face!.Value;
+        Canvas.SetLeft(FaceOutline, box.X * frame.Size.Width);
+        Canvas.SetTop(FaceOutline, box.Y * frame.Size.Height);
+        FaceOutline.Width = box.Width * frame.Size.Width;
+        FaceOutline.Height = box.Height * frame.Size.Height;
     }
 
     private void UpdateEyeTrackingMarker()

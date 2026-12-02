@@ -8,6 +8,7 @@
 #include "ufeel/Configuration/PackageLayout.hpp"
 #include "ufeel/Configuration/ProfileStorage.hpp"
 #include "ufeel/Model/Detection.hpp"
+#include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Native/Processor.hpp"
@@ -313,7 +314,19 @@ void Harness::drawCamera(
         .height = bounds.y + bounds.height - inset - top,
     };
     ui::card(view, ui::color::cameraView);
-    camera_.draw(view);
+    const std::optional<Rectangle> frame = camera_.draw(view);
+    if (frame && snapshot_->emotions.face)
+    {
+        const ufeel::FaceBox& face = *snapshot_->emotions.face;
+        DrawRectangleLinesEx(
+            {.x = frame->x + (face.x * frame->width),
+             .y = frame->y + (face.y * frame->height),
+             .width = face.width * frame->width,
+             .height = face.height * frame->height},
+            2.0F,
+            ui::color::faceOutline
+        );
+    }
 }
 
 void Harness::drawBottomBar(

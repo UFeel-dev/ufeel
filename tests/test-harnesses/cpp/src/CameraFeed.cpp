@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <raylib.h>
 #include <utility>
 #include <vector>
@@ -94,13 +95,13 @@ void CameraFeed::upload()
     SetTextureFilter(texture_, TEXTURE_FILTER_BILINEAR);
 }
 
-void CameraFeed::draw(
+auto CameraFeed::draw(
     Rectangle bounds
-) const
+) const -> std::optional<Rectangle>
 {
     if (texture_.id == 0)
     {
-        return;
+        return std::nullopt;
     }
 
     const auto width = static_cast<float>(texture_.width);
@@ -115,4 +116,5 @@ void CameraFeed::draw(
     };
 
     DrawTexturePro(texture_, source, destination, {.x = 0.0F, .y = 0.0F}, 0.0F, WHITE);
+    return destination;
 }

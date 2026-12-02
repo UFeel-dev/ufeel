@@ -79,9 +79,20 @@
                             CornerRadius="6"
                             ClipToBounds="True">
                             <Grid>
-                                <Image
-                                    x:Name="FrameImage"
-                                    Stretch="Uniform" />
+                                <Viewbox Stretch="Uniform">
+                                    <Grid>
+                                        <Image
+                                            x:Name="FrameImage"
+                                            Stretch="None" />
+                                        <Canvas IsHitTestVisible="False">
+                                            <Rectangle
+                                                x:Name="FaceOutline"
+                                                IsVisible="False"
+                                                Stroke="#35D07F"
+                                                StrokeThickness="3" />
+                                        </Canvas>
+                                    </Grid>
+                                </Viewbox>
                                 <Border
                                     x:Name="EmotionCalibrationBanner"
                                     IsVisible="False"
