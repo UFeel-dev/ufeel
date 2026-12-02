@@ -30,6 +30,7 @@ private:
     Clock::duration period_{};
     Clock::time_point start_;
     std::int64_t frameIndex_ = 0;
+    std::int64_t imageCount_ = 0;
 
     [[nodiscard]] auto readNext(cv::Mat& frame) -> bool;
     void restartClock();

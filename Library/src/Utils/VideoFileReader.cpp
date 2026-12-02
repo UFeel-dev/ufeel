@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -35,6 +36,10 @@ VideoFileReader::VideoFileReader(
     period_ = std::chrono::duration_cast<Clock::duration>(
         std::chrono::duration<double>(1.0 / framesPerSecond)
     );
+    if (static_cast<int>(capture_.get(cv::CAP_PROP_BACKEND)) == cv::CAP_IMAGES)
+    {
+        imageCount_ = static_cast<std::int64_t>(capture_.get(cv::CAP_PROP_FRAME_COUNT));
+    }
     restartClock();
 }
 
@@ -53,7 +58,8 @@ auto VideoFileReader::read(
         start_ = now - (frameIndex_ * period_);
     }
 
-    if (readNext(frame))
+    const bool pastLastImage = imageCount_ > 0 && frameIndex_ >= imageCount_;
+    if (!pastLastImage && readNext(frame))
     {
         ++frameIndex_;
         return true;

@@ -7,6 +7,7 @@ add_executable(
     Utils/TestFrameFormat.cpp
     Utils/TestLog.cpp
     Utils/TestProfileFile.cpp
+    Utils/TestVideoFileReader.cpp
 )
 
 if(NOT UFEEL_ENABLE_EMOTIONS AND NOT UFEEL_ENABLE_EYE_TRACKING AND

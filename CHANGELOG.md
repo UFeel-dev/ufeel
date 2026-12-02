@@ -22,6 +22,7 @@
 
 ### Fixed
 
+- A looped image sequence no longer logs an OpenCV warning each time it restarts.
 - The adapters' text helpers describe the eye-tracking, speech and heart-rate `UnsupportedFeature` statuses.
 
 ## [2.1.0]
