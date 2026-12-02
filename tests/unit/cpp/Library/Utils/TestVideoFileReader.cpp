@@ -12,7 +12,9 @@
 namespace
 {
 
-auto writeSequence() -> std::string
+auto writeSequence(
+    const std::string& name = "frame_%03d.png"
+) -> std::string
 {
     const std::filesystem::path directory =
         std::filesystem::path(testing::TempDir()) /
@@ -23,7 +25,7 @@ auto writeSequence() -> std::string
     cv::imwrite(
         (directory / "frame_001.png").string(), cv::Mat(4, 4, CV_8UC3, cv::Scalar::all(255))
     );
-    return (directory / "frame_%03d.png").string();
+    return (directory / name).string();
 }
 
 auto readPixel(
@@ -60,4 +62,14 @@ TEST(
     EXPECT_EQ(readPixel(reader), 0);
     EXPECT_EQ(readPixel(reader), 255);
     EXPECT_EQ(readPixel(reader), -1);
+}
+
+TEST(
+    VideoFileReaderTest, OpensASequenceFromItsFirstImage
+)
+{
+    VideoFileReader reader(writeSequence("frame_000.png"), false);
+
+    EXPECT_EQ(readPixel(reader), 0);
+    EXPECT_EQ(readPixel(reader), 255);
 }

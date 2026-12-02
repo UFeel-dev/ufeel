@@ -81,8 +81,9 @@ typedef enum
     UFEEL_FRAME_SOURCE_EXTERNAL = 2
 } UFeelFrameSourceKind;
 
-/** Where image frames come from. CAMERA opens cameraIndex. VIDEO_FILE plays utf8VideoPath at its
- * frame rate, again from the start when loop is non-zero. EXTERNAL opens no device: frames come
+/** Where image frames come from. CAMERA opens cameraIndex. VIDEO_FILE plays utf8VideoPath, an MJPEG
+ * .avi video or an image sequence (frame_000.png or frame_%03d.png), at its frame rate, again from
+ * the start when loop is non-zero. EXTERNAL opens no device: frames come
  * from ufeel_set_frame() or the *_from_frame functions, and ufeel_update_frame() returns
  * UFEEL_STATUS_INVALID_FRAME. */
 typedef struct

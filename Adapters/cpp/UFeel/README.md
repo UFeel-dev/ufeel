@@ -20,7 +20,7 @@ target_link_libraries(my_app PRIVATE ufeel::ufeel)
 
 ufeel::setLogHandler([](ufeel::LogLevel level, std::string_view message) { /* any thread */ }); // empty: stderr
 ufeel::Processor processor(ufeel::PackageLayout::fromRoot(packageDirectory, ufeel::SpeechLanguage::English)); // camera 0, throws with the reason
-// or ufeel::FrameSource::videoFile("demo.mp4"), ufeel::FrameSource::external() with session.submitFrame(frame)
+// or ufeel::FrameSource::videoFile("demo.avi"), ufeel::FrameSource::external() with session.submitFrame(frame)
 const auto eyeTrackingProfiles = ufeel::EyeTrackingCalibrationProfileStore::createDefault();
 const auto emotionProfiles = ufeel::EmotionCalibrationProfileStore::createDefault();
 const ufeel::ProfileLoadResult eyeTrackingProfile = eyeTrackingProfiles.load(processor);

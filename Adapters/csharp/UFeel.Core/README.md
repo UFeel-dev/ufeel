@@ -13,7 +13,7 @@ Engine-agnostic C# binding for `libufeel_wrapper`. Limited to C# 9 / netstandard
 ```csharp
 UFeelLog.SetHandler((level, message) => Console.WriteLine($"{level}: {message}")); // any thread, null: stderr
 var processor = new UFeelProcessor(UFeelPackageLayout.FromRoot(packageDirectory)); // camera 0, throws with the reason
-// or FrameSource.Camera(1), FrameSource.VideoFile("demo.mp4"), FrameSource.External() with session.SubmitFrame(frame)
+// or FrameSource.Camera(1), FrameSource.VideoFile("demo.avi"), FrameSource.External() with session.SubmitFrame(frame)
 var eyeTrackingProfiles = EyeTrackingCalibrationProfileStore.CreateDefault();
 var emotionProfiles = EmotionCalibrationProfileStore.CreateDefault();
 eyeTrackingProfiles.Load(processor); // before Start()

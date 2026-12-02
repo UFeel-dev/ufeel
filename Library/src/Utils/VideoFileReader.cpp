@@ -1,7 +1,9 @@
 #include "Utils/VideoFileReader.hpp"
 
 #include "opencv2/core/mat.hpp"
+#include "opencv2/imgcodecs.hpp"
 #include "opencv2/videoio.hpp"
+#include "opencv2/videoio/registry.hpp"
 
 #include <chrono>
 #include <cmath>
@@ -16,6 +18,24 @@ namespace
 constexpr double kFallbackFramesPerSecond = 30.0;
 constexpr std::chrono::seconds kMaximumDelay{1};
 
+auto open(
+    cv::VideoCapture& capture, const std::string& path
+) -> bool
+{
+    if (path.contains('%') || cv::haveImageReader(path))
+    {
+        return capture.open(path, cv::CAP_IMAGES);
+    }
+    for (const cv::VideoCaptureAPIs backend : cv::videoio_registry::getStreamBackends())
+    {
+        if (backend != cv::CAP_IMAGES && capture.open(path, backend))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 VideoFileReader::VideoFileReader(
@@ -23,9 +43,12 @@ VideoFileReader::VideoFileReader(
 )
     : loop_(loop)
 {
-    if (path.empty() || !capture_.open(path))
+    if (path.empty() || !open(capture_, path))
     {
-        throw std::runtime_error("Cannot open the video file '" + path + "'");
+        throw std::runtime_error(
+            "Cannot open the video file '" + path +
+            "': use an MJPEG .avi video or an image sequence (frame_000.png, frame_001.png...)"
+        );
     }
 
     double framesPerSecond = capture_.get(cv::CAP_PROP_FPS);
