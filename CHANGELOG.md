@@ -20,6 +20,10 @@
 
 - The adapter sessions run each due feature separately, so one failing feature no longer drops the results of the others.
 
+### Fixed
+
+- The adapters' text helpers describe the eye-tracking, speech and heart-rate `UnsupportedFeature` statuses.
+
 ## [2.1.0]
 
 ### Added
