@@ -75,7 +75,7 @@ auto Harness::drawEyeTrackingTab(
             },
         }},
         ui::Paragraph{
-            .text = "Press D while looking at the pointer to correct the drift around it.",
+            .text = "Correct the drift by pressing D while looking at the pointer.",
             .color = ui::color::mutedText,
         },
         ui::Paragraph{.text = eyeTrackingDiagnostics_},

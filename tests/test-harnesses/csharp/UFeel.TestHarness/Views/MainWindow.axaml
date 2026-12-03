@@ -312,7 +312,7 @@
                                     </StackPanel>
                                     <TextBlock
                                         Classes="muted"
-                                        Text="Press D while looking at the pointer to correct the drift around it." />
+                                        Text="Correct the drift by pressing D while looking at the pointer." />
                                     <TextBlock
                                         x:Name="EyeTrackingCalibrationDiagnosticsText"
                                         Classes="data"

@@ -102,7 +102,7 @@ internal sealed partial class MainWindow : Window
             .Select(feature => feature.Name),
         ];
 
-        LibraryText.Text = $"UFeel {NativeVersion.Loaded() ?? "?"} | {(features.Length > 0 ? string.Join(", ", features) : "no feature")}";
+        LibraryText.Text = $"UFeel {NativeVersion.Loaded() ?? "?"} | Available features: {(features.Length > 0 ? string.Join(", ", features) : "none")}";
     }
 
     private void Tabs_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
