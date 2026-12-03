@@ -33,7 +33,7 @@ class Harness final
 {
 public:
 
-    Harness(std::filesystem::path packageDirectory, std::filesystem::path videoPath);
+    Harness(const std::filesystem::path& packageDirectory, std::filesystem::path videoPath);
     ~Harness() = default;
 
     Harness(const Harness&) = delete;

@@ -138,6 +138,8 @@ void centeredText(std::string_view text, float y, float size, Color color);
 void centeredText(std::string_view text, Rectangle bounds, float y, float size, Color color);
 
 void card(Rectangle bounds, Color color = color::card);
+
+auto scrollbar(Rectangle track, float scroll, float contentHeight, bool enabled) -> float;
 auto textCard(
     std::string_view title, std::span<const Paragraph> paragraphs, Vector2 position, float width
 ) -> float;

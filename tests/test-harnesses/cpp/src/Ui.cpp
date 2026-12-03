@@ -27,12 +27,21 @@ constexpr float itemInset = 8.0F;
 constexpr float segmentGap = 4.0F;
 constexpr float buttonPadding = 24.0F;
 constexpr float rowHeight = 32.0F;
+constexpr float minimumThumbHeight = 32.0F;
+constexpr float scrollbarGrab = 6.0F;
 constexpr int firstPrintable = 32;
 
-template <typename... Visitors> struct Overloaded : Visitors...
+template <typename... Visitors>
+struct Overloaded : Visitors... // NOLINT(misc-multiple-inheritance): std::visit overload set
 {
     using Visitors::operator()...;
 };
+
+auto scrollbarDragged() -> bool&
+{
+    static bool dragged = false;
+    return dragged;
+}
 
 auto focusedInput() -> TextInput*&
 {
@@ -211,6 +220,61 @@ auto buttonWidth(
     return measure(label) + buttonPadding;
 }
 
+auto buttonRows(
+    const std::vector<Action>& actions, float width
+) -> std::vector<std::vector<const Action*>>
+{
+    std::vector<std::vector<const Action*>> rows;
+    float x = 0.0F;
+    for (const Action& action : actions)
+    {
+        const float actionWidth = buttonWidth(action.label);
+        if (rows.empty() || (x > 0.0F && x + actionWidth > width))
+        {
+            rows.emplace_back();
+            x = 0.0F;
+        }
+        rows.back().push_back(&action);
+        x += actionWidth + spacing;
+    }
+    return rows;
+}
+
+auto rowsHeight(
+    std::size_t rows
+) -> float
+{
+    if (rows == 0)
+    {
+        return 0.0F;
+    }
+    return (static_cast<float>(rows) * controlHeight) + (static_cast<float>(rows - 1) * spacing);
+}
+
+auto segmentWidths(
+    std::span<const std::string_view> labels, float width
+) -> std::vector<float>
+{
+    const auto count = static_cast<float>(labels.size());
+    const float available = width - ((count - 1.0F) * segmentGap);
+    const float equal = available / count;
+    float natural = 0.0F;
+    bool fits = true;
+    for (const std::string_view label : labels)
+    {
+        natural += buttonWidth(label);
+        fits = fits && buttonWidth(label) <= equal;
+    }
+
+    std::vector<float> widths;
+    const float extra = (available - natural) / count;
+    for (const std::string_view label : labels)
+    {
+        widths.push_back(fits ? equal : buttonWidth(label) + extra);
+    }
+    return widths;
+}
+
 auto centeredIn(
     Rectangle bounds, float width, float height
 ) -> Vector2
@@ -366,6 +430,55 @@ void card(
     DrawRectangleRounded(bounds, roundness(bounds, cornerRadius), cornerSegments, color);
 }
 
+auto scrollbar(
+    Rectangle track, float scroll, float contentHeight, bool enabled
+) -> float
+{
+    bool& dragged = scrollbarDragged();
+    const float range = contentHeight - track.height;
+    if (range <= 0.0F)
+    {
+        dragged = false;
+        return 0.0F;
+    }
+
+    const float thumbHeight =
+        std::max(minimumThumbHeight, track.height * track.height / contentHeight);
+    const float travel = track.height - thumbHeight;
+    const Vector2 pointer = GetMousePosition();
+    const bool hovered = enabled && CheckCollisionPointRec(
+                                        pointer,
+                                        {.x = track.x - scrollbarGrab,
+                                         .y = track.y,
+                                         .width = track.width + (2.0F * scrollbarGrab),
+                                         .height = track.height}
+                                    );
+    if (hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    {
+        dragged = true;
+    }
+    if (!enabled || !IsMouseButtonDown(MOUSE_BUTTON_LEFT))
+    {
+        dragged = false;
+    }
+    if (dragged)
+    {
+        scroll = (pointer.y - track.y - (thumbHeight / 2.0F)) / travel * range;
+    }
+    scroll = std::clamp(scroll, 0.0F, range);
+
+    const Rectangle thumb{
+        .x = track.x,
+        .y = track.y + (scroll / range * travel),
+        .width = track.width,
+        .height = thumbHeight,
+    };
+    DrawRectangleRounded(
+        thumb, 1.0F, cornerSegments, dragged || hovered ? color::borderPressed : color::border
+    );
+    return scroll;
+}
+
 auto textCard(
     std::string_view title, std::span<const Paragraph> paragraphs, Vector2 position, float width
 ) -> float
@@ -425,19 +538,20 @@ auto segmented(
     Rectangle bounds, std::span<const std::string_view> labels, std::size_t selected, bool enabled
 ) -> std::optional<std::size_t>
 {
-    const float width = (bounds.width - (static_cast<float>(labels.size() - 1) * segmentGap)) /
-                        static_cast<float>(labels.size());
+    const std::vector<float> widths = segmentWidths(labels, bounds.width);
 
     std::optional<std::size_t> clicked;
     std::size_t index = 0;
+    float x = bounds.x;
     for (const std::string_view label : labels)
     {
         const Rectangle segment{
-            .x = bounds.x + (static_cast<float>(index) * (width + segmentGap)),
+            .x = x,
             .y = bounds.y,
-            .width = width,
+            .width = widths.at(index),
             .height = bounds.height,
         };
+        x += segment.width + segmentGap;
         const bool hovered = enabled && isPointerOver(segment);
         drawControl(segment, label, index == selected, hovered, enabled);
         if (hovered && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
@@ -600,7 +714,9 @@ auto panel(
                 [innerWidth](const Paragraph& paragraph) -> float {
                     return textHeight(paragraph.text, innerWidth);
                 },
-                [](const Buttons&) -> float { return controlHeight; },
+                [innerWidth](const Buttons& buttons) -> float {
+                    return rowsHeight(buttonRows(buttons.actions, innerWidth).size());
+                },
                 [](const Choice&) -> float { return controlHeight; },
                 [](const List& list) -> float {
                     return static_cast<float>(list.labels.size()) * rowHeight;
@@ -652,23 +768,28 @@ auto panel(
                     text(paragraph.text, {.x = left, .y = itemTop}, innerWidth, paragraph.color);
                 },
                 [&](const Buttons& buttons) -> void {
-                    float x = left;
-                    for (const Action& action : buttons.actions)
+                    float rowY = itemTop;
+                    for (const auto& row : buttonRows(buttons.actions, innerWidth))
                     {
-                        const float actionWidth = buttonWidth(action.label);
-                        if (button(
-                                {.x = x,
-                                 .y = itemTop,
-                                 .width = actionWidth,
-                                 .height = controlHeight},
-                                action.label,
-                                action.enabled
-                            ) &&
-                            action.onClick)
+                        float x = left;
+                        for (const Action* action : row)
                         {
-                            action.onClick();
+                            const float actionWidth = buttonWidth(action->label);
+                            if (button(
+                                    {.x = x,
+                                     .y = rowY,
+                                     .width = actionWidth,
+                                     .height = controlHeight},
+                                    action->label,
+                                    action->enabled
+                                ) &&
+                                action->onClick)
+                            {
+                                action->onClick();
+                            }
+                            x += actionWidth + spacing;
                         }
-                        x += actionWidth + spacing;
+                        rowY += controlHeight + spacing;
                     }
                 },
                 [&](const Choice& choice) -> void {

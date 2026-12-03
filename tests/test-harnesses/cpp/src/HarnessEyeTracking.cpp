@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <exception>
+#include <optional>
 #include <raylib.h>
 #include <string>
 #include <string_view>

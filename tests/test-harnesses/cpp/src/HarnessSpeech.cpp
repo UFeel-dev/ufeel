@@ -6,9 +6,11 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <raylib.h>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace

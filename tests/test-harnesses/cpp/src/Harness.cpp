@@ -7,6 +7,7 @@
 #include "ufeel/Configuration/EyeTrackingCalibrationProfileStore.hpp"
 #include "ufeel/Configuration/PackageLayout.hpp"
 #include "ufeel/Configuration/ProfileStorage.hpp"
+#include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/Flags.hpp"
@@ -42,6 +43,7 @@ constexpr float tabHeight = 36.0F;
 constexpr float minimumBarHeight = 64.0F;
 constexpr float loadingSize = 30.0F;
 constexpr float scrollStep = 40.0F;
+constexpr float scrollbarWidth = 6.0F;
 constexpr float markerRadius = 12.0F;
 constexpr float cameraInset = 8.0F;
 
@@ -120,7 +122,7 @@ auto timing(
 } // namespace
 
 Harness::Harness(
-    std::filesystem::path packageDirectory, std::filesystem::path videoPath
+    const std::filesystem::path& packageDirectory, std::filesystem::path videoPath
 )
     : window_(initialWidth, initialHeight, "UFeel Integration Test (C++)")
     , layout_(ufeel::PackageLayout::fromRoot(packageDirectory))
@@ -494,7 +496,15 @@ void Harness::drawPanel(
     {
         panelScroll_ -= GetMouseWheelMove() * scrollStep;
     }
-    panelScroll_ = std::clamp(panelScroll_, 0.0F, std::max(0.0F, panelHeight_ - bounds.height));
+    panelScroll_ = ui::scrollbar(
+        {.x = bounds.x + bounds.width + ((ui::padding - scrollbarWidth) / 2.0F),
+         .y = bounds.y,
+         .width = scrollbarWidth,
+         .height = bounds.height},
+        panelScroll_,
+        panelHeight_,
+        interactive
+    );
 
     const ui::Clip clip(bounds);
     const Vector2 position{.x = bounds.x, .y = bounds.y - panelScroll_};

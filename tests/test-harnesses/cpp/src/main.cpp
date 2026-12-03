@@ -8,6 +8,7 @@ auto main() -> int
 {
     try
     {
+        // NOLINTNEXTLINE(concurrency-mt-unsafe): read before any thread starts
         const char* videoPath = std::getenv("UFEEL_VIDEO_PATH");
         Harness harness{UFEEL_PACKAGE_DIR, videoPath == nullptr ? "" : videoPath};
         harness.run();

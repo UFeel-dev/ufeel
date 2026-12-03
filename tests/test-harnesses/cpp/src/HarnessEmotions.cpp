@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <exception>
+#include <optional>
 #include <raylib.h>
 #include <string>
 
