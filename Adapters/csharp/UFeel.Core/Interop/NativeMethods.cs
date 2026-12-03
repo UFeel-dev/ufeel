@@ -38,6 +38,10 @@ namespace UFeel.Interop
         internal static extern int ufeel_set_speech_clear_delay(IntPtr processor, int milliseconds);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_set_speech_model(
+            IntPtr processor, [MarshalAs(UnmanagedType.LPUTF8Str)] string utf8SpeechModelPath);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void ufeel_destroy(IntPtr processor);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]

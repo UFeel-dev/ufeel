@@ -214,6 +214,20 @@ namespace UFeel
             }
         }
 
+        /// <summary>
+        /// Replaces the speech model without recreating the processor and clears the vocabulary. The
+        /// model loads in the calling thread. False, keeping the current model, when it cannot be loaded.
+        /// </summary>
+        public bool SetSpeechModel(string modelPath)
+        {
+            RequirePath(modelPath, nameof(modelPath));
+
+            return TrueUnless(
+                (UFeelStatus)NativeMethods.ufeel_set_speech_model(Handle, modelPath),
+                UFeelStatus.InvalidArgument,
+                "set the speech model");
+        }
+
         /// <summary>Sets how long a recognized text stays in the result after it was heard.</summary>
         public void SetSpeechClearDelay(TimeSpan delay)
         {

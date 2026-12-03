@@ -603,4 +603,12 @@ TEST(
     EXPECT_THROW(
         processor.setSpeechClearDelay(std::chrono::milliseconds(-1)), std::invalid_argument
     );
+
+    EXPECT_TRUE(processor.setSpeechModel("models/vosk-model-small-en-us-0.15"));
+    EXPECT_EQ(backend->speechModelPath, "models/vosk-model-small-en-us-0.15");
+    EXPECT_THROW(static_cast<void>(processor.setSpeechModel({})), std::invalid_argument);
+    backend->speechModelStatus = DataProcessorStatus::InvalidArgument;
+    EXPECT_FALSE(processor.setSpeechModel("missing"));
+    backend->speechModelStatus = DataProcessorStatus::UnsupportedFeature;
+    EXPECT_THROW(static_cast<void>(processor.setSpeechModel("models/fr")), ufeel::Error);
 }

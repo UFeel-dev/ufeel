@@ -5,6 +5,7 @@ public class UFeelProcessorTests
     private static readonly string[] FrenchPhrases = { "ouvre la porte", "allume la lumière" };
     private static readonly string[] UnknownPhrases = { "qxzvwk" };
     private static readonly string[] OnePhrase = { "bonjour" };
+    private static readonly string[] EnglishPhrases = { "open the door", "turn on the light" };
 
     [Fact]
     public void SpeechIsSupportedOnlyWithASpeechModel()
@@ -35,6 +36,22 @@ public class UFeelProcessorTests
 
         UFeelException error = Assert.Throws<UFeelException>(() => processor.SetSpeechVocabulary(OnePhrase));
         Assert.Equal(UFeelStatus.UnsupportedFeature, error.Status);
+        error = Assert.Throws<UFeelException>(() => processor.SetSpeechModel("vosk-model"));
+        Assert.Equal(UFeelStatus.UnsupportedFeature, error.Status);
+    }
+
+    [Fact]
+    public void SpeechModelIsSwappedWithoutRecreatingTheProcessor()
+    {
+        UFeelPackageLayout layout = TestEnvironment.Layout;
+        string english = Assert.IsType<string>(layout.SpeechModelPathFor(SpeechLanguage.English));
+        using UFeelProcessor processor = TestEnvironment.ExternalProcessor(withSpeech: true);
+
+        Assert.True(processor.SetSpeechModel(english));
+        Assert.True(processor.SetSpeechVocabulary(EnglishPhrases));
+        Assert.False(processor.SetSpeechModel(Path.Combine(layout.ModelDirectory, "missing-speech-model")));
+        Assert.Throws<ArgumentException>(() => processor.SetSpeechModel(" "));
+        Assert.Equal(DetectionTypes.All, processor.SupportedFeatures);
     }
 
     [Fact]

@@ -24,6 +24,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <filesystem>
 #include <functional>
 #include <future>
 #include <memory>
@@ -81,6 +82,8 @@ public:
     void submitFrame(Frame frame);
 
     auto setSpeechToTextEnabled(bool enabled) -> std::future<void>;
+    /** The model loads on the session thread, which holds every result for a few seconds. */
+    auto setSpeechModel(std::filesystem::path modelPath) -> std::future<bool>;
     auto cameras() -> std::future<std::vector<Camera>>;
     auto selectCamera(CameraSelection selection) -> std::future<bool>;
     auto microphones() -> std::future<std::vector<Microphone>>;

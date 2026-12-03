@@ -178,6 +178,21 @@ namespace UFeel
             });
         }
 
+        /// <summary>The model loads on the session thread, which holds every result for a few seconds.</summary>
+        public Task<bool> SetSpeechModelAsync(string modelPath)
+        {
+            return ExecuteAsync(p =>
+            {
+                if (!p.SetSpeechModel(modelPath))
+                    return false;
+
+                speechToText = SpeechToTextResult.Unavailable(
+                    speechEnabled ? SpeechToTextStatus.NoSpeech : SpeechToTextStatus.Disabled);
+                Publish(Latest.Message);
+                return true;
+            });
+        }
+
         public Task<IReadOnlyList<MicrophoneDevice>> GetMicrophonesAsync()
         {
             return ExecuteAsync(p => p.GetMicrophones());

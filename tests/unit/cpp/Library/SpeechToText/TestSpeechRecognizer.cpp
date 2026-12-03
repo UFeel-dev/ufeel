@@ -89,9 +89,26 @@ void VoskFake::setRecognizerCreationSucceeds(
     fakeVoskState().recognizerCreationSucceeds = succeeds;
 }
 
+void VoskFake::setModelCreationSucceeds(
+    bool succeeds
+)
+{
+    fakeVoskState().modelCreationSucceeds = succeeds;
+}
+
 auto VoskFake::recognizerSampleRate() -> float
 {
     return fakeVoskState().recognizerSampleRate;
+}
+
+auto VoskFake::modelFreed() -> bool
+{
+    return fakeVoskState().modelFree;
+}
+
+auto VoskFake::grammar() -> std::string
+{
+    return fakeVoskState().grammar;
 }
 
 void VoskFake::setFinalizedResult(

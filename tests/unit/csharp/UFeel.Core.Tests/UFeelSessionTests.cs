@@ -58,6 +58,19 @@ public class UFeelSessionTests
     }
 
     [Fact]
+    public async Task SpeechModelIsSwappedOnTheSessionThread()
+    {
+        UFeelPackageLayout layout = TestEnvironment.Layout;
+        string english = Assert.IsType<string>(layout.SpeechModelPathFor(SpeechLanguage.English));
+        using UFeelSession session = new(TestEnvironment.ExternalProcessor(withSpeech: true));
+        session.Start();
+
+        Assert.True(await session.SetSpeechModelAsync(english));
+        Assert.Equal(SpeechToTextStatus.Disabled, session.Latest.SpeechToText.Status);
+        Assert.False(await session.SetSpeechModelAsync(Path.Combine(layout.ModelDirectory, "missing-speech-model")));
+    }
+
+    [Fact]
     public void UnsupportedFeaturesAreReportedBeforeStarting()
     {
         using UFeelSession session = new(TestEnvironment.ExternalProcessor());

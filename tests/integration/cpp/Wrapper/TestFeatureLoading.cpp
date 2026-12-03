@@ -83,6 +83,7 @@ constexpr std::array kExportedFunctions{
     "ufeel_set_frame",
     "ufeel_set_microphone",
     "ufeel_set_speech_clear_delay",
+    "ufeel_set_speech_model",
     "ufeel_set_speech_to_text_enabled",
     "ufeel_set_speech_vocabulary",
     "ufeel_update",

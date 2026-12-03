@@ -577,6 +577,13 @@ UFEEL_API int32_t ufeel_set_speech_vocabulary(
 /** Sets how long a recognized text stays in the result after it was heard. */
 UFEEL_API int32_t ufeel_set_speech_clear_delay(UFeelProcessor* processor, int32_t milliseconds);
 
+/** Replaces the speech model, e.g. to change the language, without recreating the processor. The
+ * model loads in the calling thread, a running capture only pauses for the swap. The vocabulary
+ * is cleared. Returns UFEEL_STATUS_INVALID_ARGUMENT when the model cannot be loaded (the current
+ * one stays), UFEEL_STATUS_UNSUPPORTED_FEATURE for a processor created without a speech model. */
+UFEEL_API int32_t
+ufeel_set_speech_model(UFeelProcessor* processor, const char* utf8SpeechModelPath);
+
 /** Retrieves speech and status into a result created with
  * ufeel_create_speech_to_text_result(). Reusing a result releases its previous string. */
 UFEEL_API int32_t

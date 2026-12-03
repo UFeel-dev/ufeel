@@ -916,6 +916,27 @@ auto DataProcessor::setSpeechVocabulary(
 #endif
 }
 
+auto DataProcessor::setSpeechModel(
+    [[maybe_unused]] const std::string& modelPath
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_SPEECH_TO_TEXT
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+    if (modelPath.empty())
+    {
+        return DataProcessorStatus::InvalidArgument;
+    }
+
+    return speechToTextDetector_->setModel(modelPath) ? DataProcessorStatus::Ok
+                                                      : DataProcessorStatus::InvalidArgument;
+#endif
+}
+
 auto DataProcessor::setSpeechClearDelay(
     std::chrono::milliseconds delay
 ) -> DataProcessorStatus

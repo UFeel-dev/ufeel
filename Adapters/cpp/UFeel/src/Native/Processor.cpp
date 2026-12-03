@@ -687,6 +687,23 @@ auto Processor::setSpeechVocabulary(
     return true;
 }
 
+auto Processor::setSpeechModel(
+    const std::filesystem::path& modelPath
+) -> bool
+{
+    constexpr std::string_view operation = "set the speech model";
+
+    requirePath(modelPath, "speech model path");
+    const Status status =
+        checkStatus(ufeel_set_speech_model(handle(), toUtf8(modelPath).c_str()), operation);
+    if (status == Status::InvalidArgument)
+    {
+        return false;
+    }
+    throwUnless(status, operation);
+    return true;
+}
+
 void Processor::setHeartRatePairingCode(
     const std::string& code
 )

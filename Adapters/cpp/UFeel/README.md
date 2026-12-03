@@ -19,7 +19,8 @@ target_link_libraries(my_app PRIVATE ufeel::ufeel)
 #include "ufeel/UFeel.hpp"
 
 ufeel::setLogHandler([](ufeel::LogLevel level, std::string_view message) { /* any thread */ }); // empty: stderr
-ufeel::Processor processor(ufeel::PackageLayout::fromRoot(packageDirectory, ufeel::SpeechLanguage::English)); // camera 0, throws with the reason
+const auto layout = ufeel::PackageLayout::fromRoot(packageDirectory, ufeel::SpeechLanguage::English);
+ufeel::Processor processor(layout); // camera 0, throws with the reason
 // or ufeel::FrameSource::videoFile("demo.avi"), ufeel::FrameSource::external() with session.submitFrame(frame)
 const auto eyeTrackingProfiles = ufeel::EyeTrackingCalibrationProfileStore::createDefault();
 const auto emotionProfiles = ufeel::EmotionCalibrationProfileStore::createDefault();
@@ -39,6 +40,7 @@ session.selectCamera({.id = cameras.at(0).id, .width = 1280, .height = 720, .for
 std::vector<ufeel::Microphone> microphones = session.microphones().get();
 session.selectMicrophone(microphones.at(0).id); // "": default microphone
 session.execute([](ufeel::Processor& processor) { return processor.setSpeechVocabulary({"turn on the light"}); });
+session.setSpeechModel(layout.speechModelPathFor(ufeel::SpeechLanguage::French)); // false: cannot load, clears the vocabulary
 session.setSpeechToTextEnabled(true);
 session.execute([](ufeel::Processor& processor) { processor.setHeartRatePairingCode("4821"); }); // code entered in the watch app
 

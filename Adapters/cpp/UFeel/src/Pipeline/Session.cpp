@@ -21,6 +21,7 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -132,6 +133,23 @@ auto Session::setSpeechToTextEnabled(
         demand_.unpin(DetectionType::SpeechToText);
         speechToText_ = {};
         publish(latest()->message);
+    });
+}
+
+auto Session::setSpeechModel(
+    std::filesystem::path modelPath
+) -> std::future<bool>
+{
+    return execute([this, modelPath = std::move(modelPath)](Processor& processor) -> bool {
+        if (!processor.setSpeechModel(modelPath))
+        {
+            return false;
+        }
+        speechToText_ = speechEnabled_.load()
+                            ? SpeechToTextResult{.status = SpeechToTextStatus::NoSpeech, .text = {}}
+                            : SpeechToTextResult{};
+        publish(latest()->message);
+        return true;
     });
 }
 

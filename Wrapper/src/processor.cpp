@@ -81,6 +81,13 @@ public:
         return processor_.setSpeechClearDelay(delay);
     }
 
+    auto setSpeechModel(
+        const std::string& modelPath
+    ) -> DataProcessorStatus override
+    {
+        return processor_.setSpeechModel(modelPath);
+    }
+
     auto update(
         std::uint32_t detectionType
     ) -> DataProcessorStatus override

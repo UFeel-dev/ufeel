@@ -67,6 +67,7 @@ public:
     virtual auto setSpeechVocabulary(const std::vector<std::string>& phrases)
         -> DataProcessorStatus = 0;
     virtual auto setSpeechClearDelay(std::chrono::milliseconds delay) -> DataProcessorStatus = 0;
+    virtual auto setSpeechModel(const std::string& modelPath) -> DataProcessorStatus = 0;
     virtual auto updateMicrophones() -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getMicrophones() const -> const std::vector<Microphone>& = 0;
     virtual auto selectMicrophone(const std::string& id) -> DataProcessorStatus = 0;

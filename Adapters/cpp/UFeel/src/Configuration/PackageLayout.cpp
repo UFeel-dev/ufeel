@@ -99,4 +99,11 @@ auto PackageLayout::fromRoot(
     };
 }
 
+auto PackageLayout::speechModelPathFor(
+    SpeechLanguage language
+) const -> std::filesystem::path
+{
+    return findSpeechModel(modelDirectory, language).value_or(std::filesystem::path());
+}
+
 } // namespace ufeel

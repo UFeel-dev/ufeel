@@ -265,6 +265,22 @@ TEST(
 }
 
 TEST(
+    SessionTest, SwapsTheSpeechModel
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    ufeel::Session session(std::move(processor));
+    session.start();
+
+    EXPECT_TRUE(session.setSpeechModel("models/vosk-model-small-en-us-0.15").get());
+    EXPECT_EQ(backend->speechModelPath, "models/vosk-model-small-en-us-0.15");
+    EXPECT_EQ(session.latest()->speechToText.status, ufeel::SpeechToTextStatus::Disabled);
+
+    backend->speechModelStatus = DataProcessorStatus::InvalidArgument;
+    EXPECT_FALSE(session.setSpeechModel("missing").get());
+}
+
+TEST(
     SessionTest, ListsAndSelectsMicrophones
 )
 {

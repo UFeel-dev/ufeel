@@ -176,6 +176,7 @@ public:
     void toggleSpeechToText(bool state);
     auto setSpeechVocabulary(const std::vector<std::string>& phrases) -> DataProcessorStatus;
     auto setSpeechClearDelay(std::chrono::milliseconds delay) -> DataProcessorStatus;
+    auto setSpeechModel(const std::string& modelPath) -> DataProcessorStatus;
 
 private:
 

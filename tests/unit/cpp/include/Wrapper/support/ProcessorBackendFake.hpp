@@ -134,6 +134,8 @@ public:
     std::vector<std::string> speechVocabulary;
     DataProcessorStatus speechVocabularyStatus = DataProcessorStatus::Ok;
     std::chrono::milliseconds speechClearDelay{-1};
+    std::string speechModelPath;
+    DataProcessorStatus speechModelStatus = DataProcessorStatus::Ok;
     bool throwOnEyeTrackingCalibration = false;
     float headWeight = -1.0F;
     bool driftCorrected = true;
@@ -169,6 +171,14 @@ public:
     {
         speechClearDelay = delay;
         return DataProcessorStatus::Ok;
+    }
+
+    auto setSpeechModel(
+        const std::string& modelPath
+    ) -> DataProcessorStatus override
+    {
+        speechModelPath = modelPath;
+        return speechModelStatus;
     }
 
     auto update(

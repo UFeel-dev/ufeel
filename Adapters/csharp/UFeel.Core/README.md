@@ -12,7 +12,8 @@ Engine-agnostic C# binding for `libufeel_wrapper`. Limited to C# 9 / netstandard
 
 ```csharp
 UFeelLog.SetHandler((level, message) => Console.WriteLine($"{level}: {message}")); // any thread, null: stderr
-var processor = new UFeelProcessor(UFeelPackageLayout.FromRoot(packageDirectory)); // camera 0, throws with the reason
+var layout = UFeelPackageLayout.FromRoot(packageDirectory); // French speech model by default
+var processor = new UFeelProcessor(layout); // camera 0, throws with the reason
 // or FrameSource.Camera(1), FrameSource.VideoFile("demo.avi"), FrameSource.External() with session.SubmitFrame(frame)
 var eyeTrackingProfiles = EyeTrackingCalibrationProfileStore.CreateDefault();
 var emotionProfiles = EmotionCalibrationProfileStore.CreateDefault();
@@ -34,6 +35,7 @@ await session.SelectMicrophoneAsync(microphones[0].Id); // null: default microph
 session.MicrophonesChanged += RefreshMicrophoneList; // plugged, unplugged or new system default
 await session.ExecuteAsync(p => p.SetSpeechVocabulary(new[] { "ouvre la porte", "allume la lumière" })); // false: no known word
 await session.ExecuteAsync(p => p.SetSpeechClearDelay(TimeSpan.FromSeconds(1)));
+await session.SetSpeechModelAsync(layout.SpeechModelPathFor(SpeechLanguage.English)!); // false: cannot load, clears the vocabulary
 await session.SetSpeechToTextEnabledAsync(true);
 await session.ExecuteAsync(p => p.SetHeartRatePairingCode("4821")); // code entered in the watch app
 await new EyeTrackingCalibration(session, eyeTrackingPresenter, eyeTrackingProfiles).RunAsync(token);
