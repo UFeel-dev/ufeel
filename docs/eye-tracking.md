@@ -6,9 +6,9 @@ UFeel estimates where the player looks on the screen from the camera frames. The
 
 | File | Content |
 | --- | --- |
-| `face_detection_short.tflite` | BlazeFace face detector, 128×128 input |
-| `face_landmark.tflite` | 468 face landmarks with relative depth, and a face presence score. 192×192 input |
-| `iris_landmark.tflite` | 71 eye contour and 5 iris landmarks of one eye. 64×64 input |
+| `face_detection_short.tflite` | BlazeFace face detector, 128x128 input |
+| `face_landmark.tflite` | 468 face landmarks with relative depth, and a face presence score. 192x192 input |
+| `iris_landmark.tflite` | 71 eye contour and 5 iris landmarks of one eye. 64x64 input |
 
 ## Pipeline
 
@@ -26,11 +26,11 @@ Blinks come from the eye contour opening ([EyeBlinkTracker](../Library/src/EyeTr
 2. For each target the host calls `ufeel_set_eye_tracking_calibration_target` with its screen position (0..1). Samples are kept from 1 s after each change, up to 300 per target. A target needs 15, the fit needs 9 targets that cover the screen.
 3. `ufeel_finish_eye_tracking_calibration` fits [EyeTrackingCalibrationModel](../Library/src/EyeTracking/EyeTrackingCalibrationModel.cpp):
    - Eye gain per axis: within a target, the eyes turn against the head, and the slope gives the gain of the measured eye angles. It stays near 1 when the head barely moved.
-   - Gaze angle = gain × eye angle + head angle, projected on the camera plane along the viewing ray and scaled by the face size, so head rotation, position and distance are compensated.
+   - Gaze angle = gain * eye angle + head angle, projected on the camera plane along the viewing ray and scaled by the face size, so head rotation, position and distance are compensated.
    - Robust mean per target, then a quadratic ridge mapping to the screen. Leave-one-out validation fails the calibration when the mean error exceeds 0.4 or one target 0.6.
-4. Profiles use version 7. Older profiles do not load: players recalibrate.
+4. Profiles use version 7. Older profiles do not load.
 
-The adapters' `EyeTrackingCalibration` shows the 9 targets of a 3×3 grid.
+The adapters' `EyeTrackingCalibration` shows the 9 targets of a 3x3 grid.
 
 ## Drift correction
 

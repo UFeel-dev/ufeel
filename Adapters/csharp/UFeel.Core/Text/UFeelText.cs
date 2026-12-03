@@ -163,7 +163,7 @@ namespace UFeel
                 lines.Add($"Targets with insufficient retained samples: {diagnostics.TargetsWithInsufficientRetainedSamples}");
 
             if (diagnostics.MinimumRetainedSamples > 0 || diagnostics.MaximumRetainedSamples > 0)
-                lines.Add($"Retained samples per target: {diagnostics.MinimumRetainedSamples}–{diagnostics.MaximumRetainedSamples}");
+                lines.Add($"Retained samples per target: {diagnostics.MinimumRetainedSamples}-{diagnostics.MaximumRetainedSamples}");
 
             lines.Add(string.Format(
                 CultureInfo.InvariantCulture,

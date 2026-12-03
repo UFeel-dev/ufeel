@@ -7,9 +7,9 @@ UFeel is a native library with a C ABI, consumed from C++, C# and game engines.
 ```mermaid
 flowchart TD
     Host["Host app (C++ / C# / Unity)"]
-    Adapters["Adapters/ · language adapters<br/>(C# UFeel.Core, C++ UFeel)"]
-    Wrapper["Wrapper/ · ufeel_wrapper<br/>(shared library)"]
-    Library["Library/ · ufeel_detection_library<br/>(static library)"]
+    Adapters["Adapters/ - language adapters<br/>(C# UFeel.Core, C++ UFeel)"]
+    Wrapper["Wrapper/ - ufeel_wrapper<br/>(shared library)"]
+    Library["Library/ - ufeel_detection_library<br/>(static library)"]
     Emotions["ufeel_feature_emotions<br/>(OpenCV DNN)"]
     EyeTracking["ufeel_feature_eye_tracking<br/>(TFLite)"]
     SpeechToText["ufeel_feature_speech_to_text<br/>(Vosk, PortAudio, PulseAudio)"]
