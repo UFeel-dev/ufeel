@@ -3,6 +3,8 @@
 #include "opencv2/core/types.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <vector>
 
 static auto generateAnchors(
@@ -62,18 +64,43 @@ auto my::DetectionPostProcess::decodeBox(
     return {cx - (w / 2), cy - (h / 2), w, h};
 }
 
+auto my::DetectionPostProcess::decodeKeypoints(
+    const std::vector<float>& rawBoxes, int index
+) const -> std::array<cv::Point2f, NUM_KEYPOINTS>
+{
+    auto const anchor = anchors_.at(index);
+    auto const center = (anchor.tl() + anchor.br()) * 0.5;
+    auto const boxOffset = static_cast<std::size_t>(index) * NUM_COORD;
+    std::array<cv::Point2f, NUM_KEYPOINTS> keypoints{};
+    for (std::size_t keypoint = 0; keypoint < keypoints.size(); ++keypoint)
+    {
+        auto const offset = boxOffset + 4 + (keypoint * 2);
+        keypoints.at(keypoint) = {
+            (rawBoxes.at(offset) / DETECTION_SIZE * anchor.width) + center.x,
+            (rawBoxes.at(offset + 1) / DETECTION_SIZE * anchor.height) + center.y,
+        };
+    }
+    return keypoints;
+}
+
 auto my::DetectionPostProcess::getHighestScoreDetection(
     const std::vector<float>& rawBoxes, const std::vector<float>& scores
 ) const -> my::Detection
 {
     my::Detection detection;
+    int best = -1;
     for (int i = 0; i < NUM_BOXES; i++)
     {
         if (scores.at(i) > std::max(MIN_THRESHOLD, detection.score))
         {
             auto data = decodeBox(rawBoxes, i);
             detection = my::Detection(scores.at(i), CLASS_ID, data);
+            best = i;
         }
+    }
+    if (best >= 0)
+    {
+        detection.keypoints = decodeKeypoints(rawBoxes, best);
     }
     return detection;
 }

@@ -2,10 +2,11 @@
 
 #include "SpeechToText/AudioCapture.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "SpeechToText/SpeechRecognizer.hpp"
+#include "Utils/Log.hpp"
 
 #include <chrono>
 #include <cstdint>
-#include <iostream>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -25,7 +26,7 @@ SpeechToTextDetector::SpeechToTextDetector(
     const std::string& modelPath, std::unique_ptr<AudioSource> audioSource
 )
     : audioSource_(std::move(audioSource))
-    , recognizer_(modelPath)
+    , recognizer_(std::make_unique<SpeechRecognizer>(modelPath))
 {
     if (!audioSource_)
     {
@@ -72,7 +73,29 @@ auto SpeechToTextDetector::setVocabulary(
     const std::vector<std::string>& phrases
 ) -> bool
 {
-    return whileStopped([this, &phrases] -> bool { return recognizer_.setVocabulary(phrases); });
+    return whileStopped([this, &phrases] -> bool { return recognizer_->setVocabulary(phrases); });
+}
+
+auto SpeechToTextDetector::setModel(
+    const std::string& modelPath
+) -> bool
+{
+    std::unique_ptr<SpeechRecognizer> recognizer;
+    try
+    {
+        recognizer = std::make_unique<SpeechRecognizer>(modelPath);
+    }
+    catch (const std::runtime_error& error)
+    {
+        logMessage(LogLevel::Error, "Cannot load the speech model ", modelPath, ": ", error.what());
+        return false;
+    }
+
+    return whileStopped([this, &recognizer] -> bool {
+        recognizer_ = std::move(recognizer);
+        setText({});
+        return true;
+    });
 }
 
 void SpeechToTextDetector::setTextLifetime(
@@ -103,10 +126,11 @@ void SpeechToTextDetector::start()
         return;
     }
 
-    if (!recognizer_.setSampleRate(audioSource_->sampleRate()))
+    if (!recognizer_->setSampleRate(audioSource_->sampleRate()))
     {
-        std::cerr << "[SpeechToText] Cannot recognize audio at " << audioSource_->sampleRate()
-                  << " Hz\n";
+        logMessage(
+            LogLevel::Error, "Cannot recognize audio at ", audioSource_->sampleRate(), " Hz"
+        );
         audioSource_->stop();
         running_ = false;
         return;
@@ -144,7 +168,7 @@ void SpeechToTextDetector::run()
         processAudio(buffer);
     }
 
-    const std::string finalText = recognizer_.finalize();
+    const std::string finalText = recognizer_->finalize();
 
     if (!finalText.empty())
     {
@@ -156,7 +180,7 @@ void SpeechToTextDetector::processAudio(
     const std::vector<int16_t>& buffer
 )
 {
-    const std::string text = recognizer_.process(buffer.data(), buffer.size());
+    const std::string text = recognizer_->process(buffer.data(), buffer.size());
 
     if (!text.empty())
     {

@@ -10,7 +10,8 @@ Automated tests use GoogleTest, and xUnit for the C# adapter. Run them inside th
 | Integration | `./build.sh test-integration` | [tests/integration](../tests/integration) | `DataProcessor` with real models on [fixtures](../tests/resources), wrapper tests, and a check that the built library exports every `ufeel_*` symbol and reports exactly the disabled features as unsupported. |
 | E2E | `./build.sh test-e2e` | [tests/e2e](../tests/e2e) | Full C API flow with the real camera, microphone and heart-rate ports. |
 | C# adapter | `./build.sh test-csharp` | [tests/unit/csharp](../tests/unit/csharp) | `UFeel.Core` against the packaged library: version check, frame sources, sessions, emotion calibration. A [face image sequence](../tests/unit/csharp/UFeel.Core.Tests/TestEnvironment.cs) replaces the camera. Runs in CI. |
-| Feature matrix | `./build.sh test-feature-matrix` | `package/matrix` | Builds, packages and runs the hardware-free tests for every feature combination. |
+| Feature matrix | `./build.sh test-feature-matrix` | `package/matrix` | Builds, packages and runs the hardware-free tests for every feature combination. Runs nightly. |
+| Sanitizers | `./build.sh test-sanitizers` | `build/sanitizers` | The tests of `test` in a Debug build with AddressSanitizer, LeakSanitizer and UBSan. Leaks inside third-party libraries go in [lsan.supp](../tests/sanitizers/lsan.supp). Runs nightly. |
 | All | `./build.sh test` | | Every test except the `hardware` group. Runs in CI. |
 | Coverage | `./build.sh coverage` | | Native tests with coverage report. |
 
@@ -25,6 +26,7 @@ Every other test must pass without devices or network. Build `DataProcessor` wit
 | Camera | `frameReader`, for example `frameSequence()` from [Fixtures.hpp](../tests/unit/cpp/include/Library/TestSupport/Fixtures.hpp), or a `frameSource` of kind `VideoFile` or `External` |
 | Microphone | `audioSource`, for example [WavAudioSource](../tests/unit/cpp/include/Library/SpeechToText/TestSupport/WavAudioSource.hpp) |
 | Heart rate | `heartRateSources`, for example [HeartRateSourceFake](../tests/unit/cpp/include/Library/HeartRate/TestSupport/HeartRateSourceFake.hpp), or real sources on ephemeral ports (`WatchHeartRateSource(0)`, [LocalHttpServer](../tests/unit/cpp/include/Library/HeartRate/TestSupport/LocalHttpServer.hpp)) |
+| Face landmarks | [SimulatedFace](../tests/unit/cpp/include/Library/EyeTracking/TestSupport/SimulatedFace.hpp), a 3D head and eyes looking at a screen, for `EyeTrackingDetector` |
 | Clock | Pass a time point to `LatestReading`, `SpeechToTextDetector::process`, `EyeTrackingDetector::process`, `EmotionDetector::process` and both detectors' `setCalibrationTarget` instead of sleeping |
 
 ## Rules
@@ -37,4 +39,14 @@ Every other test must pass without devices or network. Build `DataProcessor` wit
 
 ## Manual testing
 
-`./build.sh test-harness` builds an interactive Avalonia app ([UFeel.TestHarness](../tests/test-harnesses/csharp/UFeel.TestHarness)) on top of the [C# adapter](../Adapters/csharp/UFeel.Core/README.md) to try every feature live. `--adapter cpp` builds its raylib version ([test-harnesses/cpp](../tests/test-harnesses/cpp)) on the [C++ adapter](../Adapters/cpp/UFeel/README.md). For heart rate without hardware, use [Tools/](../Tools/TOOLS.md).
+`./build.sh test-harness` builds an interactive Avalonia app ([UFeel.TestHarness](../tests/test-harnesses/csharp/UFeel.TestHarness)) on top of the [C# adapter](../Adapters/csharp/UFeel.Core/README.md) to try every feature live. `--adapter cpp` builds its raylib version ([test-harnesses/cpp](../tests/test-harnesses/cpp)) on the [C++ adapter](../Adapters/cpp/UFeel/README.md). Both show the camera image next to five tabs:
+
+| Tab (key) | Contents |
+| --- | --- |
+| Devices (`1`) | Camera and resolution, microphone, speech language |
+| Emotions (`2`) | Scores, calibration, reset |
+| Eye tracking (`3`) | Gaze, calibration, drift reset, head weight |
+| Speech (`4`) | Transcript, vocabulary (phrases the model cannot recognize are listed) |
+| Heart rate (`5`) | BPM, variability, watch pairing code |
+
+`D` corrects the eye-tracking drift toward the mouse pointer and `Esc` cancels a calibration. The bottom bar shows the library version, the built-in features and the processing time of each feature. `--video PATH` plays an MJPEG `.avi` or an image sequence (`frame_%03d.png`) instead of the camera. For heart rate without hardware, use [Tools/](../Tools/TOOLS.md).

@@ -82,6 +82,12 @@ TEST(
         ufeel::text::speechToText({.status = ufeel::SpeechToTextStatus::Valid, .text = "bonjour"}),
         "bonjour"
     );
+    EXPECT_EQ(
+        ufeel::text::speechToText(
+            {.status = ufeel::SpeechToTextStatus::UnsupportedFeature, .text = {}}
+        ),
+        "Speech recognition is not built in"
+    );
 }
 
 TEST(
@@ -112,6 +118,10 @@ TEST(
     EXPECT_EQ(
         ufeel::text::directions({.status = ufeel::EyeTrackingStatus::LowQuality}),
         "Eye landmarks are low quality"
+    );
+    EXPECT_EQ(
+        ufeel::text::directions({.status = ufeel::EyeTrackingStatus::UnsupportedFeature}),
+        "Eye tracking is not built in"
     );
     EXPECT_EQ(ufeel::text::directions({}), "Camera frame unavailable");
 }
@@ -155,6 +165,10 @@ TEST(
         ufeel::text::heartRate({.status = ufeel::HeartRateStatus::RequestFailed}), "Request failed"
     );
     EXPECT_EQ(ufeel::text::heartRate({}), "No data");
+    EXPECT_EQ(
+        ufeel::text::heartRate({.status = ufeel::HeartRateStatus::UnsupportedFeature}),
+        "Heart rate is not built in"
+    );
 }
 
 TEST(

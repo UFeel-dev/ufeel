@@ -33,5 +33,5 @@ UFeel: native C++ library (emotion recognition, eye tracking, speech to text, he
 
 ## Policies
 
-- [Security](SECURITY.md) · [Disclaimer](DISCLAIMER.md) · [Code of conduct](CODE_OF_CONDUCT.md)
+- [Security](SECURITY.md) | [Disclaimer](DISCLAIMER.md) | [Code of conduct](CODE_OF_CONDUCT.md)
 - Licenses: [LICENSE](LICENSE), [third-party notices](THIRD_PARTY_NOTICES.md)

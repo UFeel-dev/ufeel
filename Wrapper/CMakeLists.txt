@@ -1,5 +1,6 @@
 add_library(ufeel_wrapper SHARED
     src/processor.cpp
+    src/camera.cpp
     src/emotions.cpp
     src/eye_tracking.cpp
     src/speech_to_text.cpp
@@ -32,10 +33,12 @@ if(UFEEL_ENABLE_EYE_TRACKING)
     )
 endif()
 
-target_link_options(ufeel_wrapper
-    PRIVATE
-        "-Wl,--no-undefined"
-)
+if(NOT UFEEL_ENABLE_SANITIZERS)
+    target_link_options(ufeel_wrapper
+        PRIVATE
+            "-Wl,--no-undefined"
+    )
+endif()
 
 set_target_properties(ufeel_wrapper PROPERTIES
     CXX_VISIBILITY_PRESET hidden

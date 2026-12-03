@@ -58,7 +58,7 @@ Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Dock
    ./build.sh test-harness
    ```
 
-`package/release` then holds `libufeel_wrapper.so`, `include/ufeel.h`, `models/` and `dependencies/`. The container runs as root, so clean `build/`, `package/` and `.cache/` with `./build.sh clean` from inside it. Display, audio and GPU options are in the [Docker documentation](docker/README.md).
+`package/release` then holds `libufeel_wrapper.so`, `include/ufeel.h`, `models/`, `dependencies/` and the licenses (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`). The container runs as root, so clean `build/`, `package/` and `.cache/` with `./build.sh clean` from inside it. Display, audio and GPU options are in the [Docker documentation](docker/README.md).
 
 For clang tooling (clangd, clang-tidy), generate the compilation database with `bear` from a clean `build/`: `bear -- ./build.sh all`.
 
@@ -83,6 +83,7 @@ Manual builds are supported but require compatible versions of all third-party d
 - Clang >= 22.0
 - CMake >= 3.20
 - Ninja >= 1.13.2
+- Meson >= 0.56 (builds the static D-Bus library)
 - Git LFS >= 3.4.1
 - clang-tidy >= 22.0
 - clang-format >= 22.0
@@ -90,7 +91,7 @@ Manual builds are supported but require compatible versions of all third-party d
 - IWYU >= 0.26
 - act  => 0.2.97
 
-The native package still relies on some operating-system libraries, including glibc, libstdc++, the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server) and other system dependencies.
+The native package still relies on some operating-system libraries, including glibc, libstdc++, the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server) and other system dependencies. D-Bus is built in, Bluetooth heart rate only needs BlueZ running.
 
 The [Dockerfile](docker/Dockerfile) documents the build environment.
 
@@ -120,8 +121,10 @@ The [Dockerfile](docker/Dockerfile) documents the build environment.
 ./build.sh test-e2e                    # Run C++ end-to-end tests
 ./build.sh test-harness                # Build the interactive C# test harness
 ./build.sh test-harness --adapter cpp  # Build the interactive C++ test harness
+./build.sh test-harness --video a.avi  # Play a video file instead of the camera
 ./build.sh test-csharp                 # Run the C# adapter tests on a packaged build
 ./build.sh test-feature-matrix         # Test every feature configuration
+./build.sh test-sanitizers             # Run the tests with AddressSanitizer and UBSan
 ./build.sh coverage                    # Run native tests and generate coverage
 ```
 
@@ -169,7 +172,8 @@ Language adapters are packaged only on request:
 | [Changelog](CHANGELOG.md) | Changes per version |
 | [Docker](docker/README.md) | Docker setup instructions |
 | [Emotions](docs/emotions.md) | Emotion pipeline, per-player emotion calibration, model files and how to update the model |
-| [Heart rate](docs/heart-rate.md) | Heart-rate sources: sensor and smartwatch |
+| [Eye tracking](docs/eye-tracking.md) | Eye-tracking pipeline, calibration, head-pose compensation, drift correction and accuracy |
+| [Heart rate](docs/heart-rate.md) | Heart-rate sources: Bluetooth strap or watch, smartwatch app and sensor |
 | [Testing](docs/testing.md) | Test levels, layout and rules |
 | [Versioning](VERSIONING.md) | Semantic Versioning policy |
 | [Security](SECURITY.md) | Vulnerability reporting |

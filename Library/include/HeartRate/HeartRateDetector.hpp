@@ -7,7 +7,9 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 enum class HeartRateSourceType : std::uint8_t
@@ -15,6 +17,7 @@ enum class HeartRateSourceType : std::uint8_t
     Auto = 0,
     Sensor = 1,
     Watch = 2,
+    Bluetooth = 3,
 };
 
 class HeartRateSensorDetector
@@ -37,6 +40,10 @@ public:
 
     [[nodiscard]]
     auto process() const -> HeartRateResult;
+
+    void setPairingCode(std::string_view code);
+
+    [[nodiscard]] auto variability() const -> std::optional<double>;
 
 private:
 

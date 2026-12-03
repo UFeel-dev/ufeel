@@ -1,0 +1,75 @@
+#include "Utils/VideoFileReader.hpp"
+#include "opencv2/core/hal/interface.h"
+#include "opencv2/core/mat.hpp"
+#include "opencv2/core/types.hpp"
+#include "opencv2/imgcodecs.hpp"
+
+#include <cstdint>
+#include <filesystem>
+#include <gtest/gtest.h>
+#include <string>
+
+namespace
+{
+
+auto writeSequence(
+    const std::string& name = "frame_%03d.png"
+) -> std::string
+{
+    const std::filesystem::path directory =
+        std::filesystem::path(testing::TempDir()) /
+        (std::string("ufeel-video-file-reader-") +
+         testing::UnitTest::GetInstance()->current_test_info()->name());
+    std::filesystem::create_directories(directory);
+    cv::imwrite((directory / "frame_000.png").string(), cv::Mat(4, 4, CV_8UC3, cv::Scalar::all(0)));
+    cv::imwrite(
+        (directory / "frame_001.png").string(), cv::Mat(4, 4, CV_8UC3, cv::Scalar::all(255))
+    );
+    return (directory / name).string();
+}
+
+auto readPixel(
+    VideoFileReader& reader
+) -> int
+{
+    cv::Mat frame;
+    if (!reader.read(frame))
+    {
+        return -1;
+    }
+    return frame.at<std::uint8_t>(0, 0);
+}
+
+} // namespace
+
+TEST(
+    VideoFileReaderTest, LoopsBackToTheFirstFrame
+)
+{
+    VideoFileReader reader(writeSequence(), true);
+
+    EXPECT_EQ(readPixel(reader), 0);
+    EXPECT_EQ(readPixel(reader), 255);
+    EXPECT_EQ(readPixel(reader), 0);
+}
+
+TEST(
+    VideoFileReaderTest, StopsAtTheEndWithoutLoop
+)
+{
+    VideoFileReader reader(writeSequence(), false);
+
+    EXPECT_EQ(readPixel(reader), 0);
+    EXPECT_EQ(readPixel(reader), 255);
+    EXPECT_EQ(readPixel(reader), -1);
+}
+
+TEST(
+    VideoFileReaderTest, OpensASequenceFromItsFirstImage
+)
+{
+    VideoFileReader reader(writeSequence("frame_000.png"), false);
+
+    EXPECT_EQ(readPixel(reader), 0);
+    EXPECT_EQ(readPixel(reader), 255);
+}

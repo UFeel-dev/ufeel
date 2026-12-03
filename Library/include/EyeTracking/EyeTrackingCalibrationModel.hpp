@@ -11,20 +11,26 @@
 #include <string>
 #include <vector>
 
-inline constexpr std::size_t GAZE_FEATURE_COUNT =
-    60; // ? should this be renamed to EYE_TRACKING? Or should related elements be renamed back to
-        // gaze? Or should we eliminate Gaze from the codebase?
 inline constexpr std::size_t GAZE_MINIMUM_CALIBRATION_TARGETS = 9;
 inline constexpr std::size_t GAZE_MINIMUM_SAMPLES_PER_TARGET = 15;
-inline constexpr std::size_t GAZE_MAXIMUM_SAMPLES_PER_TARGET = 120;
+inline constexpr std::size_t GAZE_MAXIMUM_SAMPLES_PER_TARGET = 300;
 inline constexpr std::size_t GAZE_MAXIMUM_CALIBRATION_TARGETS = 64;
 
-using EyeTrackingFeatureVector = std::array<double, GAZE_FEATURE_COUNT>;
+struct EyeTrackingFeatures
+{
+    double eyeX = 0.0;
+    double eyeY = 0.0;
+    double headX = 0.0;
+    double headY = 0.0;
+    double rayX = 0.0;
+    double rayY = 0.0;
+    double scale = 0.0;
+};
 
 struct EyeTrackingCalibrationTarget
 {
     cv::Point2f target;
-    std::vector<EyeTrackingFeatureVector> samples;
+    std::vector<EyeTrackingFeatures> samples;
 };
 
 enum class EyeTrackingCalibrationFailureReason : std::uint8_t
@@ -86,16 +92,19 @@ class EyeTrackingCalibrationModel
 {
 public:
 
+    static constexpr std::size_t TERM_COUNT = 6;
+
     [[nodiscard]] static auto
     fit(const std::vector<EyeTrackingCalibrationTarget>& targets,
         EyeTrackingCalibrationDiagnostics* diagnostics = nullptr)
         -> std::optional<EyeTrackingCalibrationModel>;
 
-    [[nodiscard]] auto predict(const EyeTrackingFeatureVector& features) const
+    [[nodiscard]] auto predict(const EyeTrackingFeatures& features) const
         -> std::optional<cv::Point2f>;
 
     [[nodiscard]] auto isValid() const -> bool;
     [[nodiscard]] auto confidence() const -> float;
+    [[nodiscard]] auto eyeGain() const -> const std::array<double, 2>&;
     [[nodiscard]] auto save(const std::string& path) const -> bool;
     [[nodiscard]] auto load(const std::string& path) -> bool;
     [[nodiscard]] auto gazeRange() const -> const std::optional<EyeGazeRange>&;
@@ -103,18 +112,27 @@ public:
 
 private:
 
-    using Coefficients = std::array<std::array<double, GAZE_FEATURE_COUNT + 1>, 2>;
+    using Terms = std::array<double, TERM_COUNT>;
 
-    [[nodiscard]] static auto
-    fitRegression(const std::vector<EyeTrackingCalibrationTarget>& targets)
-        -> std::optional<EyeTrackingCalibrationModel>;
+    struct TargetMean
+    {
+        cv::Point2d target;
+        cv::Point2d plane;
+    };
 
-    [[nodiscard]] auto
-    predictCoordinate(const EyeTrackingFeatureVector& features, int coordinate) const -> double;
+    [[nodiscard]] auto gazeAngle(const EyeTrackingFeatures& features) const -> cv::Point2d;
+    [[nodiscard]] auto planePoint(const EyeTrackingFeatures& features) const
+        -> std::optional<cv::Point2d>;
+    [[nodiscard]] auto terms(cv::Point2d plane) const -> Terms;
+    [[nodiscard]] auto mapPlane(cv::Point2d plane) const -> std::optional<cv::Point2f>;
+    [[nodiscard]] auto fitMapping(const std::vector<TargetMean>& means) -> bool;
+    [[nodiscard]] auto isUsable() const -> bool;
 
-    EyeTrackingFeatureVector means_{};
-    EyeTrackingFeatureVector scales_{};
-    Coefficients coefficients_{};
+    double referenceScale_ = 0.0;
+    std::array<double, 2> eyeGain_{1.0, 1.0};
+    std::array<double, 2> planeMean_{};
+    std::array<double, 2> planeSpread_{1.0, 1.0};
+    std::array<Terms, 2> coefficients_{};
     double crossValidationError_ = 0.0;
     std::optional<EyeGazeRange> gazeRange_;
     bool valid_ = false;

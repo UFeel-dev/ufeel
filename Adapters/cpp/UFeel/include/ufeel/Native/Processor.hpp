@@ -3,6 +3,7 @@
 
 #include "ufeel.h"
 #include "ufeel/Configuration/PackageLayout.hpp"
+#include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
@@ -65,7 +66,19 @@ public:
     /** Empty restores free dictation. False when no phrase uses a word of the speech model. */
     [[nodiscard]] auto setSpeechVocabulary(const std::vector<std::string>& phrases) -> bool;
     void setSpeechClearDelay(std::chrono::milliseconds delay);
+    /** Loads in the calling thread and clears the vocabulary. False, keeping the current model,
+     * when it cannot be loaded. */
+    [[nodiscard]] auto setSpeechModel(const std::filesystem::path& modelPath) -> bool;
+    /** Empty accepts every watch packet. */
+    void setHeartRatePairingCode(const std::string& code);
     void setEyeTrackingHeadWeight(float weight);
+    [[nodiscard]] auto correctEyeTrackingDrift(float screenX, float screenY) -> bool;
+    void resetEyeTrackingDriftCorrection();
+
+    [[nodiscard]] auto cameras() -> std::vector<Camera>;
+    /** An empty id selects the camera of the frame source. False when no listed camera has this id.
+     */
+    [[nodiscard]] auto selectCamera(const CameraSelection& selection) -> bool;
 
     [[nodiscard]] auto microphones() -> std::vector<Microphone>;
     [[nodiscard]] auto selectMicrophone(const std::string& id) -> bool;

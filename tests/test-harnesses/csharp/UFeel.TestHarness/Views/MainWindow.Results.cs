@@ -1,4 +1,6 @@
+using System.Globalization;
 using Avalonia.Controls;
+using Avalonia.Media.Imaging;
 using UFeel;
 
 namespace UFeelTest;
@@ -19,6 +21,8 @@ internal sealed partial class MainWindow
             ? $"Dominant: {UFeelText.DominantEmotion(snapshot.Emotions)}{Environment.NewLine}{UFeelText.Emotions(snapshot.Emotions)}"
             : UFeelText.Emotions(snapshot.Emotions);
 
+        UpdateFaceOutline(snapshot.Emotions.Face);
+
         lastEyeTracking = snapshot.EyeTracking;
         DirectionsText.Text = lastEyeTracking.IsTracked
             ? UFeelText.Directions(lastEyeTracking) + Environment.NewLine + UFeelText.Eyes(lastEyeTracking)
@@ -27,7 +31,48 @@ internal sealed partial class MainWindow
         UpdateEyeTrackingMarker();
 
         SpeechToTextText.Text = UFeelText.SpeechToText(snapshot.SpeechToText);
-        HeartRateText.Text = UFeelText.HeartRate(snapshot.HeartRate);
+        HeartRateText.Text = $"BPM: {UFeelText.HeartRate(snapshot.HeartRate)}";
+        HeartRateVariabilityText.Text = HeartRateVariability(snapshot.HeartRate);
+
+        CameraSourceText.Text = CameraSource();
+        TimingsText.Text = string.Join(
+            " | ",
+            Timing("emotions", snapshot.EmotionsTiming),
+            Timing("eye tracking", snapshot.EyeTrackingTiming),
+            Timing("speech", snapshot.SpeechToTextTiming),
+            Timing("heart rate", snapshot.HeartRateTiming));
+    }
+
+    private static string Timing(string feature, FeatureTiming timing)
+    {
+        return timing.CapturedAt == 0
+            ? $"{feature} -"
+            : string.Format(CultureInfo.InvariantCulture, "{0} {1:0} ms", feature, timing.ProcessingTime.TotalMilliseconds);
+    }
+
+    private string CameraSource()
+    {
+        string source = paths.VideoPath is null
+            ? CurrentCamera()?.Name ?? "Camera"
+            : Path.GetFileName(paths.VideoPath);
+        string size = FrameImage.Source is Bitmap frame ? $" | {frame.PixelSize.Width}x{frame.PixelSize.Height}" : string.Empty;
+        if (paths.VideoPath is not null)
+            return source + size;
+
+        return source + size + (highResolution ? " | High" : " | Default");
+    }
+
+    private void UpdateFaceOutline(FaceBox? face)
+    {
+        FaceOutline.IsVisible = face.HasValue && FrameImage.Source is Bitmap;
+        if (!FaceOutline.IsVisible || FrameImage.Source is not Bitmap frame)
+            return;
+
+        FaceBox box = face!.Value;
+        Canvas.SetLeft(FaceOutline, box.X * frame.Size.Width);
+        Canvas.SetTop(FaceOutline, box.Y * frame.Size.Height);
+        FaceOutline.Width = box.Width * frame.Size.Width;
+        FaceOutline.Height = box.Height * frame.Size.Height;
     }
 
     private void UpdateEyeTrackingMarker()

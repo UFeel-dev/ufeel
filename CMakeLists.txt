@@ -25,6 +25,17 @@ option(UFEEL_ENABLE_EYE_TRACKING "Build eye tracking support" ON)
 option(UFEEL_ENABLE_SPEECH_TO_TEXT "Build speech-to-text support" ON)
 option(UFEEL_ENABLE_HEART_RATE "Build heart-rate support" ON)
 option(UFEEL_SPLIT_DEBUG_INFO "Package the wrapper debug info in .debug/ instead of the library" ON)
+option(UFEEL_ENABLE_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+
+if(UFEEL_ENABLE_SANITIZERS)
+    add_compile_options(
+        -fsanitize=address,undefined
+        -fno-sanitize-recover=undefined
+        -fno-omit-frame-pointer
+    )
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
 set(UFEEL_SPEECH_LANGUAGES "all" CACHE STRING
     "Vosk model languages to package, semicolon-separated (e.g. fr;en-us), or all")
 
@@ -100,6 +111,17 @@ if(UFEEL_ENABLE_HEART_RATE)
     find_package(Threads REQUIRED)
     find_package(CURL CONFIG REQUIRED PATHS "${UFEEL_DEPS_PREFIX}" NO_DEFAULT_PATH)
     include("${UFEEL_DEPS_PREFIX}/lib/cmake/cpr/cprTargets.cmake")
+    set(UFEEL_DBUS_LIBRARY "${UFEEL_DEPS_PREFIX}/lib/libdbus-1.a")
+    if(NOT EXISTS "${UFEEL_DBUS_LIBRARY}")
+        message(FATAL_ERROR "${UFEEL_DBUS_LIBRARY} is missing. Run ./build.sh deps, or configure through ./build.sh")
+    endif()
+    add_library(ufeel_dbus STATIC IMPORTED)
+    set_target_properties(ufeel_dbus PROPERTIES
+        IMPORTED_LOCATION "${UFEEL_DBUS_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${UFEEL_DEPS_PREFIX}/include/dbus-1.0;${UFEEL_DEPS_PREFIX}/lib/dbus-1.0/include"
+        INTERFACE_COMPILE_DEFINITIONS DBUS_STATIC_BUILD
+        INTERFACE_LINK_LIBRARIES Threads::Threads
+    )
 endif()
 
 find_program(PATCHELF_EXECUTABLE NAMES patchelf REQUIRED)
@@ -155,6 +177,15 @@ set(VOSK_KALDI_LIBRARIES
     "${VOSK_DIR}/lib/openblas/libopenblas-r0.3.20.a"
 )
 
+add_library(ufeel_log STATIC
+    ${LIBRARY_DIR}/src/Utils/Log.cpp
+)
+
+target_include_directories(ufeel_log
+    PUBLIC
+        "${LIBRARY_DIR}/include"
+)
+
 if(UFEEL_ENABLE_EMOTIONS)
     add_library(ufeel_feature_emotions STATIC
         ${LIBRARY_DIR}/src/Emotions/EmotionCalibrationModel.cpp
@@ -178,7 +209,9 @@ if(UFEEL_ENABLE_EYE_TRACKING)
         ${LIBRARY_DIR}/src/EyeTracking/EyeGazeDirection.cpp
         ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingCalibrationModel.cpp
         ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingDetector.cpp
-        ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingKalmanFilter.cpp
+        ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingDriftCorrection.cpp
+        ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingFilter.cpp
+        ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingGeometry.cpp
     )
 endif()
 
@@ -194,6 +227,8 @@ endif()
 if(UFEEL_ENABLE_HEART_RATE)
     add_library(ufeel_feature_heart_rate STATIC
         ${LIBRARY_DIR}/src/HeartRate/HeartRateDetector.cpp
+        ${LIBRARY_DIR}/src/HeartRate/HeartRateMeasurement.cpp
+        $<$<PLATFORM_ID:Linux>:${LIBRARY_DIR}/src/HeartRate/BleHeartRateSource.cpp>
         ${LIBRARY_DIR}/src/HeartRate/HeartRateSource.cpp
         ${LIBRARY_DIR}/src/HeartRate/SensorHeartRateSource.cpp
         ${LIBRARY_DIR}/src/HeartRate/WatchHeartRateSource.cpp
@@ -202,6 +237,8 @@ endif()
 
 add_library(ufeel_detection_library STATIC
     ${LIBRARY_DIR}/src/DataProcessor.cpp
+    ${LIBRARY_DIR}/src/Utils/CameraList.cpp
+    ${LIBRARY_DIR}/src/Utils/CameraReader.cpp
     ${LIBRARY_DIR}/src/Utils/VideoFileReader.cpp
 )
 
@@ -224,6 +261,7 @@ foreach(FEATURE_TARGET IN LISTS UFEEL_FEATURE_TARGETS)
         PUBLIC
             "${LIBRARY_DIR}/include"
     )
+    target_link_libraries(${FEATURE_TARGET} PUBLIC ufeel_log)
     target_include_directories(${FEATURE_TARGET}
         SYSTEM PUBLIC
             "${OPENCV_DIR}/include/opencv4"
@@ -253,6 +291,7 @@ target_link_libraries(ufeel_detection_library
         "${OPENCV_DIR}/lib/libopencv_core.so"
         "${OPENCV_DIR}/lib/libopencv_videoio.so"
         "${OPENCV_DIR}/lib/libopencv_imgproc.so"
+        ufeel_log
         $<$<BOOL:${UFEEL_ENABLE_EMOTIONS}>:ufeel_feature_emotions>
         $<$<BOOL:${UFEEL_ENABLE_EYE_TRACKING}>:ufeel_feature_eye_tracking>
         $<$<BOOL:${UFEEL_ENABLE_SPEECH_TO_TEXT}>:ufeel_feature_speech_to_text>
@@ -301,12 +340,19 @@ if(UFEEL_ENABLE_HEART_RATE)
         PUBLIC
             cpr::cpr
     )
+    target_compile_definitions(ufeel_feature_heart_rate PUBLIC UFEEL_HAS_BLUEZ=$<PLATFORM_ID:Linux>)
+    target_link_libraries(ufeel_feature_heart_rate PRIVATE $<$<PLATFORM_ID:Linux>:ufeel_dbus>)
 endif()
 
 option(UFEEL_ENABLE_COVERAGE "Enable LLVM source-based coverage" OFF)
 
 if(UFEEL_ENABLE_COVERAGE)
     target_compile_options(ufeel_detection_library PRIVATE
+        -fprofile-instr-generate
+        -fcoverage-mapping
+    )
+
+    target_compile_options(ufeel_log PRIVATE
         -fprofile-instr-generate
         -fcoverage-mapping
     )
@@ -441,6 +487,24 @@ if(UFEEL_ENABLE_SPEECH_TO_TEXT)
             install(DIRECTORY ${speech_models} DESTINATION models/SpeechToText)
         endforeach()
     endif()
+endif()
+
+install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION .)
+install(DIRECTORY "${OPENCV_DIR}/share/licenses/" DESTINATION licenses)
+if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_HEART_RATE)
+    install(DIRECTORY "${JSON_DIR}/share/licenses/" DESTINATION licenses)
+endif()
+if(UFEEL_ENABLE_EYE_TRACKING)
+    install(DIRECTORY "${TFLITE_DIR}/share/licenses/" DESTINATION licenses)
+endif()
+if(UFEEL_ENABLE_SPEECH_TO_TEXT)
+    install(DIRECTORY "${VOSK_DIR}/share/licenses/" DESTINATION licenses)
+    install(FILES "${THIRDPARTY_DIR}/portaudio/LICENSE.txt" DESTINATION licenses/portaudio)
+endif()
+if(UFEEL_ENABLE_HEART_RATE)
+    install(FILES "${THIRDPARTY_DIR}/cpr/LICENSE" DESTINATION licenses/cpr)
+    install(FILES "${UFEEL_DEPS_PREFIX}/share/licenses/curl/COPYING" DESTINATION licenses/curl)
+    install(DIRECTORY "${UFEEL_DEPS_PREFIX}/share/licenses/dbus/" DESTINATION licenses/dbus)
 endif()
 
 add_subdirectory(Adapters)

@@ -8,15 +8,17 @@
 #include "HeartRate/HeartRateDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "Utils/CameraList.hpp"
+#include "Utils/CameraReader.hpp"
 #include "Utils/FrameSource.hpp"
 #include "opencv2/core/mat.hpp"
-#include "opencv2/videoio.hpp"
 
 #include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,6 +49,8 @@ enum class DataProcessorStatus : std::uint8_t
     InvalidDetectionType,
     UnsupportedFeature,
     InvalidArgument,
+    CameraUnavailable,
+    InvalidState,
 };
 
 enum class SpeechToTextStatus : std::uint8_t
@@ -66,6 +70,8 @@ struct DataProcessorDevices
 {
     std::function<bool(cv::Mat&)> frameReader;
     FrameSource frameSource;
+    std::unique_ptr<CameraDevice> camera;
+    std::function<std::vector<CameraInfo>()> cameraLister;
     std::unique_ptr<AudioSource> audioSource;
     std::vector<std::unique_ptr<HeartRateSource>> heartRateSources;
 };
@@ -108,6 +114,10 @@ public:
     [[nodiscard]] auto isSupported(uint32_t detectionType) const -> bool;
     [[nodiscard]] auto supportedDetections() const -> uint32_t;
 
+    [[nodiscard]] auto cameras() const -> std::vector<CameraInfo>;
+    auto selectCamera(const std::string& id, int width, int height, CameraFormat format)
+        -> DataProcessorStatus;
+
     auto updateFrame() -> DataProcessorStatus;
     auto setFrame(const cv::Mat& frame) -> DataProcessorStatus;
     [[nodiscard]] auto getFrame() const -> cv::Mat;
@@ -137,12 +147,16 @@ public:
 
     auto updateHeartRate() -> DataProcessorStatus;
     [[nodiscard]] auto getHeartRate() const -> HeartRateResult;
+    auto setHeartRatePairingCode(const std::string& code) -> DataProcessorStatus;
+    [[nodiscard]] auto getHeartRateVariability() const -> std::optional<double>;
 
     void beginEyeTrackingCalibration();
     [[nodiscard]] auto setEyeTrackingCalibrationTarget(float x, float y) -> bool;
     [[nodiscard]] auto finishEyeTrackingCalibration() -> bool;
     void cancelEyeTrackingCalibration();
     void setEyeTrackingHeadWeight(float weight);
+    [[nodiscard]] auto correctEyeTrackingDrift(float x, float y) -> bool;
+    void resetEyeTrackingDriftCorrection();
     [[nodiscard]] auto getEyeTrackingCalibrationProgress() const -> EyeTrackingCalibrationProgress;
     [[nodiscard]] auto getEyeTrackingCalibrationDiagnostics() const
         -> EyeTrackingCalibrationDiagnostics;
@@ -162,6 +176,7 @@ public:
     void toggleSpeechToText(bool state);
     auto setSpeechVocabulary(const std::vector<std::string>& phrases) -> DataProcessorStatus;
     auto setSpeechClearDelay(std::chrono::milliseconds delay) -> DataProcessorStatus;
+    auto setSpeechModel(const std::string& modelPath) -> DataProcessorStatus;
 
 private:
 
@@ -169,8 +184,10 @@ private:
     void markFrameUnavailable(uint32_t detectionType);
     void processCurrentFrame(uint32_t detectionType);
 
-    cv::VideoCapture cap_;
-    std::function<bool(cv::Mat&)> frameReader_;
+    std::unique_ptr<CameraReader> camera_;
+    std::function<std::vector<CameraInfo>()> cameraLister_;
+    int cameraIndex_ = 0;
+    std::function<FrameRead(cv::Mat&)> frameReader_;
     cv::Mat frame_;
 
     EmotionResult emotions_;

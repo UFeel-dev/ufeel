@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <raylib.h>
 #include <vector>
 
@@ -24,7 +25,8 @@ public:
     void capture(ufeel::Processor& processor);
 
     void upload();
-    void draw(Rectangle bounds) const;
+    [[nodiscard]] auto draw(Rectangle bounds) const -> std::optional<Rectangle>;
+    [[nodiscard]] auto frameSize() const -> std::optional<ufeel::FrameSize>;
 
 private:
 

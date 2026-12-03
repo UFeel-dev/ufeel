@@ -1,0 +1,170 @@
+#include "Utils/CameraReader.hpp"
+
+#include "Utils/CameraList.hpp"
+#include "Utils/Log.hpp"
+#include "opencv2/core/mat.hpp"
+#include "opencv2/videoio.hpp"
+
+#include <memory>
+#include <string>
+#include <utility>
+
+namespace
+{
+
+class OpenCvCamera final : public CameraDevice
+{
+public:
+
+    auto open(
+        const CameraSettings& settings
+    ) -> bool override
+    {
+        const bool opened = settings.path.empty() ? capture_.open(settings.index)
+                                                  : capture_.open(settings.path, cv::CAP_V4L2);
+        if (!opened)
+        {
+            return false;
+        }
+
+        if (settings.format == CameraFormat::Mjpg)
+        {
+            capture_.set(cv::CAP_PROP_FOURCC, cv::VideoWriter::fourcc('M', 'J', 'P', 'G'));
+        }
+        else if (settings.format == CameraFormat::Yuyv)
+        {
+            capture_.set(cv::CAP_PROP_FOURCC, cv::VideoWriter::fourcc('Y', 'U', 'Y', 'V'));
+        }
+        if (settings.width > 0 && settings.height > 0)
+        {
+            capture_.set(cv::CAP_PROP_FRAME_WIDTH, settings.width);
+            capture_.set(cv::CAP_PROP_FRAME_HEIGHT, settings.height);
+        }
+        return true;
+    }
+
+    auto read(
+        cv::Mat& frame
+    ) -> bool override
+    {
+        return capture_.read(frame);
+    }
+
+    void release() override
+    {
+        capture_.release();
+    }
+
+private:
+
+    cv::VideoCapture capture_;
+};
+
+} // namespace
+
+CameraReader::CameraReader(
+    CameraSettings settings, std::unique_ptr<CameraDevice> device, Clock::duration retryInterval
+)
+    : settings_(std::move(settings))
+    , device_(device ? std::move(device) : std::make_unique<OpenCvCamera>())
+    , retryInterval_(retryInterval)
+{
+    static_cast<void>(open());
+}
+
+CameraReader::~CameraReader()
+{
+    if (opened_)
+    {
+        device_->release();
+    }
+}
+
+auto CameraReader::read(
+    cv::Mat& frame
+) -> FrameRead
+{
+    if (!opened_ && !open())
+    {
+        return FrameRead::CameraUnavailable;
+    }
+
+    if (device_->read(frame) && !frame.empty())
+    {
+        failedReads_ = 0;
+        return FrameRead::Frame;
+    }
+
+    if (++failedReads_ < kMaxFailedReads)
+    {
+        return FrameRead::NoFrame;
+    }
+
+    logMessage(LogLevel::Warning, "Camera ", name(), " stopped sending frames, reopening it");
+    close();
+    return FrameRead::CameraUnavailable;
+}
+
+auto CameraReader::open() -> bool
+{
+    const auto now = Clock::now();
+    if (lastOpenAttempt_ && now - *lastOpenAttempt_ < retryInterval_)
+    {
+        return false;
+    }
+
+    lastOpenAttempt_ = now;
+    if (!device_->open(settings_))
+    {
+        if (!lost_)
+        {
+            logMessage(LogLevel::Error, "Cannot open camera ", name(), ", retrying");
+        }
+        lost_ = true;
+        return false;
+    }
+
+    if (lost_)
+    {
+        logMessage(LogLevel::Info, "Camera ", name(), " opened");
+    }
+    opened_ = true;
+    lost_ = false;
+    failedReads_ = 0;
+    return true;
+}
+
+void CameraReader::select(
+    CameraSettings settings
+)
+{
+    if (opened_)
+    {
+        device_->release();
+        opened_ = false;
+    }
+    settings_ = std::move(settings);
+    lost_ = false;
+    failedReads_ = 0;
+    lastOpenAttempt_.reset();
+    static_cast<void>(open());
+}
+
+auto CameraReader::settings() const -> const CameraSettings&
+{
+    return settings_;
+}
+
+auto CameraReader::name() const -> std::string
+{
+    return settings_.path.empty() ? std::to_string(settings_.index) : settings_.path;
+}
+
+void CameraReader::close()
+{
+    device_->release();
+    opened_ = false;
+    lost_ = true;
+    failedReads_ = 0;
+    lastOpenAttempt_ = Clock::now();
+}

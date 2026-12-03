@@ -1,12 +1,21 @@
 #ifndef INTERNAL_ERRORHANDLING_HPP
 #define INTERNAL_ERRORHANDLING_HPP
 
+#include "Utils/Log.hpp"
+
 #include <exception>
-#include <iostream>
+#include <string_view>
 #include <utility>
 
 namespace ufeel::internal
 {
+
+inline void logFailure(
+    std::string_view operation, std::string_view reason
+) noexcept
+{
+    logMessage(LogLevel::Error, operation, " failed: ", reason);
+}
 
 template <typename Result, typename Function>
 auto guarded(
@@ -19,11 +28,11 @@ auto guarded(
     }
     catch (const std::exception& exception)
     {
-        std::cerr << "UFeel: " << operation << " failed: " << exception.what() << '\n';
+        logFailure(operation, exception.what());
     }
     catch (...)
     {
-        std::cerr << "UFeel: " << operation << " failed with an unknown exception\n";
+        logFailure(operation, "unknown exception");
     }
 
     return fallback;
@@ -40,11 +49,11 @@ void guardedVoid(
     }
     catch (const std::exception& exception)
     {
-        std::cerr << "UFeel: " << operation << " failed: " << exception.what() << '\n';
+        logFailure(operation, exception.what());
     }
     catch (...)
     {
-        std::cerr << "UFeel: " << operation << " failed with an unknown exception\n";
+        logFailure(operation, "unknown exception");
     }
 }
 

@@ -2,8 +2,11 @@ using UFeel;
 
 namespace UFeelTest;
 
-/// <summary>Package locations, from UFEEL_PACKAGE_PATH (path to libufeel_wrapper.so, set by build.sh).</summary>
-internal sealed record HarnessPaths(string LibraryPath, UFeelPackageLayout Layout)
+/// <summary>
+/// Package locations, from UFEEL_PACKAGE_PATH (path to libufeel_wrapper.so, set by build.sh), and the
+/// optional video file played instead of the camera, from UFEEL_VIDEO_PATH.
+/// </summary>
+internal sealed record HarnessPaths(string LibraryPath, UFeelPackageLayout Layout, string? VideoPath)
 {
     public static HarnessPaths FromEnvironment()
     {
@@ -15,6 +18,10 @@ internal sealed record HarnessPaths(string LibraryPath, UFeelPackageLayout Layou
         string packageDirectory = Path.GetDirectoryName(libraryPath)
             ?? throw new InvalidOperationException("Cannot determine the package directory.");
 
-        return new HarnessPaths(libraryPath, UFeelPackageLayout.FromRoot(packageDirectory));
+        string? videoPath = Environment.GetEnvironmentVariable("UFEEL_VIDEO_PATH");
+        return new HarnessPaths(
+            libraryPath,
+            UFeelPackageLayout.FromRoot(packageDirectory),
+            string.IsNullOrWhiteSpace(videoPath) ? null : Path.GetFullPath(videoPath));
     }
 }

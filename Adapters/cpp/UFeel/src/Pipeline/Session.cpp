@@ -1,5 +1,6 @@
 #include "ufeel/Pipeline/Session.hpp"
 
+#include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
@@ -20,6 +21,7 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -39,6 +41,7 @@ namespace
 {
 
 constexpr std::string_view frameUnavailableMessage = "Camera frame unavailable";
+constexpr std::string_view cameraUnavailableMessage = "Camera unavailable, reconnecting";
 constexpr auto idleWait = std::chrono::milliseconds(20);
 constexpr auto frameRetryWait = std::chrono::milliseconds(50);
 constexpr auto errorRetryWait = std::chrono::milliseconds(500);
@@ -130,6 +133,42 @@ auto Session::setSpeechToTextEnabled(
         demand_.unpin(DetectionType::SpeechToText);
         speechToText_ = {};
         publish(latest()->message);
+    });
+}
+
+auto Session::setSpeechModel(
+    std::filesystem::path modelPath
+) -> std::future<bool>
+{
+    return execute([this, modelPath = std::move(modelPath)](Processor& processor) -> bool {
+        if (!processor.setSpeechModel(modelPath))
+        {
+            return false;
+        }
+        speechToText_ = speechEnabled_.load()
+                            ? SpeechToTextResult{.status = SpeechToTextStatus::NoSpeech, .text = {}}
+                            : SpeechToTextResult{};
+        publish(latest()->message);
+        return true;
+    });
+}
+
+auto Session::cameras() -> std::future<std::vector<Camera>>
+{
+    return execute([](Processor& processor) -> std::vector<Camera> { return processor.cameras(); });
+}
+
+auto Session::selectCamera(
+    CameraSelection selection
+) -> std::future<bool>
+{
+    return execute([this, selection = std::move(selection)](Processor& processor) -> bool {
+        if (!processor.selectCamera(selection))
+        {
+            return false;
+        }
+        capture_.reset();
+        return true;
     });
 }
 
@@ -262,7 +301,12 @@ void Session::step(
     }
 
     const bool wasAvailable = frameAvailable_;
+    const Status previousFrameStatus = frameStatus_;
     frameAvailable_ = needsFrames && captureFrame(stop);
+    if (!needsFrames)
+    {
+        frameStatus_ = Status::InvalidFrame;
+    }
 
     const DetectionType due =
         scheduler_.takeDue(Clock::now(), frameAvailable_ ? active : active & ~imageDetectionTypes);
@@ -280,9 +324,9 @@ void Session::step(
 
     if (needsFrames && !frameAvailable_)
     {
-        if (wasAvailable || activeChanged || sequence_ == 0)
+        if (wasAvailable || activeChanged || sequence_ == 0 || frameStatus_ != previousFrameStatus)
         {
-            publish(std::string(frameUnavailableMessage));
+            publish(frameMessage(needsFrames));
         }
         waitForCommands(stop, frameRetryWait);
         return;
@@ -305,12 +349,12 @@ void Session::submitFrame(
 {
     {
         const std::scoped_lock lock(submittedMutex_);
-        submitted_ = std::move(frame);
+        submitted_ = SubmittedFrame{.frame = std::move(frame), .submittedAt = Clock::now()};
     }
     frameSubmitted_.notify_all();
 }
 
-auto Session::takeSubmittedFrame() -> std::optional<Frame>
+auto Session::takeSubmittedFrame() -> std::optional<SubmittedFrame>
 {
     const std::scoped_lock lock(submittedMutex_);
     return std::exchange(submitted_, std::nullopt);
@@ -320,23 +364,27 @@ auto Session::captureExternalFrame(
     const std::stop_token& stop
 ) -> Status
 {
-    auto frame = takeSubmittedFrame();
-    if (!frame && externalFrameSet_)
+    auto submitted = takeSubmittedFrame();
+    if (!submitted && externalFrameSet_)
     {
         std::unique_lock lock(submittedMutex_);
         frameSubmitted_.wait_for(lock, stop, frameRetryWait, [this]() -> bool {
             return submitted_.has_value();
         });
-        frame = std::exchange(submitted_, std::nullopt);
+        submitted = std::exchange(submitted_, std::nullopt);
     }
 
-    if (!frame)
+    if (!submitted)
     {
         return externalFrameSet_ ? Status::Ok : Status::InvalidFrame;
     }
 
-    const Status status = processor_.setFrame(*frame);
-    externalFrameSet_ = externalFrameSet_ || status == Status::Ok;
+    const Status status = processor_.setFrame(submitted->frame);
+    if (status == Status::Ok)
+    {
+        externalFrameSet_ = true;
+        frameCapturedAt_ = submitted->submittedAt;
+    }
     return status;
 }
 
@@ -344,11 +392,15 @@ auto Session::captureFrame(
     const std::stop_token& stop
 ) -> bool
 {
-    const Status status = processor_.frameSource() == FrameSourceKind::External
-                              ? captureExternalFrame(stop)
-                              : capture_.capture(processor_);
+    const bool external = processor_.frameSource() == FrameSourceKind::External;
+    const Status status = external ? captureExternalFrame(stop) : capture_.capture(processor_);
     if (status == Status::Ok)
     {
+        frameStatus_ = Status::Ok;
+        if (!external)
+        {
+            frameCapturedAt_ = Clock::now();
+        }
         if (options_.onFrameCaptured)
         {
             options_.onFrameCaptured(processor_);
@@ -356,13 +408,15 @@ auto Session::captureFrame(
         return true;
     }
 
-    if (status != Status::InvalidFrame)
+    if (status != Status::InvalidFrame && status != Status::CameraUnavailable)
     {
         throw Error(status, "capture a camera frame");
     }
 
+    frameStatus_ = status;
     emotions_ = {.status = EmotionStatus::FrameUnavailable, .scores = {}};
     eyeTracking_ = {.status = EyeTrackingStatus::FrameUnavailable};
+    resetTiming(imageDetectionTypes);
     smoother_.reset();
     return false;
 }
@@ -371,19 +425,42 @@ auto Session::process(
     DetectionType due
 ) -> Status
 {
-    const Status status = update(due);
-    if (status == Status::Ok)
+    Status result = Status::Ok;
+    for (const DetectionType feature : singleDetectionTypes)
     {
-        readResults(due);
+        if (!hasAny(due, feature))
+        {
+            continue;
+        }
+
+        const auto start = Clock::now();
+        const Status status = processor_.updateFromCurrentFrame(feature);
+        if (status != Status::Ok)
+        {
+            result = result == Status::Ok ? status : result;
+            continue;
+        }
+
+        timings_.at(detectionIndex(feature)) = {
+            .capturedAt = hasAny(imageDetectionTypes, feature) ? frameCapturedAt_ : start,
+            .processingTime = Clock::now() - start,
+        };
+        readResults(feature);
     }
-    return status;
+    return result;
 }
 
-auto Session::update(
+void Session::resetTiming(
     DetectionType features
-) -> Status
+)
 {
-    return processor_.updateFromCurrentFrame(features);
+    for (const DetectionType feature : singleDetectionTypes)
+    {
+        if (hasAny(features, feature))
+        {
+            timings_.at(detectionIndex(feature)) = {};
+        }
+    }
 }
 
 void Session::readResults(
@@ -416,6 +493,7 @@ void Session::resetInactive(
 )
 {
     active = active | ~supportedFeatures();
+    resetTiming(~active);
     if (!hasAny(active, DetectionType::Emotions))
     {
         emotions_ = {};
@@ -462,7 +540,14 @@ auto Session::frameMessage(
     bool needsFrames
 ) const -> std::string
 {
-    return needsFrames && !frameAvailable_ ? std::string(frameUnavailableMessage) : std::string();
+    if (!needsFrames || frameAvailable_)
+    {
+        return {};
+    }
+    return std::string(
+        frameStatus_ == Status::CameraUnavailable ? cameraUnavailableMessage
+                                                  : frameUnavailableMessage
+    );
 }
 
 void Session::publish(
@@ -514,11 +599,16 @@ auto Session::snapshot(
     return std::make_shared<const Snapshot>(Snapshot{
         .sequence = sequence,
         .frameAvailable = frameAvailable_,
+        .frameStatus = frameStatus_,
         .message = std::move(message),
         .emotions = emotions_,
         .eyeTracking = eyeTracking_,
         .speechToText = speechToText_,
         .heartRate = heartRate_,
+        .emotionsTiming = timings_.at(detectionIndex(DetectionType::Emotions)),
+        .eyeTrackingTiming = timings_.at(detectionIndex(DetectionType::EyeTracking)),
+        .speechToTextTiming = timings_.at(detectionIndex(DetectionType::SpeechToText)),
+        .heartRateTiming = timings_.at(detectionIndex(DetectionType::HeartRate)),
     });
 }
 

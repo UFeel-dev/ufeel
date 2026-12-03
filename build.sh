@@ -21,6 +21,7 @@ command=""
 declare -a cmake_extra=()
 declare -a adapters=()
 declare -a speech_languages=()
+video_path=""
 declare -A feature_state=(
     [emotions]=ON
     [eye-tracking]=ON
@@ -51,6 +52,7 @@ Commands:
   test-csharp             Build and package the library, then run the C# adapter tests against it
   test-harness            Build and run the interactive test harness (C#, or --adapter cpp)
   test-feature-matrix     Build, package and test every feature configuration
+  test-sanitizers         Run the native tests of "test" with AddressSanitizer and UBSan
   coverage                Run all native tests and generate coverage
   format                  Format C++ files
   check-format            Report unformatted C++ files without changing them
@@ -68,6 +70,7 @@ Options:
   --all-features          Enable every feature
   --adapter ADAPTER       Also package this language adapter (repeatable)
   --speech-language LANG  Package only this speech model language, e.g. fr or en-us (repeatable)
+  --video PATH            test-harness: play this MJPEG .avi or image sequence instead of the camera
   -h, --help              Show this help
 
 Features:
@@ -224,6 +227,14 @@ parse_args()
             --speech-language=*)
                 speech_languages+=("${1#*=}")
                 ;;
+            --video)
+                (($# >= 2)) || error "--video requires a path"
+                video_path="$2"
+                shift
+                ;;
+            --video=*)
+                video_path="${1#*=}"
+                ;;
             --)
                 shift
                 cmake_extra+=("$@")
@@ -231,7 +242,7 @@ parse_args()
                 ;;
             configure|build|package|all|test|clean|deps|format|check-format|lint|fix|include-fix|\
             test-unit|test-integration|test-e2e|test-harness|test-csharp|\
-            test-feature-matrix|coverage)
+            test-feature-matrix|test-sanitizers|coverage)
                 [[ -z "$command" ]] || error "only one command may be specified"
                 command="$1"
                 ;;
@@ -251,6 +262,7 @@ parse_args()
     }
     [[ "$configuration" == Debug || "$configuration" == Release ]] ||
         error "configuration must be Debug or Release"
+    [[ -z "$video_path" || "$command" == test-harness ]] || error "--video only applies to test-harness"
 }
 
 build_dir()
@@ -421,6 +433,11 @@ test_harness()
         *) error "adapter '$adapter' has no test harness (choose: csharp cpp)" ;;
     esac
 
+    if [[ -n "$video_path" ]]; then
+        [[ -e "$video_path" || "$video_path" == *%* ]] || error "video file not found: $video_path"
+        video_path="$(realpath -m "$video_path")"
+    fi
+
     [[ -f "$(build_dir "$configuration")/build.ninja" ]] || configure
     build
     package
@@ -439,7 +456,7 @@ csharp_test_harness()
         --configuration "$configuration"
 
     run_with_environment UFEEL_PACKAGE_PATH "$package_directory/libufeel_wrapper.so" \
-        env LD_LIBRARY_PATH="$(runtime_path "$package_directory")" \
+        env LD_LIBRARY_PATH="$(runtime_path "$package_directory")" UFEEL_VIDEO_PATH="$video_path" \
         dotnet run \
             --project "$CSHARP_TEST_HARNESS_PROJECT" \
             --configuration "$configuration" \
@@ -474,7 +491,7 @@ cpp_test_harness()
         "-DUFEEL_PACKAGE_DIR=$package_directory" \
         "${launcher[@]}"
     run cmake --build "$directory" --parallel
-    run "$directory/ufeel_test_harness"
+    run_with_environment UFEEL_VIDEO_PATH "$video_path" "$directory/ufeel_test_harness"
 }
 
 configure_test_build()
@@ -580,6 +597,26 @@ test_feature_matrix()
             ctest --test-dir "$directory" --label-exclude '^hardware$' --output-on-failure \
             --parallel "$(nproc --ignore=1)"
     done
+}
+
+test_sanitizers()
+{
+    local directory="$BUILD_ROOT/sanitizers"
+    "$clean" && remove_generated "$directory"
+    local -a options=()
+    mapfile -t options < <(feature_options)
+    configure_project "$directory" \
+        -DCMAKE_BUILD_TYPE=Debug \
+        -DUFEEL_BUILD_TESTS=ON \
+        -DUFEEL_ENABLE_SANITIZERS=ON \
+        "${options[@]}"
+    build "$directory"
+    run_with_environment LD_LIBRARY_PATH "$(runtime_path)" \
+        env ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1 \
+        UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+        "LSAN_OPTIONS=suppressions=$ROOT_DIR/tests/sanitizers/lsan.supp" \
+        ctest --test-dir "$directory" --label-exclude '^hardware$' --output-on-failure \
+        --parallel "$(nproc --ignore=1)"
 }
 
 collect_format_sources()
@@ -718,6 +755,7 @@ dispatch()
         test-harness) test_harness ;;
         test-csharp) test_csharp ;;
         test-feature-matrix) test_feature_matrix ;;
+        test-sanitizers) test_sanitizers ;;
         coverage) run_native_tests_with_coverage ;;
         *) error "unsupported command '$command'" ;;
     esac
@@ -734,7 +772,7 @@ case "$command" in
     test) require_commands cmake ctest ;;
     test-harness) require_commands cmake ;;
     test-csharp) require_commands cmake dotnet ;;
-    test-feature-matrix) require_commands cmake ctest ;;
+    test-feature-matrix|test-sanitizers) require_commands cmake ctest ;;
     *) require_commands cmake ;;
 esac
 dispatch

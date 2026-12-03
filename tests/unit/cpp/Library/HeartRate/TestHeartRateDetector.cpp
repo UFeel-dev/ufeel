@@ -130,3 +130,23 @@ TEST(
     EXPECT_EQ(result.bpm, 0U);
     EXPECT_EQ(result.status, HeartRateStatus::NoData);
 }
+
+TEST(
+    HeartRateDetectorTest, ReportsTheVariabilityOfTheValidSource
+)
+{
+    std::vector<std::unique_ptr<HeartRateSource>> sources;
+    sources.push_back(
+        std::make_unique<HeartRateSourceFake>(
+            HeartRateResult{.bpm = 0, .status = HeartRateStatus::NoData}, 10.0
+        )
+    );
+    sources.push_back(
+        std::make_unique<HeartRateSourceFake>(
+            HeartRateResult{.bpm = 70, .status = HeartRateStatus::Valid}, 42.0
+        )
+    );
+    const HeartRateSensorDetector detector(std::move(sources));
+
+    EXPECT_EQ(detector.variability(), 42.0);
+}

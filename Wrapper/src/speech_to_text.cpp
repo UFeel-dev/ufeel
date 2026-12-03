@@ -13,7 +13,10 @@
 #include <vector>
 
 using ufeel::internal::guarded;
+using ufeel::internal::guardedFeature;
 using ufeel::internal::guardedVoid;
+using ufeel::internal::isNonEmpty;
+using ufeel::internal::ProcessorBackend;
 using ufeel::internal::toUFeelStatus;
 
 namespace
@@ -158,6 +161,20 @@ auto ufeel_set_speech_clear_delay(
             return toUFeelStatus(
                 processor->processor->setSpeechClearDelay(std::chrono::milliseconds(milliseconds))
             );
+        }
+    );
+}
+
+auto ufeel_set_speech_model(
+    UFeelProcessor* processor, const char* utf8SpeechModelPath
+) -> int32_t
+{
+    return guardedFeature<Speech>(
+        "ufeel_set_speech_model",
+        processor,
+        isNonEmpty(utf8SpeechModelPath),
+        [utf8SpeechModelPath](ProcessorBackend& backend) -> int32_t {
+            return toUFeelStatus(backend.setSpeechModel(utf8SpeechModelPath));
         }
     );
 }

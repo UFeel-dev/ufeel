@@ -6,6 +6,8 @@
 #include <chrono>
 #include <cstdint>
 #include <mutex>
+#include <optional>
+#include <string_view>
 
 struct HeartRateResult
 {
@@ -28,6 +30,17 @@ public:
 
     [[nodiscard]]
     virtual auto read() const -> HeartRateResult = 0;
+
+    virtual void setPairingCode(
+        std::string_view /*code*/
+    )
+    {
+    }
+
+    [[nodiscard]] virtual auto variability() const -> std::optional<double>
+    {
+        return std::nullopt;
+    }
 };
 
 class LatestReading

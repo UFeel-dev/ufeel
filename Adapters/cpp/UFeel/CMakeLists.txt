@@ -37,6 +37,7 @@ add_library(ufeel_cpp STATIC
     src/Model/EmotionResult.cpp
     src/Model/Status.cpp
     src/Native/Error.cpp
+    src/Native/Log.cpp
     src/Native/Processor.cpp
     src/Native/Version.cpp
     src/Pipeline/EyeTrackingSmoother.cpp

@@ -18,6 +18,35 @@ public class UFeelSessionTests
     }
 
     [Fact]
+    public void ResultsCarryTheirCaptureTimeAndProcessingTime()
+    {
+        using UFeelSession session = new(TestEnvironment.FaceVideoProcessor());
+        Assert.False(session.Latest.EmotionsTiming.HasResult);
+        long started = Clock.Now;
+        session.Demand.Pin(DetectionType.Emotions);
+        session.Start();
+
+        Assert.True(TestEnvironment.Eventually(() => session.Latest.EmotionsTiming.HasResult));
+        FeatureTiming timing = session.Latest.EmotionsTiming;
+        Assert.True(timing.CapturedAt >= started);
+        Assert.True(timing.ProcessingTime > TimeSpan.Zero);
+        Assert.False(session.Latest.HeartRateTiming.HasResult);
+    }
+
+    [Fact]
+    public void MissingCameraIsReportedWhileItIsReopened()
+    {
+        UFeelPackageLayout layout = TestEnvironment.Layout;
+        using UFeelSession session = new(new UFeelProcessor(layout.ModelDirectory, null, FrameSource.Camera(99)));
+        session.Demand.Pin(DetectionType.Emotions);
+        session.Start();
+
+        Assert.True(TestEnvironment.Eventually(() => session.Latest.FrameStatus == UFeelStatus.CameraUnavailable));
+        Assert.Equal("Camera unavailable, reconnecting", session.Latest.Message);
+        Assert.False(session.Latest.FrameAvailable);
+    }
+
+    [Fact]
     public void ThrowingSubscriberDoesNotStopTheSession()
     {
         using UFeelSession session = new(TestEnvironment.FaceVideoProcessor());
@@ -26,6 +55,19 @@ public class UFeelSessionTests
         session.Start();
 
         Assert.True(TestEnvironment.Eventually(() => session.Latest.Sequence > 5));
+    }
+
+    [Fact]
+    public async Task SpeechModelIsSwappedOnTheSessionThread()
+    {
+        UFeelPackageLayout layout = TestEnvironment.Layout;
+        string english = Assert.IsType<string>(layout.SpeechModelPathFor(SpeechLanguage.English));
+        using UFeelSession session = new(TestEnvironment.ExternalProcessor(withSpeech: true));
+        session.Start();
+
+        Assert.True(await session.SetSpeechModelAsync(english));
+        Assert.Equal(SpeechToTextStatus.Disabled, session.Latest.SpeechToText.Status);
+        Assert.False(await session.SetSpeechModelAsync(Path.Combine(layout.ModelDirectory, "missing-speech-model")));
     }
 
     [Fact]

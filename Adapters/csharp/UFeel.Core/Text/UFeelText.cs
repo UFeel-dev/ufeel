@@ -46,6 +46,7 @@ namespace UFeel
                 SpeechToTextStatus.Disabled => "Speech recognition is disabled",
                 SpeechToTextStatus.NoSpeech => "No speech detected",
                 SpeechToTextStatus.Valid => result.Text,
+                SpeechToTextStatus.UnsupportedFeature => "Speech recognition is not built in",
                 _ => "Speech result unavailable",
             };
         }
@@ -69,6 +70,7 @@ namespace UFeel
                     EyeTrackingStatus.LowQuality => "Eye landmarks are low quality",
                     EyeTrackingStatus.Disabled => "Eye tracking is disabled",
                     EyeTrackingStatus.FrameUnavailable => "Camera frame unavailable",
+                    EyeTrackingStatus.UnsupportedFeature => "Eye tracking is not built in",
                     _ => "Eye tracking unavailable",
                 };
             }
@@ -133,6 +135,7 @@ namespace UFeel
                 HeartRateStatus.JsonParseOutOfRange => "JSON parse - out of range",
                 HeartRateStatus.RequestFailed => "Request failed",
                 HeartRateStatus.NoData => "No data",
+                HeartRateStatus.UnsupportedFeature => "Heart rate is not built in",
                 _ => "Heart rate unavailable",
             };
         }
@@ -160,7 +163,7 @@ namespace UFeel
                 lines.Add($"Targets with insufficient retained samples: {diagnostics.TargetsWithInsufficientRetainedSamples}");
 
             if (diagnostics.MinimumRetainedSamples > 0 || diagnostics.MaximumRetainedSamples > 0)
-                lines.Add($"Retained samples per target: {diagnostics.MinimumRetainedSamples}–{diagnostics.MaximumRetainedSamples}");
+                lines.Add($"Retained samples per target: {diagnostics.MinimumRetainedSamples}-{diagnostics.MaximumRetainedSamples}");
 
             lines.Add(string.Format(
                 CultureInfo.InvariantCulture,

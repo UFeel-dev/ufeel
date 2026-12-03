@@ -23,6 +23,9 @@ struct PackageLayout
     [[nodiscard]] static auto fromRoot(
         const std::filesystem::path& rootDirectory, SpeechLanguage language = SpeechLanguage::French
     ) -> PackageLayout;
+
+    /** Empty when the package has no model for the language. */
+    [[nodiscard]] auto speechModelPathFor(SpeechLanguage language) const -> std::filesystem::path;
 };
 
 } // namespace ufeel

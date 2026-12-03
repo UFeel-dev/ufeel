@@ -9,7 +9,7 @@ namespace UFeel
     public static class NativeVersion
     {
         /// <summary>The native library version this adapter was written for.</summary>
-        public const string Required = "2.0.0";
+        public const string Required = "2.2.0";
 
         /// <summary>Null when the library predates ufeel_get_version.</summary>
         public static string? Loaded()

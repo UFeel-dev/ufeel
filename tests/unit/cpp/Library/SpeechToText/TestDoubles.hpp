@@ -52,7 +52,10 @@ public:
     static void setPartialResultNull(bool isNull);
     static void setWaveformResult(int result);
     static void setRecognizerCreationSucceeds(bool succeeds);
+    static void setModelCreationSucceeds(bool succeeds);
     static auto recognizerSampleRate() -> float;
+    static auto modelFreed() -> bool;
+    static auto grammar() -> std::string;
 };
 
 } // namespace speech_to_text_test

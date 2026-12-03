@@ -120,25 +120,25 @@ protected:
 
 public:
 
-    [[nodiscard]] auto getFaceLandmarkAt(
+    [[nodiscard]] auto getFaceLandmark3DAt(
         int index
-    ) const -> cv::Point override
+    ) const -> cv::Point3f override
     {
         if (invalidEyeLandmarks)
         {
-            return {100, 100};
+            return {100, 100, 0};
         }
 
         switch (index)
         {
         case 362:
-            return {100, 100};
+            return {100, 100, 0};
         case 263:
-            return {120, 100};
+            return {120, 100, 0};
         case 33:
-            return {200, 100};
+            return {200, 100, 0};
         case 133:
-            return {220, 100};
+            return {220, 100, 0};
         default:
             return {};
         }
@@ -423,7 +423,7 @@ TEST(
 }
 
 TEST(
-    IrisLandmarkInjectionTest, RejectsEyeWithIdenticalLandmarks
+    IrisLandmarkInjectionTest, SkipsEyesWithIdenticalLandmarks
 )
 {
     auto faceModel = std::make_unique<FakeModelLoader>();
@@ -435,7 +435,30 @@ TEST(
     landmark.invalidEyeLandmarks = true;
     landmark.loadImageToInput(cv::Mat(480, 640, CV_8UC3, cv::Scalar::all(128)));
 
-    EXPECT_THROW(landmark.runInference(), std::runtime_error);
+    EXPECT_NO_THROW(landmark.runInference());
+    EXPECT_TRUE(landmark.getAllEyeLandmarks(true, true).empty());
+    EXPECT_TRUE(landmark.getAllEyeLandmarks(false, false).empty());
+}
+
+TEST(
+    IrisLandmarkInjectionTest, FindsEyesFromTheFaceLandmarks
+)
+{
+    auto faceModel = std::make_unique<FakeModelLoader>();
+    auto leftModel = std::make_unique<FakeModelLoader>();
+    auto rightModel = std::make_unique<FakeModelLoader>();
+    TestableIrisLandmark landmark(
+        std::move(faceModel), std::move(leftModel), std::move(rightModel)
+    );
+    landmark.loadImageToInput(cv::Mat(480, 640, CV_8UC3, cv::Scalar::all(128)));
+
+    ASSERT_NO_THROW(landmark.runInference());
+    auto const left = landmark.getAllEyeLandmarks(true, true);
+    auto const right = landmark.getAllEyeLandmarks(false, true);
+    ASSERT_EQ(left.size(), 5U);
+    ASSERT_EQ(right.size(), 5U);
+    EXPECT_NEAR(left.front().x, 110.0F, 20.0F);
+    EXPECT_NEAR(right.front().x, 210.0F, 20.0F);
 }
 
 TEST_F(

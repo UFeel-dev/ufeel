@@ -152,6 +152,17 @@ TEST(
     EXPECT_EQ(ufeel_set_speech_clear_delay(processor, 500), UFEEL_STATUS_OK);
     EXPECT_EQ(ufeel_set_speech_clear_delay(processor, -1), UFEEL_STATUS_INVALID_ARGUMENT);
 
+    EXPECT_EQ(
+        ufeel_set_speech_model(processor, UFEEL_TEST_FRENCH_SPEECH_MODEL_DIR), UFEEL_STATUS_OK
+    );
+    const std::array<const char*, 1> french{"ouvre la porte"};
+    EXPECT_EQ(ufeel_set_speech_vocabulary(processor, french.data(), 1), UFEEL_STATUS_OK);
+    EXPECT_EQ(
+        ufeel_set_speech_model(processor, "missing-speech-model"), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_EQ(ufeel_set_speech_model(processor, ""), UFEEL_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(ufeel_set_speech_model(processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT);
+
     ufeel_destroy(processor);
 }
 
@@ -172,6 +183,10 @@ TEST(
             UFEEL_STATUS_UNSUPPORTED_FEATURE
         );
         EXPECT_EQ(ufeel_set_speech_clear_delay(processor, 500), UFEEL_STATUS_UNSUPPORTED_FEATURE);
+        EXPECT_EQ(
+            ufeel_set_speech_model(processor, UFEEL_TEST_SPEECH_MODEL_DIR),
+            UFEEL_STATUS_UNSUPPORTED_FEATURE
+        );
 
         EXPECT_EQ(ufeel_update(processor, 1 << 2), UFEEL_STATUS_UNSUPPORTED_FEATURE);
         EXPECT_EQ(ufeel_update_speech_to_text(processor), UFEEL_STATUS_UNSUPPORTED_FEATURE);
@@ -192,6 +207,7 @@ TEST(
 )
 {
     EXPECT_EQ(ufeel_create("missing-model-directory", "missing-speech-model", nullptr), nullptr);
+    EXPECT_STRNE(ufeel_get_create_error(), "");
 }
 
 TEST(
@@ -211,6 +227,7 @@ TEST(
     EXPECT_EQ(ufeel_get_supported_features(nullptr, &features), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(ufeel_set_speech_vocabulary(nullptr, nullptr, 0), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(ufeel_set_speech_clear_delay(nullptr, 0), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_EQ(ufeel_set_speech_model(nullptr, nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
 }
 
 TEST(

@@ -17,6 +17,7 @@ namespace UFeel
         private readonly SpeechToTextReader speechToText;
         private readonly MicrophonesReader microphones;
         private readonly HeartRateReader heartRate;
+        private readonly CamerasReader cameras;
         private readonly FrameReader frames = new();
 
         private IntPtr handle;
@@ -34,7 +35,10 @@ namespace UFeel
             FrameSource = frameSource ?? FrameSource.Camera();
             handle = Create(modelDirectory, speechModelPath, FrameSource);
             if (handle == IntPtr.Zero)
-                throw new InvalidOperationException("Failed to create the native UFeel processor: check the models and the frame source.");
+            {
+                string reason = Marshal.PtrToStringUTF8(NativeMethods.ufeel_get_create_error()) ?? string.Empty;
+                throw new InvalidOperationException($"Failed to create the native UFeel processor: {reason}.");
+            }
 
             try
             {
@@ -43,6 +47,7 @@ namespace UFeel
                 speechToText = new SpeechToTextReader();
                 microphones = new MicrophonesReader();
                 heartRate = new HeartRateReader();
+                cameras = new CamerasReader();
             }
             catch
             {
@@ -154,6 +159,20 @@ namespace UFeel
                 Handle, destination, destinationRowBytes, width, height) == UFeelStatus.Ok;
         }
 
+        public IReadOnlyList<CameraDevice> GetCameras() => cameras.Read(Handle);
+
+        /// <summary>
+        /// Opens this camera instead of the current one, null for the camera of the frame source. A width and height of 0 keep the camera's size.
+        /// False when no listed camera has this id. Throws <see cref="UFeelException"/> when the frame source is not a camera.
+        /// </summary>
+        public bool SelectCamera(string? id, int width = 0, int height = 0, CameraFormat format = CameraFormat.Any)
+        {
+            return TrueUnless(
+                (UFeelStatus)NativeMethods.ufeel_select_camera(Handle, id, width, height, (int)format),
+                UFeelStatus.InvalidArgument,
+                "select the camera");
+        }
+
         public EmotionResult GetEmotions() => emotions.Read(Handle);
 
         public EyeTrackingResult GetEyeTracking() => eyeTracking.Read(Handle);
@@ -195,6 +214,20 @@ namespace UFeel
             }
         }
 
+        /// <summary>
+        /// Replaces the speech model without recreating the processor and clears the vocabulary. The
+        /// model loads in the calling thread. False, keeping the current model, when it cannot be loaded.
+        /// </summary>
+        public bool SetSpeechModel(string modelPath)
+        {
+            RequirePath(modelPath, nameof(modelPath));
+
+            return TrueUnless(
+                (UFeelStatus)NativeMethods.ufeel_set_speech_model(Handle, modelPath),
+                UFeelStatus.InvalidArgument,
+                "set the speech model");
+        }
+
         /// <summary>Sets how long a recognized text stays in the result after it was heard.</summary>
         public void SetSpeechClearDelay(TimeSpan delay)
         {
@@ -206,11 +239,40 @@ namespace UFeel
                 "set the speech clear delay");
         }
 
+        /// <summary>
+        /// Accepts watch heart-rate packets only with this code, from the first watch that sends it.
+        /// Null or empty accepts every packet. At most 16 bytes, without ':'.
+        /// </summary>
+        public void SetHeartRatePairingCode(string? code)
+        {
+            UFeelException.ThrowIfFailed(
+                (UFeelStatus)NativeMethods.ufeel_set_heart_rate_pairing_code(Handle, code),
+                "set the heart-rate pairing code");
+        }
+
         public void SetEyeTrackingHeadWeight(float weight)
         {
             UFeelException.ThrowIfFailed(
                 (UFeelStatus)NativeMethods.ufeel_set_eye_tracking_head_weight(Handle, weight),
                 "set the eye-tracking head weight");
+        }
+
+        /// <summary>The player looks at these normalized screen coordinates now. False without a calibration or a recent estimate.</summary>
+        public bool CorrectEyeTrackingDrift(float screenX, float screenY)
+        {
+            UFeelStatus status = (UFeelStatus)NativeMethods.ufeel_correct_eye_tracking_drift(Handle, screenX, screenY);
+            if (status == UFeelStatus.InvalidState)
+                return false;
+
+            UFeelException.ThrowIfFailed(status, "correct the eye-tracking drift");
+            return true;
+        }
+
+        public void ResetEyeTrackingDriftCorrection()
+        {
+            UFeelException.ThrowIfFailed(
+                (UFeelStatus)NativeMethods.ufeel_reset_eye_tracking_drift_correction(Handle),
+                "reset the eye-tracking drift correction");
         }
 
         /// <summary>Restarts a running capture to rescan the devices. Empty without speech-to-text support.</summary>
@@ -440,6 +502,7 @@ namespace UFeel
 
         private void Release()
         {
+            cameras?.Dispose();
             heartRate?.Dispose();
             microphones?.Dispose();
             speechToText?.Dispose();
