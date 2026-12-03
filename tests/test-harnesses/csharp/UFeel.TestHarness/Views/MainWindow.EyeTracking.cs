@@ -1,4 +1,6 @@
+using System.Globalization;
 using Avalonia;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using UFeel;
@@ -88,24 +90,37 @@ internal sealed partial class MainWindow : IEyeTrackingCalibrationPresenter
         }
     }
 
-    private void MainWindow_OnKeyDown(object? sender, KeyEventArgs e)
+    private async void ResetDriftButton_OnClick(object? sender, RoutedEventArgs e)
     {
-        if (e.Key == Key.D)
+        try
         {
-            CorrectEyeTrackingDrift();
-            e.Handled = true;
-            return;
+            await session.ExecuteAsync(processor => processor.ResetEyeTrackingDriftCorrection());
+            ShowIdleStatus("Eye-tracking drift correction reset");
         }
+        catch (Exception exception) when (!closing)
+        {
+            ShowIdleStatus(exception.Message);
+        }
+        catch (Exception) when (closing)
+        {
+        }
+    }
 
-        if (e.Key != Key.Escape)
-            return;
-
-        CancellationTokenSource? running = eyeTrackingCalibrationCancellation ?? emotionCalibrationCancellation;
-        if (running is null)
-            return;
-
-        running.Cancel();
-        e.Handled = true;
+    private async void HeadWeightSlider_OnValueChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        float weight = (float)e.NewValue;
+        HeadWeightText.Text = string.Format(CultureInfo.InvariantCulture, "Head weight: {0:0.##}", weight);
+        try
+        {
+            await session.ExecuteAsync(processor => processor.SetEyeTrackingHeadWeight(weight));
+        }
+        catch (Exception exception) when (!closing)
+        {
+            ShowIdleStatus(exception.Message);
+        }
+        catch (Exception) when (closing)
+        {
+        }
     }
 
     void IEyeTrackingCalibrationPresenter.Show()

@@ -118,3 +118,12 @@ auto CameraFeed::draw(
     DrawTexturePro(texture_, source, destination, {.x = 0.0F, .y = 0.0F}, 0.0F, WHITE);
     return destination;
 }
+
+auto CameraFeed::frameSize() const -> std::optional<ufeel::FrameSize>
+{
+    if (texture_.id == 0)
+    {
+        return std::nullopt;
+    }
+    return ufeel::FrameSize{.width = texture_.width, .height = texture_.height};
+}

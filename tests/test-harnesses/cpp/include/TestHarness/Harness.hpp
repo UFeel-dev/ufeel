@@ -10,12 +10,14 @@
 #include "ufeel/Configuration/EmotionCalibrationProfileStore.hpp"
 #include "ufeel/Configuration/EyeTrackingCalibrationProfileStore.hpp"
 #include "ufeel/Configuration/PackageLayout.hpp"
+#include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Pipeline/Session.hpp"
 #include "ufeel/Pipeline/Snapshot.hpp"
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <future>
@@ -31,7 +33,7 @@ class Harness final
 {
 public:
 
-    explicit Harness(std::filesystem::path packageDirectory);
+    Harness(std::filesystem::path packageDirectory, std::filesystem::path videoPath);
     ~Harness() = default;
 
     Harness(const Harness&) = delete;
@@ -43,63 +45,109 @@ public:
 
 private:
 
-    void startSession(ufeel::SpeechLanguage language);
-    static void showLoading(ufeel::SpeechLanguage language);
+    void startSession();
+    static void showLoading();
 
     void update();
-    void draw();
+    void handleKeys();
+    void pollPending();
+    void selectTab(std::size_t tab);
 
+    void draw();
     [[nodiscard]] auto status() const -> std::string_view;
     [[nodiscard]] auto calibrating() const -> bool;
+    [[nodiscard]] auto libraryText() const -> std::string;
+    [[nodiscard]] auto timingsText() const -> std::string;
     void drawCamera(Rectangle bounds) const;
-    void drawResults(Rectangle bounds, bool interactive);
-    void drawBottomBar(Rectangle bounds, float statusWidth, bool interactive);
+    void drawPanel(Rectangle bounds, bool interactive);
+    void drawBottomBar(Rectangle bounds) const;
     void drawGazeMarker() const;
-    void correctEyeTrackingDrift();
 
-    void toggleEyeTrackingCalibration();
-    void updateEyeTrackingCalibration();
+    auto drawDevicesTab(Vector2 position, float width, bool interactive) -> float;
+    [[nodiscard]] auto cameraSource() const -> std::string;
+    [[nodiscard]] auto currentCamera() const -> std::optional<std::size_t>;
+    void refreshCameras();
+    void selectCamera(const std::string& id, const std::string& name);
+    void refreshMicrophones();
+    void switchLanguage(ufeel::SpeechLanguage language);
 
+    auto drawEmotionsTab(Vector2 position, float width, bool interactive) -> float;
     void toggleEmotionCalibration();
     void updateEmotionCalibration();
     void resetEmotionCalibration();
 
-    [[nodiscard]] static auto languageName(ufeel::SpeechLanguage language) -> std::string_view;
-    void switchLanguage(ufeel::SpeechLanguage language);
-    void refreshMicrophones();
-    auto drawSpeechCard(Vector2 position, float width, bool interactive) -> float;
+    auto drawEyeTrackingTab(Vector2 position, float width, bool interactive) -> float;
+    void toggleEyeTrackingCalibration();
+    void updateEyeTrackingCalibration();
+    void correctEyeTrackingDrift();
+    void setHeadWeight(std::size_t index);
+
+    auto drawSpeechTab(Vector2 position, float width, bool interactive) -> float;
+    void applyVocabulary();
+
+    auto drawHeartRateTab(Vector2 position, float width, bool interactive) -> float;
+    void applyPairingCode();
 
     template <typename Result, typename Handler>
     void poll(std::future<Result>& pending, Handler handle);
 
     ui::Window window_;
-    std::filesystem::path packageDirectory_;
+    ufeel::PackageLayout layout_;
+    std::filesystem::path videoPath_;
     ufeel::EyeTrackingCalibrationProfileStore eyeTrackingProfiles_;
     ufeel::EmotionCalibrationProfileStore emotionProfiles_;
     std::string idleStatus_;
     CameraFeed camera_;
     std::atomic<bool> microphonesChanged_ = false;
-    ufeel::SpeechLanguage language_ = ufeel::SpeechLanguage::French;
-    std::optional<ufeel::SpeechLanguage> requestedLanguage_;
     std::unique_ptr<ufeel::Session> session_;
     EyeTrackingCalibrationOverlay eyeTrackingOverlay_;
     EmotionCalibrationOverlay emotionOverlay_;
     std::unique_ptr<ufeel::EyeTrackingCalibration> eyeTrackingCalibration_;
     std::unique_ptr<ufeel::EmotionCalibration> emotionCalibration_;
-
     std::shared_ptr<const ufeel::Snapshot> snapshot_;
-    std::future<void> pendingSpeech_;
-    std::future<std::vector<ufeel::Microphone>> pendingMicrophones_;
-    std::future<bool> pendingSelection_;
-    std::future<bool> pendingEmotionReset_;
-    std::future<bool> pendingDriftCorrection_;
-    std::string selectingName_;
+
+    std::size_t tab_ = 0;
+    float panelScroll_ = 0.0F;
+    float panelHeight_ = 0.0F;
+
+    std::vector<ufeel::Camera> cameras_;
+    std::string selectedCameraId_;
+    std::string selectingCameraId_;
+    std::string selectingCameraName_;
+    bool highResolution_ = false;
+    std::future<std::vector<ufeel::Camera>> pendingCameras_;
+    std::future<bool> pendingCameraSelection_;
+
     std::vector<ufeel::Microphone> microphones_;
+    std::string selectingMicrophoneName_;
+    std::future<std::vector<ufeel::Microphone>> pendingMicrophones_;
+    std::future<bool> pendingMicrophoneSelection_;
+
+    std::vector<ufeel::SpeechLanguage> languages_;
+    ufeel::SpeechLanguage language_ = ufeel::SpeechLanguage::French;
+    ufeel::SpeechLanguage requestedLanguage_ = ufeel::SpeechLanguage::French;
+    std::future<bool> pendingLanguage_;
+
+    std::future<void> pendingSpeech_;
+    ui::TextInput vocabulary_;
+    std::size_t requestedPhrases_ = 0;
+    std::string vocabularyStatus_ = "Free dictation";
+    std::future<std::vector<std::string>> pendingVocabulary_;
+
+    ui::TextInput pairingCode_{.text = {}, .maxBytes = 16};
+    std::string requestedPairingCode_;
+    std::string pairingStatus_ = "Every watch is accepted";
+    std::future<void> pendingPairingCode_;
+
+    std::size_t headWeight_ = 0;
+    std::future<void> pendingHeadWeight_;
+    std::future<void> pendingDriftReset_;
+    std::future<bool> pendingDriftCorrection_;
+
+    std::future<bool> pendingEmotionReset_;
     std::string eyeTrackingDiagnostics_ = "No eye-tracking calibration yet.";
     std::string emotionDiagnostics_ = "No emotion calibration yet.";
     bool emotionCalibrated_ = false;
-    float resultsScroll_ = 0.0F;
-    float resultsHeight_ = 0.0F;
 };
 
 template <typename Result, typename Handler>

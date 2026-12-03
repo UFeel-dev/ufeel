@@ -121,6 +121,7 @@ The [Dockerfile](docker/Dockerfile) documents the build environment.
 ./build.sh test-e2e                    # Run C++ end-to-end tests
 ./build.sh test-harness                # Build the interactive C# test harness
 ./build.sh test-harness --adapter cpp  # Build the interactive C++ test harness
+./build.sh test-harness --video a.avi  # Play a video file instead of the camera
 ./build.sh test-csharp                 # Run the C# adapter tests on a packaged build
 ./build.sh test-feature-matrix         # Test every feature configuration
 ./build.sh test-sanitizers             # Run the tests with AddressSanitizer and UBSan

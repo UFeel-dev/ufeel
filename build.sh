@@ -21,6 +21,7 @@ command=""
 declare -a cmake_extra=()
 declare -a adapters=()
 declare -a speech_languages=()
+video_path=""
 declare -A feature_state=(
     [emotions]=ON
     [eye-tracking]=ON
@@ -69,6 +70,7 @@ Options:
   --all-features          Enable every feature
   --adapter ADAPTER       Also package this language adapter (repeatable)
   --speech-language LANG  Package only this speech model language, e.g. fr or en-us (repeatable)
+  --video PATH            test-harness: play this MJPEG .avi or image sequence instead of the camera
   -h, --help              Show this help
 
 Features:
@@ -225,6 +227,14 @@ parse_args()
             --speech-language=*)
                 speech_languages+=("${1#*=}")
                 ;;
+            --video)
+                (($# >= 2)) || error "--video requires a path"
+                video_path="$2"
+                shift
+                ;;
+            --video=*)
+                video_path="${1#*=}"
+                ;;
             --)
                 shift
                 cmake_extra+=("$@")
@@ -252,6 +262,7 @@ parse_args()
     }
     [[ "$configuration" == Debug || "$configuration" == Release ]] ||
         error "configuration must be Debug or Release"
+    [[ -z "$video_path" || "$command" == test-harness ]] || error "--video only applies to test-harness"
 }
 
 build_dir()
@@ -422,6 +433,11 @@ test_harness()
         *) error "adapter '$adapter' has no test harness (choose: csharp cpp)" ;;
     esac
 
+    if [[ -n "$video_path" ]]; then
+        [[ -e "$video_path" || "$video_path" == *%* ]] || error "video file not found: $video_path"
+        video_path="$(realpath -m "$video_path")"
+    fi
+
     [[ -f "$(build_dir "$configuration")/build.ninja" ]] || configure
     build
     package
@@ -440,7 +456,7 @@ csharp_test_harness()
         --configuration "$configuration"
 
     run_with_environment UFEEL_PACKAGE_PATH "$package_directory/libufeel_wrapper.so" \
-        env LD_LIBRARY_PATH="$(runtime_path "$package_directory")" \
+        env LD_LIBRARY_PATH="$(runtime_path "$package_directory")" UFEEL_VIDEO_PATH="$video_path" \
         dotnet run \
             --project "$CSHARP_TEST_HARNESS_PROJECT" \
             --configuration "$configuration" \
@@ -475,7 +491,7 @@ cpp_test_harness()
         "-DUFEEL_PACKAGE_DIR=$package_directory" \
         "${launcher[@]}"
     run cmake --build "$directory" --parallel
-    run "$directory/ufeel_test_harness"
+    run_with_environment UFEEL_VIDEO_PATH "$video_path" "$directory/ufeel_test_harness"
 }
 
 configure_test_build()

@@ -1,5 +1,5 @@
 using Avalonia.Controls;
-using Avalonia.Interactivity;
+using Avalonia.Input;
 using Avalonia.Threading;
 using UFeel;
 
@@ -9,8 +9,10 @@ internal sealed partial class MainWindow : Window
 {
     private readonly EyeTrackingCalibrationProfileStore eyeTrackingProfiles = EyeTrackingCalibrationProfileStore.CreateDefault();
     private readonly EmotionCalibrationProfileStore emotionProfiles = EmotionCalibrationProfileStore.CreateDefault();
+    private readonly HarnessPaths paths;
     private readonly FrameBitmapBuffer frameBitmaps;
     private readonly UFeelSession session;
+    private readonly Control[] tabs;
 
     private string idleStatus = string.Empty;
     private bool closing;
@@ -18,11 +20,16 @@ internal sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        tabs = [DevicesTab, EmotionsTab, EyeTrackingTab, SpeechTab, HeartRateTab];
+        Tabs.SelectionChanged += Tabs_OnSelectionChanged;
+        Tabs.SelectedIndex = 0;
 
-        HarnessPaths paths = HarnessPaths.FromEnvironment();
+        paths = HarnessPaths.FromEnvironment();
         NativeLibraryLoader.Use(paths.LibraryPath);
 
-        UFeelProcessor processor = new(paths.Layout);
+        UFeelProcessor processor = new(
+            paths.Layout,
+            paths.VideoPath is null ? FrameSource.Camera(0) : FrameSource.VideoFile(paths.VideoPath));
         ShowIdleStatus(LoadProfiles(processor));
 
         FeatureDemand demand = FeatureDemand.CreateDefault();
@@ -40,12 +47,14 @@ internal sealed partial class MainWindow : Window
 
         EyeTrackingCalibrationCanvas.SizeChanged += (_, _) => UpdateEyeTrackingCalibrationMarker();
         EyeTrackingCanvas.SizeChanged += (_, _) => UpdateEyeTrackingMarker();
+        HeadWeightSlider.ValueChanged += HeadWeightSlider_OnValueChanged;
         KeyDown += MainWindow_OnKeyDown;
         PointerMoved += MainWindow_OnPointerMoved;
         Closed += OnClosed;
 
         session.Start();
-        RefreshMicrophones();
+        ShowLibrary();
+        ShowDevices();
     }
 
     private string LoadProfiles(UFeelProcessor processor)
@@ -77,21 +86,60 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    private async void SpeechToTextButton_OnClick(object? sender, RoutedEventArgs e)
+    private void ShowLibrary()
     {
-        bool requested = !session.IsSpeechToTextEnabled;
+        DetectionType supported = session.SupportedFeatures;
+        string[] features =
+        [
+            .. new (DetectionType Feature, string Name)[]
+            {
+                (DetectionType.Emotions, "emotions"),
+                (DetectionType.EyeTracking, "eye tracking"),
+                (DetectionType.SpeechToText, "speech"),
+                (DetectionType.HeartRate, "heart rate"),
+            }
+            .Where(feature => supported.Includes(feature.Feature))
+            .Select(feature => feature.Name),
+        ];
 
-        try
+        LibraryText.Text = $"UFeel {NativeVersion.Loaded() ?? "?"} | {(features.Length > 0 ? string.Join(", ", features) : "no feature")}";
+    }
+
+    private void Tabs_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        for (int i = 0; i < tabs.Length; i++)
+            tabs[i].IsVisible = i == Tabs.SelectedIndex;
+    }
+
+    private void MainWindow_OnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
         {
-            await session.SetSpeechToTextEnabledAsync(requested);
-            SpeechToTextButton.Content = requested ? "Disable speech" : "Enable speech";
+            CancellationTokenSource? running = eyeTrackingCalibrationCancellation ?? emotionCalibrationCancellation;
+            running?.Cancel();
+            e.Handled = running is not null;
+            return;
         }
-        catch (OperationCanceledException)
+
+        if (FocusManager?.GetFocusedElement() is TextBox)
+            return;
+
+        int tab = e.Key switch
         {
+            >= Key.D1 and <= Key.D5 => e.Key - Key.D1,
+            >= Key.NumPad1 and <= Key.NumPad5 => e.Key - Key.NumPad1,
+            _ => -1,
+        };
+
+        if (tab >= 0)
+        {
+            Tabs.SelectedIndex = tab;
+            e.Handled = true;
         }
-        catch (Exception exception)
+        else if (e.Key == Key.D)
         {
-            ShowIdleStatus(exception.Message);
+            CorrectEyeTrackingDrift();
+            e.Handled = true;
         }
     }
 

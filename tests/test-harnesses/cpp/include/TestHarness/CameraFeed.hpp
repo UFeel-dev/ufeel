@@ -26,6 +26,7 @@ public:
 
     void upload();
     [[nodiscard]] auto draw(Rectangle bounds) const -> std::optional<Rectangle>;
+    [[nodiscard]] auto frameSize() const -> std::optional<ufeel::FrameSize>;
 
 private:
 

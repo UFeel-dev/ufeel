@@ -17,6 +17,7 @@
 - `./build.sh test-sanitizers`: the tests with AddressSanitizer and UBSan, run nightly.
 - The package ships `LICENSE`, `THIRD_PARTY_NOTICES.md` and the third-party licenses in `licenses/`.
 - The test harnesses outline the detected face on the camera image.
+- The test harnesses are reorganized in tabs (keys `1` to `5`) and cover the camera choice and resolution, the speech language, the speech vocabulary, the eye-tracking drift reset and head weight, the heart-rate variability and pairing code, the library version and the processing times. `./build.sh test-harness --video PATH` plays a video file instead of the camera.
 
 ### Changed
 
