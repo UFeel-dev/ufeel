@@ -9,6 +9,8 @@ readonly DEPS_ROOT="${CACHE_ROOT}/deps"
 readonly DOWNLOAD_ROOT="${CACHE_ROOT}/downloads"
 readonly CPR_SOURCE="${ROOT_DIR}/3rdparty/cpr"
 readonly PORTAUDIO_SOURCE="${ROOT_DIR}/3rdparty/portaudio"
+readonly DBUS_URL="https://dbus.freedesktop.org/releases/dbus/dbus-1.16.2.tar.xz"
+readonly DBUS_SHA256="0ba2a1a4b16afe7bceb2c07e9ce99a8c2c3508e5dec290dbb643384bd6beb7e2"
 readonly GENERATOR="${UFEEL_GENERATOR:-Ninja}"
 readonly C_COMPILER="${UFEEL_C_COMPILER:-clang-22}"
 readonly CXX_COMPILER="${UFEEL_CXX_COMPILER:-clang++-22}"
@@ -20,7 +22,7 @@ usage()
     cat <<'EOF'
 Usage: ./build-deps.sh [--print-prefix]
 
-Builds the 3rdparty submodules (cpr with its built-in curl, PortAudio with ALSA and PulseAudio) once into .cache/deps/<key> and prints that prefix. The key covers the submodule sources, the compilers and this script, so nothing is rebuilt while they are unchanged.
+Builds the 3rdparty submodules (cpr with its built-in curl, PortAudio with ALSA and PulseAudio) and a static libdbus once into .cache/deps/<key> and prints that prefix. The key covers the submodule sources, the compilers, Meson and this script, so nothing is rebuilt while they are unchanged. Building needs cmake, meson and ninja.
 
 Options:
   --print-prefix   Print the prefix without building
@@ -64,17 +66,14 @@ download()
     fi
 }
 
-curl_source()
+fetch_archive()
 {
-    local declaration url sha256 archive source
-    declaration="$(sed -n '/FetchContent_Declare(curl/,/)/p' "$CPR_SOURCE/CMakeLists.txt")"
-    url="$(grep -oP 'URL \K\S+' <<<"$declaration" | head -n 1)"
-    sha256="$(grep -oP 'SHA256=\K[0-9a-f]{64}' <<<"$declaration")"
-    [[ -n "$url" && -n "$sha256" ]] ||
-        error "cannot read the curl URL and SHA-256 from $CPR_SOURCE/CMakeLists.txt"
-    archive="$DOWNLOAD_ROOT/${url##*/}"
-    source="$DOWNLOAD_ROOT/curl-${sha256:0:16}"
-    if [[ ! -f "$source/CMakeLists.txt" ]]; then
+    local url="$1"
+    local sha256="$2"
+    local name="$3"
+    local archive="$DOWNLOAD_ROOT/${url##*/}"
+    local source="$DOWNLOAD_ROOT/${name}-${sha256:0:16}"
+    if [[ ! -f "$source/.extracted" ]]; then
         mkdir -p "$DOWNLOAD_ROOT"
         if [[ ! -f "$archive" ]] || ! sha256sum --check --quiet <<<"$sha256  $archive" 2>/dev/null; then
             download "$url" "$archive.part"
@@ -82,13 +81,25 @@ curl_source()
                 error "SHA-256 mismatch for $url"
             mv "$archive.part" "$archive"
         fi
-        rm -rf "$source.part"
+        rm -rf "$source" "$source.part"
         mkdir -p "$source.part"
         (cd "$source.part" && cmake -E tar xf "$archive")
         mv "$source.part"/*/ "$source"
         rm -rf "$source.part"
+        touch "$source/.extracted"
     fi
     printf '%s' "$source"
+}
+
+curl_source()
+{
+    local declaration url sha256
+    declaration="$(sed -n '/FetchContent_Declare(curl/,/)/p' "$CPR_SOURCE/CMakeLists.txt")"
+    url="$(grep -oP 'URL \K\S+' <<<"$declaration" | head -n 1)"
+    sha256="$(grep -oP 'SHA256=\K[0-9a-f]{64}' <<<"$declaration")"
+    [[ -n "$url" && -n "$sha256" ]] ||
+        error "cannot read the curl URL and SHA-256 from $CPR_SOURCE/CMakeLists.txt"
+    fetch_archive "$url" "$sha256" curl
 }
 
 source_state()
@@ -113,6 +124,7 @@ dependencies_prefix()
             source_state "$PORTAUDIO_SOURCE"
             "$C_COMPILER" --version | head -n 1
             "$CXX_COMPILER" --version | head -n 1
+            meson --version 2>/dev/null || printf 'no meson\n'
             printf '%s\n' "$GENERATOR"
             sha256sum < "$SCRIPT_PATH"
         } | sha256sum | cut -c1-16
@@ -173,6 +185,41 @@ build_portaudio()
     run cmake --install "$build_directory/portaudio" --prefix "$prefix"
 }
 
+build_dbus()
+{
+    local build_directory="$1"
+    local prefix="$2"
+    local source compiler="$C_COMPILER"
+    source="$(fetch_archive "$DBUS_URL" "$DBUS_SHA256" dbus)"
+    command -v ccache >/dev/null 2>&1 && compiler="ccache $C_COMPILER"
+    run env CC="$compiler" meson setup "$build_directory/dbus" "$source" \
+        --prefix "$prefix" \
+        --libdir lib \
+        --buildtype release \
+        --wrap-mode=nodownload \
+        -Ddefault_library=static \
+        -Dmessage_bus=false \
+        -Dtools=false \
+        -Dmodular_tests=disabled \
+        -Dinstalled_tests=false \
+        -Dsystemd=disabled \
+        -Dselinux=disabled \
+        -Dapparmor=disabled \
+        -Dlibaudit=disabled \
+        -Dx11_autolaunch=disabled \
+        -Ddoxygen_docs=disabled \
+        -Dxml_docs=disabled \
+        -Dducktype_docs=disabled \
+        -Dqt_help=disabled \
+        -Dsystem_socket=/var/run/dbus/system_bus_socket
+    run meson compile -C "$build_directory/dbus" dbus-1
+    run meson install -C "$build_directory/dbus" --no-rebuild
+    local license
+    for license in COPYING LICENSES/AFL-2.1.txt LICENSES/TCL.txt LICENSES/LicenseRef-pycrypto-orig.txt; do
+        run install -D -m 644 "$source/$license" "$prefix/share/licenses/dbus/${license##*/}"
+    done
+}
+
 build_dependencies()
 {
     local prefix="$1"
@@ -180,6 +227,10 @@ build_dependencies()
         printf 'Dependencies up to date in %s\n' "$prefix" >&2
         return
     fi
+    local tool
+    for tool in meson ninja; do
+        command -v "$tool" >/dev/null 2>&1 || error "required command '$tool' is not installed"
+    done
     local build_directory="$prefix.build"
     rm -rf "$prefix" "$build_directory" ||
         error "cannot remove $prefix, check its ownership and permissions"
@@ -194,6 +245,7 @@ build_dependencies()
     mapfile -t -O "${#options[@]}" options < <(compiler_launcher_options)
     build_cpr "$build_directory" "$prefix" "${options[@]}"
     build_portaudio "$build_directory" "$prefix" "${options[@]}"
+    build_dbus "$build_directory" "$prefix"
     touch "$prefix/.complete"
     rm -rf "$build_directory"
 }

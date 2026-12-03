@@ -111,6 +111,17 @@ if(UFEEL_ENABLE_HEART_RATE)
     find_package(Threads REQUIRED)
     find_package(CURL CONFIG REQUIRED PATHS "${UFEEL_DEPS_PREFIX}" NO_DEFAULT_PATH)
     include("${UFEEL_DEPS_PREFIX}/lib/cmake/cpr/cprTargets.cmake")
+    set(UFEEL_DBUS_LIBRARY "${UFEEL_DEPS_PREFIX}/lib/libdbus-1.a")
+    if(NOT EXISTS "${UFEEL_DBUS_LIBRARY}")
+        message(FATAL_ERROR "${UFEEL_DBUS_LIBRARY} is missing. Run ./build.sh deps, or configure through ./build.sh")
+    endif()
+    add_library(ufeel_dbus STATIC IMPORTED)
+    set_target_properties(ufeel_dbus PROPERTIES
+        IMPORTED_LOCATION "${UFEEL_DBUS_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${UFEEL_DEPS_PREFIX}/include/dbus-1.0;${UFEEL_DEPS_PREFIX}/lib/dbus-1.0/include"
+        INTERFACE_COMPILE_DEFINITIONS DBUS_STATIC_BUILD
+        INTERFACE_LINK_LIBRARIES Threads::Threads
+    )
 endif()
 
 find_program(PATCHELF_EXECUTABLE NAMES patchelf REQUIRED)
@@ -214,14 +225,10 @@ if(UFEEL_ENABLE_SPEECH_TO_TEXT)
 endif()
 
 if(UFEEL_ENABLE_HEART_RATE)
-    find_package(PkgConfig)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(DBUS IMPORTED_TARGET dbus-1)
-    endif()
     add_library(ufeel_feature_heart_rate STATIC
         ${LIBRARY_DIR}/src/HeartRate/HeartRateDetector.cpp
         ${LIBRARY_DIR}/src/HeartRate/HeartRateMeasurement.cpp
-        $<$<BOOL:${DBUS_FOUND}>:${LIBRARY_DIR}/src/HeartRate/BleHeartRateSource.cpp>
+        $<$<PLATFORM_ID:Linux>:${LIBRARY_DIR}/src/HeartRate/BleHeartRateSource.cpp>
         ${LIBRARY_DIR}/src/HeartRate/HeartRateSource.cpp
         ${LIBRARY_DIR}/src/HeartRate/SensorHeartRateSource.cpp
         ${LIBRARY_DIR}/src/HeartRate/WatchHeartRateSource.cpp
@@ -333,10 +340,8 @@ if(UFEEL_ENABLE_HEART_RATE)
         PUBLIC
             cpr::cpr
     )
-    target_compile_definitions(ufeel_feature_heart_rate PUBLIC UFEEL_HAS_BLUEZ=$<BOOL:${DBUS_FOUND}>)
-    if(DBUS_FOUND)
-        target_link_libraries(ufeel_feature_heart_rate PRIVATE PkgConfig::DBUS)
-    endif()
+    target_compile_definitions(ufeel_feature_heart_rate PUBLIC UFEEL_HAS_BLUEZ=$<PLATFORM_ID:Linux>)
+    target_link_libraries(ufeel_feature_heart_rate PRIVATE $<$<PLATFORM_ID:Linux>:ufeel_dbus>)
 endif()
 
 option(UFEEL_ENABLE_COVERAGE "Enable LLVM source-based coverage" OFF)
@@ -499,6 +504,7 @@ endif()
 if(UFEEL_ENABLE_HEART_RATE)
     install(FILES "${THIRDPARTY_DIR}/cpr/LICENSE" DESTINATION licenses/cpr)
     install(FILES "${UFEEL_DEPS_PREFIX}/share/licenses/curl/COPYING" DESTINATION licenses/curl)
+    install(DIRECTORY "${UFEEL_DEPS_PREFIX}/share/licenses/dbus/" DESTINATION licenses/dbus)
 endif()
 
 add_subdirectory(Adapters)

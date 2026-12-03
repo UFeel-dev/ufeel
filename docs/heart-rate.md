@@ -30,7 +30,7 @@ Any device with the standard Heart Rate Service (0x180D): chest straps, arm band
 1. Pair it once in the system Bluetooth settings. UFeel does not scan, so other Bluetooth devices (headsets) are not disturbed.
 2. Wear it. UFeel connects to it within 30 s, and reconnects when it comes back in range.
 
-These devices also send the RR intervals (time between beats). `ufeel_get_heart_rate_variability()` gives their RMSSD over the last minute, which drops under stress. Linux builds need `libdbus-1-dev` (Ubuntu) or `dbus-devel` (Fedora): without it, the Bluetooth source is left out.
+These devices also send the RR intervals (time between beats). `ufeel_get_heart_rate_variability()` gives their RMSSD over the last minute, which drops under stress.
 
 ## Dedicated sensor
 

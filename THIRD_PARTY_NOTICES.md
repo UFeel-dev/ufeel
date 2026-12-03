@@ -23,6 +23,7 @@ This file lists the third-party components distributed with or linked by the lib
 | FlatBuffers (in TFLite) | 23.5.26 (TFLite headers) | Apache-2.0 | `licenses/opencv4/flatbuffers-LICENSE.txt` and TFLite headers |
 | pthreadpool (in TFLite) | prebuilt, from the LibTorch 2.10.0 distribution | BSD-2-Clause | `licenses/pthreadpool/LICENSE` |
 | PortAudio | 19.8 dev, unreleased (master `e813847`) | MIT-style | `licenses/portaudio/LICENSE.txt` |
+| libdbus (downloaded by `build-deps.sh`, static) | 1.16.2 | AFL-2.1 OR GPL-2.0-or-later (AFL-2.1 used), plus TCL and the pycrypto notice for two files | `licenses/dbus/` |
 
 ## Models
 
