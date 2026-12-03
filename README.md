@@ -173,7 +173,7 @@ Language adapters are packaged only on request:
 | [Docker](docker/README.md) | Docker setup instructions |
 | [Emotions](docs/emotions.md) | Emotion pipeline, per-player emotion calibration, model files and how to update the model |
 | [Eye tracking](docs/eye-tracking.md) | Eye-tracking pipeline, calibration, head-pose compensation, drift correction and accuracy |
-| [Heart rate](docs/heart-rate.md) | Heart-rate sources: sensor and smartwatch |
+| [Heart rate](docs/heart-rate.md) | Heart-rate sources: Bluetooth strap or watch, smartwatch app and sensor |
 | [Testing](docs/testing.md) | Test levels, layout and rules |
 | [Versioning](VERSIONING.md) | Semantic Versioning policy |
 | [Security](SECURITY.md) | Vulnerability reporting |

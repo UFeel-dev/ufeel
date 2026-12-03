@@ -2,9 +2,17 @@
 
 > [<- Back to README](../README.md)
 
-UFeel reads heart rate from a smartwatch or a dedicated sensor.
+UFeel reads heart rate from a Bluetooth strap or watch, a watch running the ufeel-watch app, or a dedicated sensor.
 
-## Smartwatch
+A smartwatch works in one of three ways:
+
+- Its built-in heart-rate broadcast, often in the settings of Garmin, Polar, Coros and Suunto watches. See [Bluetooth strap or watch](#bluetooth-strap-or-watch).
+- A heart-rate broadcast app installed from the watch's store, for watches without the built-in option (most Wear OS watches). Same section.
+- The [ufeel-watch](https://github.com/UFeel-dev/ufeel-watch) app over Wi-Fi, installed by sideloading. See [Smartwatch app](#smartwatch-app).
+
+Bluetooth also gives heart-rate variability.
+
+## Smartwatch app
 
 1. Install the [ufeel-watch](https://github.com/UFeel-dev/ufeel-watch) app on your watch.
 2. Connect the watch and your computer to the same Wi-Fi.
@@ -25,7 +33,7 @@ After `ufeel_set_heart_rate_pairing_code(processor, "4821")`, only `4821:BPM` pa
 
 ## Bluetooth strap or watch
 
-Any device with the standard Heart Rate Service (0x180D): chest straps, arm bands, and watches in heart-rate broadcast mode.
+Any device with the standard Heart Rate Service (0x180D): chest straps, arm bands, and watches in heart-rate broadcast mode. On a watch, turn on its built-in heart-rate broadcast, or install a heart-rate broadcast app from its store and start it.
 
 1. Pair it once in the system Bluetooth settings. UFeel does not scan, so other Bluetooth devices (headsets) are not disturbed.
 2. Wear it. UFeel connects to it within 30 s, and reconnects when it comes back in range.
