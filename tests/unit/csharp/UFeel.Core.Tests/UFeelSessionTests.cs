@@ -71,6 +71,18 @@ public class UFeelSessionTests
     }
 
     [Fact]
+    public async Task SpeechWordsAndEndpointerAreSetOnTheSessionThread()
+    {
+        using UFeelSession session = new(TestEnvironment.ExternalProcessor(withSpeech: true));
+        session.Start();
+
+        Assert.True(await session.IsSpeechWordKnownAsync("porte"));
+        Assert.True(await session.SetSpeechEndpointerAsync(new SpeechEndpointer(SpeechEndpointerMode.Fast, 0.3f)));
+        Assert.False(session.TryDequeueSpeechUtterance(out _));
+        session.ClearSpeechUtterances();
+    }
+
+    [Fact]
     public void UnsupportedFeaturesAreReportedBeforeStarting()
     {
         using UFeelSession session = new(TestEnvironment.ExternalProcessor());

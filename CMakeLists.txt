@@ -509,6 +509,13 @@ endif()
 
 add_subdirectory(Adapters)
 
+option(UFEEL_BUILD_TOOLS "Build the developer tools" ON)
+
+if(UFEEL_BUILD_TOOLS AND UFEEL_ENABLE_SPEECH_TO_TEXT)
+    add_executable(ufeel_speech_eval Tools/speech-eval/main.cpp)
+    target_link_libraries(ufeel_speech_eval PRIVATE ufeel_feature_speech_to_text)
+endif()
+
 option(UFEEL_BUILD_TESTS "Build unit tests" ON)
 
 if(UFEEL_BUILD_TESTS)

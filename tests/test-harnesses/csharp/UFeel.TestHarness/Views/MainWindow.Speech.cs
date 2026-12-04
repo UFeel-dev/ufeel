@@ -1,4 +1,6 @@
+using System.Globalization;
 using Avalonia.Interactivity;
+using UFeel;
 
 namespace UFeelTest;
 
@@ -35,7 +37,11 @@ internal sealed partial class MainWindow
         SetVocabulary([]);
     }
 
-    private static string VocabularyResult(int count, string[] unknown)
+    private const int UtteranceLogLength = 12;
+
+    private readonly LinkedList<string> utteranceLog = new();
+
+    private static string VocabularyResult(int count, string[] unknown, string[] unknownWords)
     {
         if (count == 0)
             return "Free dictation";
@@ -45,7 +51,45 @@ internal sealed partial class MainWindow
 
         return unknown.Length == 0
             ? $"{count} phrases"
-            : $"{count - unknown.Length} phrases. Not in the model: {string.Join(", ", unknown)}";
+            : $"{count - unknown.Length} phrases. Words not in the model: {string.Join(", ", unknownWords)}";
+    }
+
+    private static string UtteranceLine(SpeechUtterance utterance)
+    {
+        string words = string.Join(
+            " ",
+            utterance.Words.Select(word => string.Format(CultureInfo.InvariantCulture, "{0}({1:0.00})", word.Text, word.Confidence)));
+        return string.Format(
+            CultureInfo.InvariantCulture,
+            "#{0} {1} {2} | peak {3:0.000} mean {4:0.000}",
+            utterance.Id,
+            utterance.IsFinal ? "final  " : "partial",
+            words.Length > 0 ? words : utterance.Text,
+            utterance.PeakLevel,
+            utterance.MeanLevel);
+    }
+
+    private void ShowUtterances()
+    {
+        bool changed = false;
+        while (session.TryDequeueSpeechUtterance(out SpeechUtterance? utterance))
+        {
+            utteranceLog.AddFirst(UtteranceLine(utterance));
+            if (utteranceLog.Count > UtteranceLogLength)
+                utteranceLog.RemoveLast();
+
+            changed = true;
+        }
+
+        if (changed)
+            UtteranceLogText.Text = string.Join(Environment.NewLine, utteranceLog);
+    }
+
+    private void ClearUtterancesButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        session.ClearSpeechUtterances();
+        utteranceLog.Clear();
+        UtteranceLogText.Text = string.Empty;
     }
 
     private async void SetVocabulary(string[] phrases)
@@ -54,16 +98,23 @@ internal sealed partial class MainWindow
         ClearVocabularyButton.IsEnabled = false;
         try
         {
-            string[] unknown = await session.ExecuteAsync(processor =>
+            (string[] unknown, string[] unknownWords) = await session.ExecuteAsync(processor =>
             {
                 string[] rejected = [.. phrases.Where(phrase => !processor.SetSpeechVocabulary([phrase]))];
                 if (phrases.Length == 0 || rejected.Length < phrases.Length)
                     _ = processor.SetSpeechVocabulary(phrases);
 
-                return rejected;
+                string[] missing =
+                [
+                    .. rejected
+                        .SelectMany(phrase => phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                        .Distinct()
+                        .Where(word => !processor.IsSpeechWordKnown(word)),
+                ];
+                return (rejected, missing);
             });
 
-            VocabularyText.Text = VocabularyResult(phrases.Length, unknown);
+            VocabularyText.Text = VocabularyResult(phrases.Length, unknown, unknownWords);
         }
         catch (OperationCanceledException)
         {

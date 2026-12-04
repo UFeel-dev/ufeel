@@ -15,6 +15,7 @@ namespace UFeel
         private readonly EmotionsReader emotions;
         private readonly EyeTrackingReader eyeTracking;
         private readonly SpeechToTextReader speechToText;
+        private readonly SpeechUtteranceReader speechUtterances;
         private readonly MicrophonesReader microphones;
         private readonly HeartRateReader heartRate;
         private readonly CamerasReader cameras;
@@ -45,6 +46,7 @@ namespace UFeel
                 emotions = new EmotionsReader();
                 eyeTracking = new EyeTrackingReader();
                 speechToText = new SpeechToTextReader();
+                speechUtterances = new SpeechUtteranceReader();
                 microphones = new MicrophonesReader();
                 heartRate = new HeartRateReader();
                 cameras = new CamerasReader();
@@ -237,6 +239,41 @@ namespace UFeel
             UFeelException.ThrowIfFailed(
                 (UFeelStatus)NativeMethods.ufeel_set_speech_clear_delay(Handle, (int)delay.TotalMilliseconds),
                 "set the speech clear delay");
+        }
+
+        /// <summary>Takes the oldest queued utterance event. Null when none is queued or without speech-to-text support.</summary>
+        public SpeechUtterance? PollSpeechUtterance() => speechUtterances.Poll(Handle);
+
+        /// <summary>Kept across speech model changes. False without speech-to-text support.</summary>
+        public bool SetSpeechEndpointer(SpeechEndpointer endpointer)
+        {
+            NativeSpeechEndpointer native = new()
+            {
+                Mode = (int)endpointer.Mode,
+                StartMaxSeconds = endpointer.StartMaxSeconds,
+                EndSilenceSeconds = endpointer.EndSilenceSeconds,
+                MaxSeconds = endpointer.MaxSeconds,
+            };
+
+            UFeelStatus status = (UFeelStatus)NativeMethods.ufeel_set_speech_endpointer(Handle, in native);
+            if (status == UFeelStatus.InvalidArgument)
+                throw new ArgumentOutOfRangeException(nameof(endpointer), "The endpointer delays must be positive.");
+
+            return TrueUnless(status, UFeelStatus.UnsupportedFeature, "set the speech endpointer");
+        }
+
+        /// <summary>Whether the speech model can recognize this word. False without speech-to-text support.</summary>
+        public bool IsSpeechWordKnown(string word)
+        {
+            if (string.IsNullOrWhiteSpace(word))
+                return false;
+
+            UFeelStatus status = (UFeelStatus)NativeMethods.ufeel_is_speech_word_known(Handle, word, out int known);
+            if (status == UFeelStatus.UnsupportedFeature)
+                return false;
+
+            UFeelException.ThrowIfFailed(status, "check a speech word");
+            return known != 0;
         }
 
         /// <summary>
@@ -505,6 +542,7 @@ namespace UFeel
             cameras?.Dispose();
             heartRate?.Dispose();
             microphones?.Dispose();
+            speechUtterances?.Dispose();
             speechToText?.Dispose();
             eyeTracking?.Dispose();
             emotions?.Dispose();

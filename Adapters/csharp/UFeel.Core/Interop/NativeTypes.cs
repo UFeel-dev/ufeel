@@ -168,6 +168,37 @@ namespace UFeel.Interop
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeSpeechWord
+    {
+        public IntPtr Word;
+        public float Confidence;
+        public float Start;
+        public float End;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeSpeechUtterance
+    {
+        public long UtteranceId;
+        public int IsFinal;
+        public int WordCount;
+        public IntPtr Text;
+        public IntPtr Words;
+        public float PeakLevel;
+        public float MeanLevel;
+        public long TimestampMilliseconds;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeSpeechEndpointer
+    {
+        public int Mode;
+        public float StartMaxSeconds;
+        public float EndSilenceSeconds;
+        public float MaxSeconds;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct NativeHeartRateResult
     {
         public int Status;
