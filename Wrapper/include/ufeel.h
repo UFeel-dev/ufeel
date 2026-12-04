@@ -316,6 +316,51 @@ typedef struct
     UFeelMicrophone* microphones;
 } UFeelMicrophonesResult;
 
+/** One recognized word. word is "[unk]" for speech outside the vocabulary. confidence is from 0
+ * to 1, start and end are seconds since the utterance began. */
+typedef struct
+{
+    char* word;
+    float confidence;
+    float start;
+    float end;
+} UFeelSpeechWord;
+
+/** A hypothesis of one utterance. Partial events (isFinal 0) of the same utteranceId come while
+ * the player speaks, each with a different text, then one final event. peakLevel and meanLevel
+ * are microphone RMS levels from 0 to 1 over the utterance. timestampMilliseconds is a steady
+ * clock value. */
+typedef struct
+{
+    int64_t utteranceId;
+    int32_t isFinal;
+    int32_t wordCount;
+    char* text;
+    UFeelSpeechWord* words;
+    float peakLevel;
+    float meanLevel;
+    int64_t timestampMilliseconds;
+} UFeelSpeechUtterance;
+
+typedef enum
+{
+    UFEEL_SPEECH_ENDPOINTER_DEFAULT = 0,
+    UFEEL_SPEECH_ENDPOINTER_SHORT = 1,
+    UFEEL_SPEECH_ENDPOINTER_LONG = 2,
+    UFEEL_SPEECH_ENDPOINTER_VERY_LONG = 3
+} UFeelSpeechEndpointerMode;
+
+/** How the recognizer decides an utterance ended. mode is a UFeelSpeechEndpointerMode value.
+ * endSilenceSeconds is the silence that closes an utterance, startMaxSeconds the silence allowed
+ * before speech starts, maxSeconds the longest utterance. All delays must be positive. */
+typedef struct
+{
+    int32_t mode;
+    float startMaxSeconds;
+    float endSilenceSeconds;
+    float maxSeconds;
+} UFeelSpeechEndpointer;
+
 //? HEARTRATE
 
 typedef enum
@@ -594,6 +639,27 @@ UFEEL_API UFeelSpeechToTextResult* ufeel_create_speech_to_text_result(void);
 
 /** Releases speech result returned by ufeel_get_speech_to_text_result(). Accepts NULL. */
 UFEEL_API void ufeel_free_speech_to_text_result(UFeelSpeechToTextResult* speech);
+
+/** Takes the oldest queued utterance event into a result created with
+ * ufeel_create_speech_utterance(). Returns UFEEL_STATUS_OK with an event, UFEEL_STATUS_NO_SPEECH
+ * when none is queued. The queue keeps the 32 latest events and is cleared by
+ * ufeel_set_speech_model(). Reusing a result releases its previous payload. */
+UFEEL_API int32_t
+ufeel_poll_speech_utterance(UFeelProcessor* processor, UFeelSpeechUtterance* utterance);
+
+/** Create speech utterances. */
+UFEEL_API UFeelSpeechUtterance* ufeel_create_speech_utterance(void);
+
+/** Releases an utterance returned by ufeel_poll_speech_utterance(). Accepts NULL. */
+UFEEL_API void ufeel_free_speech_utterance(UFeelSpeechUtterance* utterance);
+
+/** Sets the end-of-utterance detection, kept across model changes. */
+UFEEL_API int32_t
+ufeel_set_speech_endpointer(UFeelProcessor* processor, const UFeelSpeechEndpointer* endpointer);
+
+/** Sets known to 1 when the current speech model can recognize this lowercase word, else 0. */
+UFEEL_API int32_t
+ufeel_is_speech_word_known(UFeelProcessor* processor, const char* utf8Word, int32_t* known);
 
 /** Lists the microphones into a result created with ufeel_create_microphones_result(). Rescanning
  * restarts a running capture. Reusing a result releases its previous list. */

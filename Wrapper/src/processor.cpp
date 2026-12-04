@@ -88,6 +88,27 @@ public:
         return processor_.setSpeechModel(modelPath);
     }
 
+    auto setSpeechEndpointer(
+        const SpeechEndpointer& endpointer
+    ) -> DataProcessorStatus override
+    {
+        return processor_.setSpeechEndpointer(endpointer);
+    }
+
+    auto pollSpeechUtterance(
+        std::optional<SpeechUtterance>& utterance
+    ) -> DataProcessorStatus override
+    {
+        return processor_.pollSpeechUtterance(utterance);
+    }
+
+    auto isSpeechWordKnown(
+        const std::string& word, bool& known
+    ) const -> DataProcessorStatus override
+    {
+        return processor_.isSpeechWordKnown(word, known);
+    }
+
     auto update(
         std::uint32_t detectionType
     ) -> DataProcessorStatus override

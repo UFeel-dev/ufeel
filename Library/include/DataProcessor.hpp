@@ -8,6 +8,7 @@
 #include "HeartRate/HeartRateDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
 #include "Utils/CameraList.hpp"
 #include "Utils/CameraReader.hpp"
 #include "Utils/FrameSource.hpp"
@@ -177,6 +178,10 @@ public:
     auto setSpeechVocabulary(const std::vector<std::string>& phrases) -> DataProcessorStatus;
     auto setSpeechClearDelay(std::chrono::milliseconds delay) -> DataProcessorStatus;
     auto setSpeechModel(const std::string& modelPath) -> DataProcessorStatus;
+    auto setSpeechEndpointer(const SpeechEndpointer& endpointer) -> DataProcessorStatus;
+    /** Ok with a value when an utterance event was queued, Ok without one when none is. */
+    auto pollSpeechUtterance(std::optional<SpeechUtterance>& utterance) -> DataProcessorStatus;
+    auto isSpeechWordKnown(const std::string& word, bool& known) const -> DataProcessorStatus;
 
 private:
 

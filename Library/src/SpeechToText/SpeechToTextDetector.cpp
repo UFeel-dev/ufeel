@@ -5,10 +5,14 @@
 #include "SpeechToText/SpeechRecognizer.hpp"
 #include "Utils/Log.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -73,7 +77,38 @@ auto SpeechToTextDetector::setVocabulary(
     const std::vector<std::string>& phrases
 ) -> bool
 {
-    return whileStopped([this, &phrases] -> bool { return recognizer_->setVocabulary(phrases); });
+    std::scoped_lock const lock(recognizerMutex_);
+    return recognizer_->setVocabulary(phrases);
+}
+
+void SpeechToTextDetector::setEndpointer(
+    const SpeechEndpointer& endpointer
+)
+{
+    std::scoped_lock const lock(recognizerMutex_);
+    endpointer_ = endpointer;
+    recognizer_->setEndpointer(endpointer);
+}
+
+auto SpeechToTextDetector::knowsWord(
+    const std::string& word
+) const -> bool
+{
+    std::scoped_lock const lock(recognizerMutex_);
+    return recognizer_->knowsWord(word);
+}
+
+auto SpeechToTextDetector::pollUtterance() -> std::optional<SpeechUtterance>
+{
+    std::scoped_lock const lock(textMutex_);
+    if (utterances_.empty())
+    {
+        return std::nullopt;
+    }
+
+    SpeechUtterance utterance = std::move(utterances_.front());
+    utterances_.pop_front();
+    return utterance;
 }
 
 auto SpeechToTextDetector::setModel(
@@ -92,8 +127,16 @@ auto SpeechToTextDetector::setModel(
     }
 
     return whileStopped([this, &recognizer] -> bool {
+        std::scoped_lock const lock(recognizerMutex_);
+        if (endpointer_)
+        {
+            recognizer->setEndpointer(*endpointer_);
+        }
         recognizer_ = std::move(recognizer);
         setText({});
+        std::scoped_lock const queueLock(textMutex_);
+        utterances_.clear();
+        lastPartial_.clear();
         return true;
     });
 }
@@ -126,7 +169,13 @@ void SpeechToTextDetector::start()
         return;
     }
 
-    if (!recognizer_->setSampleRate(audioSource_->sampleRate()))
+    bool rateSet = false;
+    {
+        std::scoped_lock const lock(recognizerMutex_);
+        rateSet = recognizer_->setSampleRate(audioSource_->sampleRate());
+    }
+
+    if (!rateSet)
     {
         logMessage(
             LogLevel::Error, "Cannot recognize audio at ", audioSource_->sampleRate(), " Hz"
@@ -168,23 +217,106 @@ void SpeechToTextDetector::run()
         processAudio(buffer);
     }
 
-    const std::string finalText = recognizer_->finalize();
-
-    if (!finalText.empty())
+    RecognitionResult flushed;
     {
-        setText(finalText);
+        std::scoped_lock const lock(recognizerMutex_);
+        flushed = recognizer_->flush();
     }
+    handleResult(std::move(flushed));
 }
 
 void SpeechToTextDetector::processAudio(
     const std::vector<int16_t>& buffer
 )
 {
-    const std::string text = recognizer_->process(buffer.data(), buffer.size());
-
-    if (!text.empty())
+    trackLevel(buffer);
+    RecognitionResult result;
     {
-        setText(text);
+        std::scoped_lock const lock(recognizerMutex_);
+        result = recognizer_->recognize(buffer.data(), buffer.size());
+    }
+    handleResult(std::move(result));
+}
+
+void SpeechToTextDetector::trackLevel(
+    const std::vector<int16_t>& buffer
+)
+{
+    if (buffer.empty())
+    {
+        return;
+    }
+
+    double sum = 0.0;
+    for (const int16_t sample : buffer)
+    {
+        const double value = static_cast<double>(sample) / 32768.0;
+        sum += value * value;
+    }
+
+    const auto rms = static_cast<float>(std::sqrt(sum / static_cast<double>(buffer.size())));
+    utterancePeak_ = std::max(utterancePeak_, rms);
+    utteranceLevelSum_ += rms;
+    ++utteranceBuffers_;
+}
+
+void SpeechToTextDetector::handleResult(
+    RecognitionResult result
+)
+{
+    if (!result.text.empty())
+    {
+        setText(result.text);
+    }
+
+    const bool partialChanged =
+        !result.isFinal && !result.text.empty() && result.text != lastPartial_;
+    const bool utteranceEnded =
+        result.isFinal && (!result.text.empty() || !result.words.empty() || !lastPartial_.empty());
+    if (!partialChanged && !utteranceEnded)
+    {
+        if (result.isFinal)
+        {
+            utterancePeak_ = 0.0F;
+            utteranceLevelSum_ = 0.0;
+            utteranceBuffers_ = 0;
+        }
+        return;
+    }
+
+    SpeechUtterance utterance{
+        .id = utteranceId_,
+        .isFinal = result.isFinal,
+        .text = std::move(result.text),
+        .words = std::move(result.words),
+        .peakLevel = utterancePeak_,
+        .meanLevel =
+            utteranceBuffers_ == 0
+                ? 0.0F
+                : static_cast<float>(utteranceLevelSum_ / static_cast<double>(utteranceBuffers_)),
+        .timestampMilliseconds =
+            std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch())
+                .count(),
+    };
+
+    if (result.isFinal)
+    {
+        ++utteranceId_;
+        lastPartial_.clear();
+        utterancePeak_ = 0.0F;
+        utteranceLevelSum_ = 0.0;
+        utteranceBuffers_ = 0;
+    }
+    else
+    {
+        lastPartial_ = utterance.text;
+    }
+
+    std::scoped_lock const lock(textMutex_);
+    utterances_.push_back(std::move(utterance));
+    while (utterances_.size() > kMaxQueuedUtterances)
+    {
+        utterances_.pop_front();
     }
 }
 

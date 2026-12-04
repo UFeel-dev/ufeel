@@ -9,15 +9,18 @@
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
 #include "internal/UFeelProcessor.hpp"
 #include "opencv2/core/mat.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 class ProcessorBackendFake final : public ufeel::internal::ProcessorBackend
@@ -136,6 +139,12 @@ public:
     std::chrono::milliseconds speechClearDelay{-1};
     std::string speechModelPath;
     DataProcessorStatus speechModelStatus = DataProcessorStatus::Ok;
+    std::optional<SpeechEndpointer> speechEndpointer;
+    DataProcessorStatus speechEndpointerStatus = DataProcessorStatus::Ok;
+    std::deque<SpeechUtterance> speechUtterances;
+    DataProcessorStatus speechUtteranceStatus = DataProcessorStatus::Ok;
+    std::vector<std::string> knownSpeechWords;
+    DataProcessorStatus speechWordStatus = DataProcessorStatus::Ok;
     bool throwOnEyeTrackingCalibration = false;
     float headWeight = -1.0F;
     bool driftCorrected = true;
@@ -179,6 +188,37 @@ public:
     {
         speechModelPath = modelPath;
         return speechModelStatus;
+    }
+
+    auto setSpeechEndpointer(
+        const SpeechEndpointer& endpointer
+    ) -> DataProcessorStatus override
+    {
+        speechEndpointer = endpointer;
+        return speechEndpointerStatus;
+    }
+
+    auto pollSpeechUtterance(
+        std::optional<SpeechUtterance>& utterance
+    ) -> DataProcessorStatus override
+    {
+        throwIfEnabled(throwOnSpeech);
+        utterance.reset();
+        if (speechUtteranceStatus != DataProcessorStatus::Ok || speechUtterances.empty())
+        {
+            return speechUtteranceStatus;
+        }
+        utterance = std::move(speechUtterances.front());
+        speechUtterances.pop_front();
+        return DataProcessorStatus::Ok;
+    }
+
+    auto isSpeechWordKnown(
+        const std::string& word, bool& known
+    ) const -> DataProcessorStatus override
+    {
+        known = std::ranges::find(knownSpeechWords, word) != knownSpeechWords.end();
+        return speechWordStatus;
     }
 
     auto update(

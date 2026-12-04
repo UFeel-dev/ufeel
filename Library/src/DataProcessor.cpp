@@ -937,6 +937,64 @@ auto DataProcessor::setSpeechModel(
 #endif
 }
 
+auto DataProcessor::setSpeechEndpointer(
+    [[maybe_unused]] const SpeechEndpointer& endpointer
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_SPEECH_TO_TEXT
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+    if (endpointer.mode < 0 || endpointer.mode > 3 || !(endpointer.startMaxSeconds > 0.0F) ||
+        !(endpointer.endSilenceSeconds > 0.0F) || !(endpointer.maxSeconds > 0.0F))
+    {
+        return DataProcessorStatus::InvalidArgument;
+    }
+
+    speechToTextDetector_->setEndpointer(endpointer);
+    return DataProcessorStatus::Ok;
+#endif
+}
+
+auto DataProcessor::pollSpeechUtterance(
+    std::optional<SpeechUtterance>& utterance
+) -> DataProcessorStatus
+{
+    utterance.reset();
+#if !UFEEL_ENABLE_SPEECH_TO_TEXT
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+
+    utterance = speechToTextDetector_->pollUtterance();
+    return DataProcessorStatus::Ok;
+#endif
+}
+
+auto DataProcessor::isSpeechWordKnown(
+    [[maybe_unused]] const std::string& word, bool& known
+) const -> DataProcessorStatus
+{
+    known = false;
+#if !UFEEL_ENABLE_SPEECH_TO_TEXT
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+
+    known = speechToTextDetector_->knowsWord(word);
+    return DataProcessorStatus::Ok;
+#endif
+}
+
 auto DataProcessor::setSpeechClearDelay(
     std::chrono::milliseconds delay
 ) -> DataProcessorStatus
