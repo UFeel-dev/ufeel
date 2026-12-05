@@ -41,14 +41,13 @@ Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Dock
 3. Build the Docker image, once:
 
    ```bash
-   docker build --pull -t ufeeldocker:latest docker
+   docker build --pull -t ufeeldocker:latest docker/linux
    ```
 
 4. Open a shell in the container (the repository is mounted at `/mnt`), then build and test:
 
    ```bash
-   ./docker/linux/run.sh # to run in a Linux environment
-   ./docker/windows/run.sh # to run in Windows environment
+   ./docker/linux/run.sh
 
    ./build.sh all    # in the container: builds the library into package/release
    ./build.sh test   # in the container: every test that needs no camera or microphone
@@ -60,7 +59,7 @@ Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Dock
    ./build.sh test-harness
    ```
 
-`package/release` then holds `libufeel_wrapper.so`, `include/ufeel.h`, `models/`, `dependencies/` and the licenses (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`). The container runs as root, so clean `build/`, `package/` and `.cache/` with `./build.sh clean` from inside it. Display, audio and GPU options are in the [Docker documentation](docker/README.md).
+`package/release` then holds `libufeel_wrapper.so`, `include/ufeel.h`, `models/`, `dependencies/` and the licenses (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`). The container runs as root, so clean `build/`, `package/` and `.cache/` with `./build.sh clean` from inside it. Display, audio and GPU options are in the [Docker documentation](docker/linux/README.md).
 
 For clang tooling (clangd, clang-tidy), generate the compilation database with `bear` from a clean `build/`: `bear -- ./build.sh all`.
 
@@ -95,7 +94,7 @@ Manual builds are supported but require compatible versions of all third-party d
 
 The native package still relies on some operating-system libraries, including glibc, libstdc++, the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server) and other system dependencies. D-Bus is built in, Bluetooth heart rate only needs BlueZ running.
 
-The [Dockerfile](docker/Dockerfile) documents the build environment.
+The [Dockerfile](docker/linux/Dockerfile) documents the build environment.
 
 ## Project Structure
 
@@ -172,7 +171,7 @@ Language adapters are packaged only on request:
 | [Disclaimer](DISCLAIMER.md) | Limitations and prohibited use |
 | [Architecture](docs/architecture.md) | Layers, feature flags, adapters, packaging |
 | [Changelog](CHANGELOG.md) | Changes per version |
-| [Docker](docker/README.md) | Docker setup instructions |
+| [Docker](docker/linux/README.md) | Docker setup instructions |
 | [Emotions](docs/emotions.md) | Emotion pipeline, per-player emotion calibration, model files and how to update the model |
 | [Eye tracking](docs/eye-tracking.md) | Eye-tracking pipeline, calibration, head-pose compensation, drift correction and accuracy |
 | [Heart rate](docs/heart-rate.md) | Heart-rate sources: Bluetooth strap or watch, smartwatch app and sensor |

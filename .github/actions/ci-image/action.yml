@@ -1,5 +1,5 @@
 name: CI Docker image
-description: Builds a target of docker/Dockerfile with the GitHub Actions layer cache and loads it under a tag.
+description: Builds a target of docker/linux/Dockerfile with the GitHub Actions layer cache and loads it under a tag.
 
 inputs:
   target:
@@ -24,7 +24,7 @@ runs:
     - name: Build CI Docker image
       uses: docker/build-push-action@v7
       with:
-        context: ./docker
+        context: ./docker/linux
         target: ${{ inputs.target }}
         load: true
         tags: ${{ inputs.tag }}

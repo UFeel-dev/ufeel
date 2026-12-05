@@ -9,7 +9,7 @@ runs:
       shell: bash
       run: |
         hash="$(git submodule status | sha256sum | cut -c1-16)"
-        echo "key=deps-$hash-${{ hashFiles('build-deps.sh', 'docker/Dockerfile') }}" >> "$GITHUB_OUTPUT"
+        echo "key=deps-$hash-${{ hashFiles('build-deps.sh', 'docker/linux/Dockerfile') }}" >> "$GITHUB_OUTPUT"
 
     - name: Restore dependencies cache
       uses: actions/cache@v6

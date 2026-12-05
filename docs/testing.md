@@ -2,7 +2,7 @@
 
 > [<- Back to README](../README.md)
 
-Automated tests use GoogleTest, and xUnit for the C# adapter. Run them inside the [Docker environment](../docker/README.md).
+Automated tests use GoogleTest, and xUnit for the C# adapter. Run them inside the [Docker environment](../docker/linux/README.md).
 
 | Level | Command | Location | Scope |
 | --- | --- | --- | --- |

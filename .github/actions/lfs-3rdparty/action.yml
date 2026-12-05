@@ -1,5 +1,5 @@
 name: Third-party Git LFS files
-description: Fetches the 3rdparty Git LFS files, restoring .git/lfs/objects from the Actions cache and saving it right after a fetch.
+description: Fetches the Linux 3rdparty Git LFS files, restoring .git/lfs/objects from the Actions cache and saving it right after a fetch.
 
 runs:
   using: composite
@@ -8,7 +8,7 @@ runs:
       id: key
       shell: bash
       run: |
-        hash="$(git ls-files -s -- ':(glob)3rdparty/**/*.so' ':(glob)3rdparty/**/*.a' | sha256sum | cut -c1-16)"
+        hash="$(git ls-files -s -- ':(glob)3rdparty/linux/**/*.so' ':(glob)3rdparty/linux/**/*.a' | sha256sum | cut -c1-16)"
         echo "key=lfs-3rdparty-$hash" >> "$GITHUB_OUTPUT"
 
     - name: Restore Git LFS objects
@@ -20,7 +20,7 @@ runs:
 
     - name: Fetch Git LFS files
       shell: bash
-      run: git lfs pull --include="3rdparty/**"
+      run: git lfs pull --include="3rdparty/linux/**"
 
     - name: Save Git LFS objects
       if: steps.restore.outputs.cache-hit != 'true'
