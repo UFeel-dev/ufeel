@@ -132,3 +132,11 @@ package
 # Coverage
 *.profraw
 cmake_test_discovery*.json
+
+# Prebuilt third-party binaries, stored with Git LFS
+!/3rdparty/**/bin/
+!/3rdparty/**/*.so
+!/3rdparty/**/*.so.*
+!/3rdparty/**/*.a
+!/3rdparty/**/*.dll
+!/3rdparty/**/*.lib
