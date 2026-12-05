@@ -26,9 +26,6 @@ jobs:
           lfs: false
           submodules: recursive
 
-      - name: Fetch third-party Git LFS files
-        uses: ./.github/actions/lfs-3rdparty
-
       - name: Build CI Docker image
         uses: ./.github/actions/ci-image
 
@@ -72,9 +69,6 @@ jobs:
         with:
           lfs: false
           submodules: recursive
-
-      - name: Fetch third-party Git LFS files
-        uses: ./.github/actions/lfs-3rdparty
 
       - name: Build CI Docker image with .NET
         uses: ./.github/actions/ci-image

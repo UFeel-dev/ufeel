@@ -43,30 +43,8 @@ clean_copy()
 
 copy_working_tree()
 {
-    local lfs_pointers path
-    lfs_pointers="$(comm -23 <(git lfs ls-files --name-only | sort) <(git ls-files --modified | sort))"
     { git ls-files -z --recurse-submodules; git ls-files -z --others --exclude-standard; } |
-        grep -zvxFf <(printf '%s\n' "$lfs_pointers") |
         tar --null --files-from=- --ignore-failed-read -cf - | tar -xf - -C "$COPY_DIR"
-    while IFS= read -r path; do
-        [[ -n "$path" ]] || continue
-        mkdir -p "$COPY_DIR/$(dirname -- "$path")"
-        git cat-file blob ":$path" >"$COPY_DIR/$path"
-        chmod --reference="$path" "$COPY_DIR/$path"
-    done <<<"$lfs_pointers"
-}
-
-seed_lfs_objects()
-{
-    local source target oid object
-    source="$(git rev-parse --path-format=absolute --git-common-dir)/lfs/objects"
-    target="$COPY_DIR/.git/lfs/objects"
-    while read -r oid _; do
-        object="${oid:0:2}/${oid:2:2}/$oid"
-        [[ -f "$source/$object" ]] || continue
-        mkdir -p "$(dirname -- "$target/$object")"
-        ln "$source/$object" "$target/$object" 2>/dev/null || cp "$source/$object" "$target/$object"
-    done < <(git lfs ls-files --long --include='3rdparty/**')
 }
 
 jobs=("$@")
@@ -82,7 +60,6 @@ done
 for tool in act docker git tar; do
     command -v "$tool" >/dev/null 2>&1 || error "required command '$tool' is not installed"
 done
-git lfs version >/dev/null 2>&1 || error "required command 'git lfs' is not installed"
 
 if ! docker image inspect "$RUNNER_IMAGE" >/dev/null 2>&1; then
     step "Pulling the runner image $RUNNER_IMAGE"
@@ -105,7 +82,6 @@ git -C "$COPY_DIR" init --quiet --initial-branch="$branch"
 if origin="$(git remote get-url origin 2>/dev/null)"; then
     git -C "$COPY_DIR" remote add origin "$(https_url "$origin")"
 fi
-seed_lfs_objects
 git -C "$COPY_DIR" add --all --force
 git -C "$COPY_DIR" -c user.name=act -c user.email=act@localhost \
     commit --quiet --message "Local CI test"

@@ -10,7 +10,7 @@
 
 ## Test CI
 
-- `test-ci-with-act.sh`: Runs CI jobs locally with [act](https://nektosact.com) on a copy of the working tree in `ufeel-act/` (git-ignored). Requires `act`, Docker, and Git LFS.
+- `test-ci-with-act.sh`: Runs CI jobs locally with [act](https://nektosact.com) on a copy of the working tree in `ufeel-act/` (git-ignored). Requires `act` and Docker.
 
   ```bash
   Tools/test-ci-with-act.sh [lint|build|release]...
@@ -19,5 +19,4 @@
   - Runs the given jobs in order, `lint build` by default.
   - `lint` and `build` run as a pull request to `main`.
   - `release` runs the `linux` job of the release workflow as a push to `release`: it reads `VERSION` (and fails if its tag already exists on GitHub), builds, and leaves the Linux archives in `ufeel-act/`. The `windows` job needs a Windows runner and the `release` job, which creates the tag and the release, needs both packages, so act runs neither.
-  - Like the CI checkout, Git LFS files are copied as pointers. The jobs fetch them from the local LFS objects, hard-linked into the copy, so nothing is downloaded.
   - Afterwards it runs `./build.sh clean` and gives the copy back to your user.
