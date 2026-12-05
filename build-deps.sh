@@ -96,35 +96,32 @@ fetch_archive()
     local url="$1"
     local sha256="$2"
     local name="$3"
+    local build_directory="$4"
     local archive="$DOWNLOAD_ROOT/${name}-${url##*/}"
-    local source="$DOWNLOAD_ROOT/${name}-${sha256:0:16}"
-    if [[ ! -f "$source/.extracted" ]]; then
-        mkdir -p "$DOWNLOAD_ROOT"
-        if [[ ! -f "$archive" ]] || ! sha256sum --check --quiet <<<"$sha256  $archive" 2>/dev/null; then
-            download "$url" "$archive.part"
-            sha256sum --check --quiet <<<"$sha256  $archive.part" ||
-                error "SHA-256 mismatch for $url"
-            mv "$archive.part" "$archive"
-        fi
-        rm -rf "$source" "$source.part"
-        mkdir -p "$source.part"
-        (cd "$source.part" && cmake -E tar xf "$archive")
-        mv "$source.part"/*/ "$source"
-        rm -rf "$source.part"
-        touch "$source/.extracted"
+    local source="$build_directory/sources/$name"
+    mkdir -p "$DOWNLOAD_ROOT" "$source.part"
+    if [[ ! -f "$archive" ]] || ! sha256sum --check --quiet <<<"$sha256  $archive" 2>/dev/null; then
+        download "$url" "$archive.part"
+        sha256sum --check --quiet <<<"$sha256  $archive.part" ||
+            error "SHA-256 mismatch for $url"
+        mv "$archive.part" "$archive"
     fi
+    (cd "$source.part" && cmake -E tar xf "$archive")
+    mv "$source.part"/*/ "$source"
+    rm -rf "$source.part"
     printf '%s' "$source"
 }
 
 curl_source()
 {
+    local build_directory="$1"
     local declaration url sha256
     declaration="$(sed -n '/FetchContent_Declare(curl/,/)/p' "$CPR_SOURCE/CMakeLists.txt")"
     url="$(grep -oP 'URL \K\S+' <<<"$declaration" | head -n 1)"
     sha256="$(grep -oP 'SHA256=\K[0-9a-f]{64}' <<<"$declaration")"
     [[ -n "$url" && -n "$sha256" ]] ||
         error "cannot read the curl URL and SHA-256 from $CPR_SOURCE/CMakeLists.txt"
-    fetch_archive "$url" "$sha256" curl
+    fetch_archive "$url" "$sha256" curl "$build_directory"
 }
 
 source_state()
@@ -163,7 +160,7 @@ build_cpr()
     local prefix="$2"
     shift 2
     local curl_directory
-    curl_directory="$(curl_source)"
+    curl_directory="$(curl_source "$build_directory")"
     run cmake -S "$CPR_SOURCE" -B "$build_directory/cpr" "$@" \
         -DBUILD_SHARED_LIBS=OFF \
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
@@ -221,7 +218,7 @@ build_dbus()
     local build_directory="$1"
     local prefix="$2"
     local source compiler="$C_COMPILER"
-    source="$(fetch_archive "$DBUS_URL" "$DBUS_SHA256" dbus)"
+    source="$(fetch_archive "$DBUS_URL" "$DBUS_SHA256" dbus "$build_directory")"
     command -v ccache >/dev/null 2>&1 && compiler="ccache $C_COMPILER"
     run env CC="$compiler" meson setup "$build_directory/dbus" "$source" \
         --prefix "$prefix" \
@@ -257,7 +254,7 @@ build_opencv()
     local prefix="$2"
     shift 2
     local source
-    source="$(fetch_archive "$OPENCV_URL" "$OPENCV_SHA256" opencv)"
+    source="$(fetch_archive "$OPENCV_URL" "$OPENCV_SHA256" opencv "$build_directory")"
     run cmake -S "$source" -B "$build_directory/opencv" "$@" \
         "-DBUILD_LIST=$OPENCV_MODULES" \
         -DBUILD_SHARED_LIBS=ON \
@@ -310,7 +307,7 @@ build_tflite()
     local prefix="$2"
     shift 2
     local source
-    source="$(fetch_archive "$TFLITE_URL" "$TFLITE_SHA256" tensorflow)"
+    source="$(fetch_archive "$TFLITE_URL" "$TFLITE_SHA256" tensorflow "$build_directory")"
     local build="$build_directory/tflite"
     local -a platform_options=()
     [[ "$PLATFORM" == windows ]] && platform_options+=(-DCMAKE_CXX_FLAGS_INIT=-DTFLITE_MMAP_DISABLED)
@@ -364,9 +361,10 @@ build_tflite()
 
 install_vosk()
 {
-    local prefix="$1"
+    local build_directory="$1"
+    local prefix="$2"
     local source
-    source="$(fetch_archive "$VOSK_URL" "$VOSK_SHA256" vosk)"
+    source="$(fetch_archive "$VOSK_URL" "$VOSK_SHA256" vosk "$build_directory")"
     run install -D -m 644 "$source/vosk_api.h" "$prefix/include/vosk_api.h"
     if [[ "$PLATFORM" == windows ]]; then
         run install -D -m 644 "$source/libvosk.lib" "$prefix/lib/libvosk.lib"
@@ -411,7 +409,7 @@ build_dependencies()
     [[ "$PLATFORM" == linux ]] && build_dbus "$build_directory" "$prefix"
     build_opencv "$build_directory" "$prefix" "${options[@]}"
     build_tflite "$build_directory" "$prefix" "${options[@]}"
-    install_vosk "$prefix"
+    install_vosk "$build_directory" "$prefix"
     touch "$prefix/.complete"
     rm -rf "$build_directory"
 }
