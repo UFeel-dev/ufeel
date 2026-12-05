@@ -119,7 +119,7 @@ The [Dockerfile](docker/linux/Dockerfile) documents the build environment.
 - Git for Windows (Git Bash) and Git LFS >= 3.4.1
 - .NET SDK 10.0
 
-`3rdparty/windows` holds the prebuilt OpenCV, TensorFlow Lite and Vosk for Windows. cpr and PortAudio are built from the submodules by `build-deps.sh`, as on Linux.
+`3rdparty/windows` holds the prebuilt OpenCV, TensorFlow Lite and Vosk libraries for Windows. cpr and PortAudio are built from the submodules by `build-deps.sh`, as on Linux.
 
 ## Project Structure
 
@@ -132,6 +132,9 @@ The [Dockerfile](docker/linux/Dockerfile) documents the build environment.
 ├── Adapters/         # Language adapters (C#, C++)
 ├── tests/            # Tests
 ├── 3rdparty/         # External dependencies
+│   ├── common/       # Platform-independent: headers, sources, submodules, licenses
+│   ├── linux/        # Prebuilt Linux libraries
+│   └── windows/      # Prebuilt Windows libraries
 ├── build/            # Configuration-specific generated build files
 ├── docker/           # Docker environment
 └── docs/             # Feature documentation

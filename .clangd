@@ -9,7 +9,7 @@ CompileFlags:
   Add:
     - "-ILibrary/include"
     - "-I3rdparty/linux/opencv/include/opencv4"
-    - "-I3rdparty/linux/tensorflowlite/include"
+    - "-I3rdparty/common/tensorflowlite/include"
     - "-I3rdparty/linux/vosk/include"
-    - "-I3rdparty/linux/cpr/include"
-    - "-I3rdparty/linux/json/include"
+    - "-I3rdparty/common/cpr/include"
+    - "-I3rdparty/common/json/include"

@@ -12,6 +12,8 @@ if(WIN32)
     set(UFEEL_PLATFORM windows)
     # The prebuilt Windows dependencies use the release C runtime, which every configuration must share.
     set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+elseif(APPLE)
+    set(UFEEL_PLATFORM darwin)
 else()
     set(UFEEL_PLATFORM linux)
     add_link_options("-Wl,--disable-new-dtags")
@@ -70,16 +72,17 @@ if(ENABLE_CLANG_TIDY)
     endif()
 endif()
 
-set(THIRDPARTY_DIR "${CMAKE_SOURCE_DIR}/3rdparty/${UFEEL_PLATFORM}")
-set(SUBMODULES_DIR "${CMAKE_SOURCE_DIR}/3rdparty/linux")
+set(COMMON_THIRDPARTY_DIR "${CMAKE_SOURCE_DIR}/3rdparty/common")
+set(PLATFORM_THIRDPARTY_DIR "${CMAKE_SOURCE_DIR}/3rdparty/${UFEEL_PLATFORM}")
 set(LIBRARY_DIR "${CMAKE_SOURCE_DIR}/Library")
 set(WRAPPER_DIR "${CMAKE_SOURCE_DIR}/Wrapper")
 set(MODELS_DIR "${CMAKE_SOURCE_DIR}/models")
 
-set(OPENCV_DIR "${THIRDPARTY_DIR}/opencv")
-set(TFLITE_DIR "${THIRDPARTY_DIR}/tensorflowlite")
-set(VOSK_DIR "${THIRDPARTY_DIR}/vosk")
-set(JSON_DIR "${THIRDPARTY_DIR}/json")
+set(OPENCV_DIR "${PLATFORM_THIRDPARTY_DIR}/opencv")
+set(TFLITE_DIR "${COMMON_THIRDPARTY_DIR}/tensorflowlite")
+set(TFLITE_LIBRARY_DIR "${PLATFORM_THIRDPARTY_DIR}/tensorflowlite/lib")
+set(VOSK_DIR "${PLATFORM_THIRDPARTY_DIR}/vosk")
+set(JSON_DIR "${COMMON_THIRDPARTY_DIR}/json")
 
 set(UFEEL_DEPS_PREFIX "" CACHE PATH "Install prefix of the dependencies built from the 3rdparty submodules by ./build.sh deps")
 set(PORTAUDIO_DIR "${UFEEL_DEPS_PREFIX}")
@@ -99,7 +102,7 @@ if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
     list(APPEND UFEEL_REQUIRED_DIRS "${JSON_DIR}")
 endif()
 if(UFEEL_ENABLE_EYE_TRACKING)
-    list(APPEND UFEEL_REQUIRED_DIRS "${TFLITE_DIR}")
+    list(APPEND UFEEL_REQUIRED_DIRS "${TFLITE_DIR}" "${TFLITE_LIBRARY_DIR}")
 endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     list(APPEND UFEEL_REQUIRED_DIRS "${VOSK_DIR}")
@@ -151,10 +154,10 @@ if(WIN32)
 
     file(GLOB_RECURSE TFLITE_DEPENDENCY_LIBRARIES
         CONFIGURE_DEPENDS
-        "${TFLITE_DIR}/lib/deps/*.lib"
+        "${TFLITE_LIBRARY_DIR}/deps/*.lib"
     )
     set(TFLITE_STATIC_LIBRARIES
-        "${TFLITE_DIR}/lib/tensorflow-lite.lib"
+        "${TFLITE_LIBRARY_DIR}/tensorflow-lite.lib"
         ${TFLITE_DEPENDENCY_LIBRARIES}
     )
 
@@ -193,10 +196,10 @@ else()
 
     file(GLOB_RECURSE TFLITE_DEPENDENCY_LIBRARIES
         CONFIGURE_DEPENDS
-        "${TFLITE_DIR}/lib/deps/*.a"
+        "${TFLITE_LIBRARY_DIR}/deps/*.a"
     )
     set(TFLITE_STATIC_LIBRARIES
-        "${TFLITE_DIR}/lib/libtensorflow-lite.a"
+        "${TFLITE_LIBRARY_DIR}/libtensorflow-lite.a"
         ${TFLITE_DEPENDENCY_LIBRARIES}
     )
 
@@ -509,10 +512,10 @@ if(UFEEL_ENABLE_EYE_TRACKING)
 endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     install(DIRECTORY "${VOSK_DIR}/share/licenses/" DESTINATION licenses)
-    install(FILES "${SUBMODULES_DIR}/portaudio/LICENSE.txt" DESTINATION licenses/portaudio)
+    install(FILES "${COMMON_THIRDPARTY_DIR}/portaudio/LICENSE.txt" DESTINATION licenses/portaudio)
 endif()
 if(UFEEL_ENABLE_HEART_RATE)
-    install(FILES "${SUBMODULES_DIR}/cpr/LICENSE" DESTINATION licenses/cpr)
+    install(FILES "${COMMON_THIRDPARTY_DIR}/cpr/LICENSE" DESTINATION licenses/cpr)
     install(FILES "${UFEEL_DEPS_PREFIX}/share/licenses/curl/COPYING" DESTINATION licenses/curl)
     if(NOT WIN32)
         install(DIRECTORY "${UFEEL_DEPS_PREFIX}/share/licenses/dbus/" DESTINATION licenses/dbus)
