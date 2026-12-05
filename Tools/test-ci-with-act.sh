@@ -17,7 +17,7 @@ usage()
 {
     printf 'usage: %s [lint|build|release]...\n' "${0##*/}"
     printf 'Runs the given CI jobs with act (default: %s).\n' "${DEFAULT_JOBS[*]}"
-    printf 'release runs as a push to the release branch and skips publishing.\n'
+    printf 'release runs the Linux package job as a push to the release branch, without the Windows job and publishing.\n'
 }
 
 https_url()
@@ -119,10 +119,12 @@ printf '{ "ref": "refs/heads/release" }\n' >"$push_event"
 
 status=0
 for job in "${jobs[@]}"; do
+    act_job="$job"
     if [[ "$job" == release ]]; then
+        act_job=linux
         event=push
         event_file="$push_event"
-        step "Running the CI job '$job' with act (push to release, publishing skipped)"
+        step "Running the CI job '$job' with act (push to release, Linux package only, nothing published)"
     else
         event=pull_request
         event_file="$pull_request_event"
@@ -133,7 +135,7 @@ for job in "${jobs[@]}"; do
         cd "$COPY_DIR"
         act "$event" \
             --workflows .github/workflows \
-            --job "$job" \
+            --job "$act_job" \
             --eventpath "$event_file" \
             --bind \
             --platform "ubuntu-22.04=$RUNNER_IMAGE" \
