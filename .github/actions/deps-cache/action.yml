@@ -1,5 +1,5 @@
 name: Dependencies cache
-description: Restores and saves .cache/deps and .cache/downloads, where ./build.sh builds the dependencies once.
+description: Restores and saves .cache/deps, where ./build.sh builds the dependencies once.
 
 runs:
   using: composite
@@ -14,7 +14,5 @@ runs:
     - name: Restore dependencies cache
       uses: actions/cache@v6
       with:
-        path: |
-          .cache/deps
-          .cache/downloads
+        path: .cache/deps
         key: ${{ steps.key.outputs.key }}
