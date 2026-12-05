@@ -346,8 +346,7 @@ UFEEL_API void ufeel_set_log_callback(UFeelLogCallback callback, void* userData)
 
 /** Creates a processor. utf8SpeechModelPath may be NULL or empty: speech-to-text then reports
  * UFEEL_STATUS_UNSUPPORTED_FEATURE. frameSource may be NULL for camera 0. Returns NULL if
- * initialization fails, including a video file that cannot be opened or a video file source in a
- * build without emotions and eye tracking: ufeel_get_create_error() tells why. */
+ * initialization fails. Use ufeel_get_create_error() to get more information. */
 UFEEL_API UFeelProcessor* ufeel_create(
     const char* utf8ModelDirectory,
     const char* utf8SpeechModelPath,
