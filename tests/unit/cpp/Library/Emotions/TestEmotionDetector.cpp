@@ -237,9 +237,10 @@ public:
 
 private:
 
-    std::filesystem::path path_ =
-        std::filesystem::temp_directory_path() /
-        ("ufeel-emotion-detector-" + std::to_string(Clock::now().time_since_epoch().count()));
+    std::filesystem::path path_ = std::filesystem::temp_directory_path() /
+                                  (std::string("ufeel-emotion-detector-") +
+                                   ::testing::UnitTest::GetInstance()->current_test_info()->name() +
+                                   "-" + std::to_string(Clock::now().time_since_epoch().count()));
 };
 
 } // namespace
