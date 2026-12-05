@@ -2,6 +2,7 @@
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
+#include "Utils/CameraList.hpp"
 #include "Wrapper/support/ProcessorBackendFake.hpp"
 #include "internal/WrapperAllocator.hpp"
 #include "opencv2/core/hal/interface.h"
@@ -57,6 +58,13 @@ public:
     ) noexcept -> UFeelMicrophone* override
     {
         return failMicrophones ? nullptr : new (std::nothrow) UFeelMicrophone[count]{};
+    }
+
+    [[nodiscard]] auto allocateCameras(
+        std::size_t count
+    ) noexcept -> UFeelCamera* override
+    {
+        return new (std::nothrow) UFeelCamera[count]{};
     }
 
     [[nodiscard]] auto duplicateString(
@@ -165,6 +173,8 @@ TEST(
 
     test.backend->updateFrameStatus = DataProcessorStatus::FrameUnavailable;
     EXPECT_EQ(ufeel_update_frame(&test.processor), UFEEL_STATUS_INVALID_FRAME);
+    test.backend->updateFrameStatus = DataProcessorStatus::CameraUnavailable;
+    EXPECT_EQ(ufeel_update_frame(&test.processor), UFEEL_STATUS_CAMERA_UNAVAILABLE);
     test.backend->setFrameStatus = DataProcessorStatus::InvalidFrame;
     EXPECT_EQ(ufeel_set_frame(&test.processor, &frame), UFEEL_STATUS_INVALID_FRAME);
     test.backend->setFrameStatus = DataProcessorStatus::Ok;
@@ -353,6 +363,12 @@ TEST(
     EXPECT_EQ(
         ufeel_set_eye_tracking_head_weight(&test.processor, 0.0F), UFEEL_STATUS_INTERNAL_ERROR
     );
+    EXPECT_EQ(
+        ufeel_correct_eye_tracking_drift(&test.processor, 0.5F, 0.5F), UFEEL_STATUS_INTERNAL_ERROR
+    );
+    EXPECT_EQ(
+        ufeel_reset_eye_tracking_drift_correction(&test.processor), UFEEL_STATUS_INTERNAL_ERROR
+    );
     UFeelEyeTrackingCalibrationProgress progress{};
     EXPECT_EQ(
         ufeel_get_eye_tracking_calibration_progress(&test.processor, &progress),
@@ -497,6 +513,8 @@ TEST(
              ufeel_get_eye_tracking_calibration_diagnostics(processor, &eyeTrackingDiagnostics),
              ufeel_save_eye_tracking_calibration_profile(processor, "profile"),
              ufeel_load_eye_tracking_calibration_profile(processor, "profile"),
+             ufeel_correct_eye_tracking_drift(processor, 0.5F, 0.5F),
+             ufeel_reset_eye_tracking_drift_correction(processor),
          })
     {
         EXPECT_EQ(status, UFEEL_STATUS_UNSUPPORTED_FEATURE);
@@ -781,6 +799,20 @@ TEST(
     );
     EXPECT_FLOAT_EQ(test.backend->headWeight, 0.5F);
 
+    EXPECT_EQ(ufeel_correct_eye_tracking_drift(&test.processor, 0.25F, 0.75F), UFEEL_STATUS_OK);
+    EXPECT_FLOAT_EQ(test.backend->driftX, 0.25F);
+    EXPECT_FLOAT_EQ(test.backend->driftY, 0.75F);
+    test.backend->driftCorrected = false;
+    EXPECT_EQ(
+        ufeel_correct_eye_tracking_drift(&test.processor, 0.5F, 0.5F), UFEEL_STATUS_INVALID_STATE
+    );
+    EXPECT_EQ(
+        ufeel_correct_eye_tracking_drift(&test.processor, 1.5F, 0.5F), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_FLOAT_EQ(test.backend->driftX, 0.5F);
+    EXPECT_EQ(ufeel_reset_eye_tracking_drift_correction(&test.processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(test.backend->driftResets, 1);
+
     eyeTrackingCallbackValue() = {};
     ufeel_get_eye_tracking_result_from_frame(&test.processor, nullptr, recordEyeTrackingResult);
     EXPECT_EQ(eyeTrackingCallbackValue().status, UFEEL_EYE_TRACKING_STATUS_FRAME_UNAVAILABLE);
@@ -968,4 +1000,52 @@ TEST(
     );
     EXPECT_EQ(microphones.microphones, nullptr);
     EXPECT_EQ(microphones.count, 0);
+}
+
+TEST(
+    WrapperBehaviorTest, ListsAndSelectsCameras
+)
+{
+    TestProcessor test;
+    std::unique_ptr<UFeelCamerasResult, decltype(&ufeel_free_cameras_result)> cameras(
+        ufeel_create_cameras_result(), &ufeel_free_cameras_result
+    );
+
+    ASSERT_EQ(ufeel_get_cameras_result(&test.processor, cameras.get()), UFEEL_STATUS_OK);
+    ASSERT_EQ(cameras->count, 2);
+    EXPECT_STREQ(cameras->cameras[0].id, "/dev/v4l/by-id/usb-Webcam-video-index0");
+    EXPECT_STREQ(cameras->cameras[1].name, "IR Camera");
+    EXPECT_EQ(cameras->cameras[1].isInfrared, 1);
+    EXPECT_EQ(cameras->cameras[0].isDefault, 1);
+    EXPECT_EQ(cameras->cameras[1].isDefault, 0);
+
+    EXPECT_EQ(
+        ufeel_select_camera(&test.processor, "/dev/video2", 1280, 720, UFEEL_CAMERA_FORMAT_MJPG),
+        UFEEL_STATUS_OK
+    );
+    EXPECT_EQ(test.backend->selectedCamera.path, "/dev/video2");
+    EXPECT_EQ(test.backend->selectedCamera.format, CameraFormat::Mjpg);
+    EXPECT_EQ(
+        ufeel_select_camera(&test.processor, nullptr, 0, 0, 7), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    test.backend->selectCameraStatus = DataProcessorStatus::InvalidState;
+    EXPECT_EQ(ufeel_select_camera(&test.processor, nullptr, 0, 0, 0), UFEEL_STATUS_INVALID_STATE);
+    EXPECT_EQ(ufeel_get_cameras_result(nullptr, cameras.get()), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_EQ(cameras->count, 0);
+}
+
+TEST(
+    WrapperBehaviorTest, ReportsTheHeartRateVariability
+)
+{
+    TestProcessor test;
+    float rmssd = 0.0F;
+
+    EXPECT_EQ(ufeel_get_heart_rate_variability(&test.processor, &rmssd), UFEEL_STATUS_NO_HEARTRATE);
+    test.backend->variability = 38.5;
+    EXPECT_EQ(ufeel_get_heart_rate_variability(&test.processor, &rmssd), UFEEL_STATUS_OK);
+    EXPECT_FLOAT_EQ(rmssd, 38.5F);
+    EXPECT_EQ(
+        ufeel_get_heart_rate_variability(&test.processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT
+    );
 }

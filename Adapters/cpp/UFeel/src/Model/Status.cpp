@@ -41,6 +41,8 @@ auto toString(
         return "InvalidFrame";
     case Status::UnsupportedFeature:
         return "UnsupportedFeature";
+    case Status::CameraUnavailable:
+        return "CameraUnavailable";
     }
 
     return "Unknown";
@@ -82,6 +84,8 @@ auto describe(
         return "The frame is unavailable or invalid.";
     case Status::UnsupportedFeature:
         return "The feature is not built into this library.";
+    case Status::CameraUnavailable:
+        return "The camera cannot be opened or stopped sending frames.";
     }
 
     return "An unknown native-library error occurred.";

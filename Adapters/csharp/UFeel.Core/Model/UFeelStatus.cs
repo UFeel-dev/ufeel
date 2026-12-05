@@ -19,5 +19,6 @@ namespace UFeel
         UnsupportedFeature = 12,
         EmotionCalibrationFailed = 13,
         EmotionProfileFailed = 14,
+        CameraUnavailable = 15,
     }
 }

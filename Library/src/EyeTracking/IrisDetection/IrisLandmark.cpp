@@ -71,7 +71,7 @@ void my::IrisLandmark::runInference()
 
     FaceLandmark::runInference();
 
-    if (FaceDetection::getFaceRoi().empty())
+    if (getFaceRoi().empty())
     {
         return;
     }
@@ -241,13 +241,20 @@ void my::IrisLandmark::runEyeInference(
     }
     cv::Size const cropSize(inputShape.at(2), inputShape.at(1));
 
-    auto const imageToCrop = calculateEyeTransform(
-        getFaceLandmarkAt(firstCorner), getFaceLandmarkAt(secondCorner), cropSize, isLeftEye
-    );
+    auto const corner = [this](int index) -> cv::Point2f {
+        auto const landmark = getFaceLandmark3DAt(index);
+        return {landmark.x, landmark.y};
+    };
+    auto const imageToCrop =
+        calculateEyeTransform(corner(firstCorner), corner(secondCorner), cropSize, isLeftEye);
     auto const image = FaceDetection::getOriginalImage();
-    if (imageToCrop.empty() || image.empty())
+    if (image.empty())
     {
-        throw std::runtime_error("Unable to calculate a valid eye region.");
+        throw std::runtime_error("No image was loaded for iris detection.");
+    }
+    if (imageToCrop.empty())
+    {
+        return;
     }
 
     cv::Mat eyePatch;

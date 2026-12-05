@@ -364,6 +364,36 @@ TEST(
 }
 
 TEST(
+    DataProcessorFixtureTest, SwapsTheSpeechModelWhileListening
+)
+{
+    auto audioSource =
+        std::make_unique<WavAudioSource>(readWav(resourcePath("turn_on_the_light.wav")));
+    auto* audio = audioSource.get();
+    auto processor = createProcessor(frameSequence({}), std::move(audioSource), watchSources());
+    processor.toggleSpeechToText(true);
+
+    ASSERT_EQ(
+        processor.setSpeechModel(UFEEL_TEST_FRENCH_SPEECH_MODEL_DIR), DataProcessorStatus::Ok
+    );
+    EXPECT_EQ(processor.setSpeechVocabulary({"ouvre la porte"}), DataProcessorStatus::Ok);
+    EXPECT_EQ(
+        processor.setSpeechModel("missing-speech-model"), DataProcessorStatus::InvalidArgument
+    );
+    EXPECT_EQ(processor.setSpeechModel(""), DataProcessorStatus::InvalidArgument);
+    ASSERT_EQ(processor.setSpeechModel(UFEEL_TEST_SPEECH_MODEL_DIR), DataProcessorStatus::Ok);
+    ASSERT_EQ(
+        processor.setSpeechVocabulary({"open the door", "turn on the light"}),
+        DataProcessorStatus::Ok
+    );
+
+    ASSERT_TRUE(audio->waitUntilDrained());
+    EXPECT_EQ(processor.updateSpeechToText(), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getSpeechToText().text, "turn on the light");
+    processor.toggleSpeechToText(false);
+}
+
+TEST(
     DataProcessorFixtureTest, RejectsAVocabularyWithoutKnownWords
 )
 {
@@ -396,6 +426,10 @@ TEST(
     );
     EXPECT_EQ(
         processor.setSpeechClearDelay(std::chrono::milliseconds(500)),
+        DataProcessorStatus::UnsupportedFeature
+    );
+    EXPECT_EQ(
+        processor.setSpeechModel(UFEEL_TEST_SPEECH_MODEL_DIR),
         DataProcessorStatus::UnsupportedFeature
     );
 }

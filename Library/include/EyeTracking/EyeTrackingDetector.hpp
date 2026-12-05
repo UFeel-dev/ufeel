@@ -4,14 +4,15 @@
 #include "EyeTracking/EyeBlinkTracker.hpp"
 #include "EyeTracking/EyeGazeDirection.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
-#include "EyeTracking/EyeTrackingKalmanFilter.hpp"
-#include "EyeTracking/IrisDetection/IrisLandmark.hpp"
+#include "EyeTracking/EyeTrackingDriftCorrection.hpp"
+#include "EyeTracking/EyeTrackingFilter.hpp"
 #include "Utils/FrameChecker.hpp"
 #include "opencv2/core/types.hpp"
 
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -41,6 +42,7 @@ public:
 
     virtual void loadImageToInput(const cv::Mat& frame) = 0;
     virtual void runInference() = 0;
+    virtual void resetTracking() {}
     [[nodiscard]] virtual auto getFaceRoi() const -> cv::Rect = 0;
     [[nodiscard]] virtual auto getAllEyeLandmarks(bool leftEye, bool iris) const
         -> std::vector<cv::Point2f> = 0;
@@ -128,6 +130,8 @@ public:
     void cancelCalibration();
     [[nodiscard]] auto calibrationProgress() const -> EyeTrackingCalibrationProgress;
     [[nodiscard]] auto calibrationDiagnostics() const -> const EyeTrackingCalibrationDiagnostics&;
+    [[nodiscard]] auto correctDrift(float x, float y, Clock::time_point now = Clock::now()) -> bool;
+    void resetDriftCorrection();
     [[nodiscard]] auto saveCalibrationProfile(const std::string& path) const -> bool;
     [[nodiscard]] auto loadCalibrationProfile(const std::string& path) -> bool;
 
@@ -139,11 +143,18 @@ private:
         std::optional<EyeGazeSample> gaze;
     };
 
+    struct RecentEstimate
+    {
+        cv::Point2f point;
+        Clock::time_point time;
+    };
+
     struct TrackingState
     {
         std::vector<EyeTrackingCalibrationTarget> calibrationTargets;
         std::vector<std::vector<EyeGazeSample>> calibrationGazeSamples;
-        EyeTrackingKalmanFilter gazeEstimator;
+        EyeTrackingFilter gazeFilter;
+        std::deque<RecentEstimate> recentEstimates;
         EyeBlinkTracker blinkTracker;
         EyeGazeDirection gazeDirection;
         std::optional<EyeTrackingResult> heldResult;
@@ -157,9 +168,11 @@ private:
         -> EyeTrackingResult;
     [[nodiscard]] auto extractFeatures(
         const cv::Mat& frame, EyeObservation& observation, EyeTrackingStatus& status, float& quality
-    ) -> std::optional<EyeTrackingFeatureVector>;
+    ) -> std::optional<EyeTrackingFeatures>;
     [[nodiscard]] auto statusWithoutPosition() const -> EyeTrackingStatus;
+    void recordEstimate(cv::Point2f estimate, Clock::time_point now);
     void resetTracking();
+    void resetEstimates();
 
     bool processEnable_ = true;
     bool calibrationActive_ = false;
@@ -168,7 +181,9 @@ private:
     std::vector<EyeTrackingCalibrationTarget> calibrationTargets_;
     std::vector<std::vector<EyeGazeSample>> calibrationGazeSamples_;
     EyeTrackingCalibrationModel calibrationModel_;
-    EyeTrackingKalmanFilter gazeEstimator_;
+    EyeTrackingFilter gazeFilter_;
+    EyeTrackingDriftCorrection driftCorrection_;
+    std::deque<RecentEstimate> recentEstimates_;
     EyeBlinkTracker blinkTracker_;
     EyeGazeDirection gazeDirection_;
     std::optional<EyeTrackingResult> heldResult_;
@@ -180,7 +195,5 @@ private:
 
     FrameChecker<EyeTrackingResult> frameChecker_;
 };
-
-// TODO: improve eye tracking to handle glasses and other bad inputs better
 
 #endif // EYETRACKING_EYETRACKINGDETECTOR_HPP

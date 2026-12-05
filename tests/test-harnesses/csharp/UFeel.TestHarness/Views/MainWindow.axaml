@@ -18,6 +18,7 @@
             <Setter Property="BorderBrush" Value="#AAB7C4" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="14,7" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <ContentPresenter
@@ -58,30 +59,89 @@
         </ControlTheme>
     </Window.Resources>
 
+    <Window.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style Selector="TextBlock.title">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="#687785" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.data">
+            <Setter Property="FontFamily" Value="Monospace" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="Theme" Value="{StaticResource IntegrationButtonTheme}" />
+        </Style>
+        <Style Selector="TabStripItem">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Padding" Value="14,6" />
+            <Setter Property="MinHeight" Value="36" />
+        </Style>
+    </Window.Styles>
+
     <Grid>
-        <Grid RowDefinitions="*,Auto" Margin="16">
-            <Grid ColumnDefinitions="*,320" ColumnSpacing="16">
+        <Grid RowDefinitions="Auto,*,Auto" Margin="16">
+            <TabStrip
+                x:Name="Tabs"
+                HorizontalAlignment="Right"
+                Margin="0,0,0,8">
+                <TabStripItem Content="Devices" />
+                <TabStripItem Content="Emotions" />
+                <TabStripItem Content="Eye tracking" />
+                <TabStripItem Content="Speech" />
+                <TabStripItem Content="Heart rate" />
+            </TabStrip>
+
+            <Grid Grid.Row="1" ColumnDefinitions="*,400" ColumnSpacing="16">
                 <Border
                     Grid.Column="0"
                     Background="#171B22"
                     CornerRadius="10"
                     Padding="8">
                     <Grid RowDefinitions="Auto,*">
-                        <TextBlock
-                            Text="Camera"
-                            Foreground="#FFFFFF"
-                            FontSize="16"
-                            FontWeight="SemiBold"
-                            Margin="8,4,8,12" />
+                        <Grid ColumnDefinitions="Auto,*" Margin="8,4,8,12">
+                            <TextBlock
+                                Text="Camera"
+                                Foreground="#FFFFFF"
+                                FontSize="16"
+                                FontWeight="SemiBold" />
+                            <TextBlock
+                                x:Name="CameraSourceText"
+                                Grid.Column="1"
+                                Margin="16,0,0,0"
+                                HorizontalAlignment="Right"
+                                Foreground="#AAB7C4"
+                                TextTrimming="CharacterEllipsis" />
+                        </Grid>
                         <Border
                             Grid.Row="1"
                             Background="#0E1116"
                             CornerRadius="6"
                             ClipToBounds="True">
                             <Grid>
-                                <Image
-                                    x:Name="FrameImage"
-                                    Stretch="Uniform" />
+                                <Viewbox Stretch="Uniform">
+                                    <Grid>
+                                        <Image
+                                            x:Name="FrameImage"
+                                            Stretch="None" />
+                                        <Canvas IsHitTestVisible="False">
+                                            <Rectangle
+                                                x:Name="FaceOutline"
+                                                IsVisible="False"
+                                                Stroke="#35D07F"
+                                                StrokeThickness="3" />
+                                        </Canvas>
+                                    </Grid>
+                                </Viewbox>
                                 <Border
                                     x:Name="EmotionCalibrationBanner"
                                     IsVisible="False"
@@ -115,183 +175,291 @@
                     </Grid>
                 </Border>
 
-                <ScrollViewer
-                    Grid.Column="1"
-                    VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="12">
-                        <Border
-                            Background="#FFFFFF"
-                            CornerRadius="10"
-                            Padding="16">
-                            <StackPanel Spacing="10">
-                                <TextBlock
-                                    Text="Emotions"
-                                    FontSize="20"
-                                    FontWeight="SemiBold" />
-                                <TextBlock
-                                    x:Name="EmotionsText"
-                                    Text="Waiting for data..."
-                                    TextWrapping="Wrap"
-                                    FontFamily="Monospace" />
-                                <TextBlock
-                                    x:Name="EmotionCalibrationStateText"
-                                    Text="Using the general model, calibrate emotions to adapt it to you."
-                                    Foreground="#687785"
-                                    TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-
-                        <Border
-                            Background="#FFFFFF"
-                            CornerRadius="10"
-                            Padding="16">
-                            <StackPanel Spacing="10">
-                                <TextBlock
-                                    Text="Eye tracking"
-                                    FontSize="20"
-                                    FontWeight="SemiBold" />
-                                <TextBlock
-                                    x:Name="DirectionsText"
-                                    Text="Waiting for data..."
-                                    TextWrapping="Wrap"
-                                    FontFamily="Monospace" />
-                                <TextBlock
-                                    x:Name="EyeTrackingText"
-                                    Text="Calibrate to estimate gaze"
-                                    TextWrapping="Wrap"
-                                    FontFamily="Monospace" />
-                                <TextBlock
-                                    Text="Position is relative to this window. Maximize before eye-tracking calibration for a larger area."
-                                    TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Border>
-
-                        <Border
-                            Background="#FFFFFF"
-                            CornerRadius="10"
-                            Padding="16">
-                            <StackPanel Spacing="10">
-                                <TextBlock
-                                    Text="Eye-tracking calibration"
-                                    FontSize="20"
-                                    FontWeight="SemiBold" />
-                                <TextBlock
-                                    x:Name="EyeTrackingCalibrationDiagnosticsText"
-                                    Text="No eye-tracking calibration yet."
-                                    TextWrapping="Wrap"
-                                    FontFamily="Monospace" />
-                            </StackPanel>
-                        </Border>
-
-                        <Border
-                            Background="#FFFFFF"
-                            CornerRadius="10"
-                            Padding="16">
-                            <StackPanel Spacing="10">
-                                <TextBlock
-                                    Text="Emotion calibration"
-                                    FontSize="20"
-                                    FontWeight="SemiBold" />
-                                <TextBlock
-                                    x:Name="EmotionCalibrationDiagnosticsText"
-                                    Text="No emotion calibration yet."
-                                    TextWrapping="Wrap"
-                                    FontFamily="Monospace" />
-                            </StackPanel>
-                        </Border>
-
-                        <Border
-                            Background="#FFFFFF"
-                            CornerRadius="10"
-                            Padding="16">
-                            <StackPanel Spacing="10">
-                                <TextBlock
-                                    Text="Speech recognition"
-                                    FontSize="20"
-                                    FontWeight="SemiBold" />
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <Panel Grid.Column="1">
+                    <ScrollViewer x:Name="DevicesTab" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="12">
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="title" Text="Camera" />
+                                        <Button
+                                            x:Name="RefreshCamerasButton"
+                                            Grid.Column="1"
+                                            Content="Refresh"
+                                            Click="RefreshCamerasButton_OnClick" />
+                                    </Grid>
+                                    <ListBox
+                                        x:Name="CameraList"
+                                        MaxHeight="180"
+                                        SelectionMode="Single"
+                                        SelectionChanged="CameraList_OnSelectionChanged" />
+                                    <StackPanel x:Name="ResolutionPanel" Orientation="Horizontal" Spacing="16">
+                                        <RadioButton
+                                            x:Name="DefaultResolutionButton"
+                                            GroupName="Resolution"
+                                            Content="Default"
+                                            IsChecked="True" />
+                                        <RadioButton
+                                            x:Name="HighResolutionButton"
+                                            GroupName="Resolution"
+                                            Content="High (1280x720 MJPG)" />
+                                    </StackPanel>
                                     <TextBlock
-                                        Text="Microphone"
-                                        VerticalAlignment="Center" />
-                                    <Button
-                                        Grid.Column="1"
-                                        Content="Refresh"
-                                        Click="RefreshMicrophonesButton_OnClick" />
-                                </Grid>
-                                <ListBox
-                                    x:Name="MicrophoneList"
-                                    MaxHeight="180"
-                                    SelectionMode="Single"
-                                    SelectionChanged="MicrophoneList_OnSelectionChanged" />
-                                <TextBlock
-                                    x:Name="SpeechToTextText"
-                                    Text="Speech disabled"
-                                    TextWrapping="Wrap"
-                                    MinHeight="48" />
-                            </StackPanel>
-                        </Border>
+                                        x:Name="CameraNoteText"
+                                        Classes="muted"
+                                        IsVisible="False" />
+                                </StackPanel>
+                            </Border>
 
-                        <Border
-                            Background="#FFFFFF"
-                            CornerRadius="10"
-                            Padding="16">
-                            <StackPanel Spacing="10">
-                                <TextBlock
-                                    Text="HeartRate BPM"
-                                    FontSize="20"
-                                    FontWeight="SemiBold" />
-                                <TextBlock
-                                    x:Name="HeartRateText"
-                                    Text="Heart Sensor disabled"
-                                    TextWrapping="Wrap"
-                                    MinHeight="48" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="title" Text="Microphone" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Content="Refresh"
+                                            Click="RefreshMicrophonesButton_OnClick" />
+                                    </Grid>
+                                    <ListBox
+                                        x:Name="MicrophoneList"
+                                        MaxHeight="180"
+                                        SelectionMode="Single"
+                                        SelectionChanged="MicrophoneList_OnSelectionChanged" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="title" Text="Speech language" />
+                                    <StackPanel x:Name="SpeechLanguagePanel" Orientation="Horizontal" Spacing="16" />
+                                    <TextBlock
+                                        x:Name="SpeechModelText"
+                                        Classes="muted" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <ScrollViewer x:Name="EmotionsTab" IsVisible="False" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="12">
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="title" Text="Emotions" />
+                                    <TextBlock
+                                        x:Name="EmotionsText"
+                                        Classes="data"
+                                        Text="Waiting for data..." />
+                                    <TextBlock
+                                        x:Name="EmotionCalibrationStateText"
+                                        Classes="muted" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="title" Text="Calibration" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button
+                                            x:Name="CalibrateEmotionsButton"
+                                            Content="Calibrate emotions"
+                                            Click="CalibrateEmotionsButton_OnClick" />
+                                        <Button
+                                            x:Name="ResetEmotionsButton"
+                                            Content="Reset"
+                                            IsEnabled="False"
+                                            Click="ResetEmotionsButton_OnClick" />
+                                    </StackPanel>
+                                    <TextBlock
+                                        x:Name="EmotionCalibrationDiagnosticsText"
+                                        Classes="data"
+                                        Text="No emotion calibration yet." />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <ScrollViewer x:Name="EyeTrackingTab" IsVisible="False" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="12">
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="title" Text="Eye tracking" />
+                                    <TextBlock
+                                        x:Name="DirectionsText"
+                                        Classes="data"
+                                        Text="Waiting for data..." />
+                                    <TextBlock
+                                        x:Name="EyeTrackingText"
+                                        Classes="data"
+                                        Text="Calibrate to estimate gaze" />
+                                    <TextBlock
+                                        Classes="muted"
+                                        Text="Position is relative to this window. Maximize before calibrating for a larger area." />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="title" Text="Calibration" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button
+                                            x:Name="CalibrateEyeTrackingButton"
+                                            Content="Calibrate eye tracking"
+                                            Click="CalibrateEyeTrackingButton_OnClick" />
+                                        <Button
+                                            x:Name="ResetDriftButton"
+                                            Content="Reset drift"
+                                            Click="ResetDriftButton_OnClick" />
+                                    </StackPanel>
+                                    <TextBlock
+                                        Classes="muted"
+                                        Text="Correct the drift by pressing D while looking at the pointer." />
+                                    <TextBlock
+                                        x:Name="EyeTrackingCalibrationDiagnosticsText"
+                                        Classes="data"
+                                        Text="No eye-tracking calibration yet." />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <TextBlock
+                                        x:Name="HeadWeightText"
+                                        Classes="title"
+                                        Text="Head weight: 0" />
+                                    <Slider
+                                        x:Name="HeadWeightSlider"
+                                        Minimum="0"
+                                        Maximum="1"
+                                        TickFrequency="0.25"
+                                        TickPlacement="BottomRight"
+                                        IsSnapToTickEnabled="True" />
+                                    <TextBlock
+                                        Classes="muted"
+                                        Text="How much head rotation adds to the gaze: 0 = eyes only, 1 = eyes and head." />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <ScrollViewer x:Name="SpeechTab" IsVisible="False" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="12">
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="title" Text="Speech" />
+                                        <Button
+                                            x:Name="SpeechToTextButton"
+                                            Grid.Column="1"
+                                            Content="Enable speech"
+                                            Click="SpeechToTextButton_OnClick" />
+                                    </Grid>
+                                    <TextBlock
+                                        x:Name="SpeechToTextText"
+                                        Text="Speech disabled"
+                                        TextWrapping="Wrap"
+                                        MinHeight="48" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="title" Text="Vocabulary" />
+                                    <TextBlock
+                                        Classes="muted"
+                                        Text="Phrases separated by commas. Only they are recognized. Empty: free dictation." />
+                                    <TextBox
+                                        x:Name="VocabularyBox"
+                                        PlaceholderText="open the door, turn on the light"
+                                        TextWrapping="Wrap"
+                                        AcceptsReturn="False" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button
+                                            x:Name="ApplyVocabularyButton"
+                                            Content="Apply"
+                                            Click="ApplyVocabularyButton_OnClick" />
+                                        <Button
+                                            x:Name="ClearVocabularyButton"
+                                            Content="Clear"
+                                            Click="ClearVocabularyButton_OnClick" />
+                                    </StackPanel>
+                                    <TextBlock
+                                        x:Name="VocabularyText"
+                                        Classes="muted"
+                                        Text="Free dictation" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <ScrollViewer x:Name="HeartRateTab" IsVisible="False" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="12">
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="title" Text="Heart rate" />
+                                    <TextBlock
+                                        x:Name="HeartRateText"
+                                        Classes="data"
+                                        Text="Waiting for data..." />
+                                    <TextBlock
+                                        x:Name="HeartRateVariabilityText"
+                                        Classes="data" />
+                                    <TextBlock
+                                        Classes="muted"
+                                        Text="From a Bluetooth strap or watch paired in the system settings, the ufeel-watch app or a local sensor. Variability needs a Bluetooth source." />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="title" Text="Watch pairing code" />
+                                    <TextBlock
+                                        Classes="muted"
+                                        Text="The code shown in the ufeel-watch app. Empty: every watch is accepted." />
+                                    <TextBox
+                                        x:Name="PairingCodeBox"
+                                        PlaceholderText="4821" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button
+                                            x:Name="ApplyPairingCodeButton"
+                                            Content="Apply"
+                                            Click="ApplyPairingCodeButton_OnClick" />
+                                        <Button
+                                            x:Name="ClearPairingCodeButton"
+                                            Content="Clear"
+                                            Click="ClearPairingCodeButton_OnClick" />
+                                    </StackPanel>
+                                    <TextBlock
+                                        x:Name="PairingCodeText"
+                                        Classes="muted"
+                                        Text="Every watch is accepted" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Panel>
             </Grid>
 
             <Border
-                Grid.Row="1"
-                Background="#FFFFFF"
-                CornerRadius="10"
+                Grid.Row="2"
+                Classes="card"
                 Padding="12"
                 Margin="0,16,0,0">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <TextBlock
                         x:Name="StatusText"
                         Text="Ready"
                         VerticalAlignment="Center"
                         TextWrapping="Wrap" />
-                    <Button
-                        Grid.Column="1"
-                        x:Name="SpeechToTextButton"
-                        Theme="{StaticResource IntegrationButtonTheme}"
-                        Content="Enable speech"
-                        Click="SpeechToTextButton_OnClick"
-                        Padding="16,8" />
-                    <Button
-                        Grid.Column="2"
-                        x:Name="ResetEmotionsButton"
-                        Theme="{StaticResource IntegrationButtonTheme}"
-                        Content="Reset emotions"
-                        IsEnabled="False"
-                        Click="ResetEmotionsButton_OnClick"
-                        Padding="16,8" />
-                    <Button
-                        Grid.Column="3"
-                        x:Name="CalibrateEmotionsButton"
-                        Theme="{StaticResource IntegrationButtonTheme}"
-                        Content="Calibrate emotions"
-                        Click="CalibrateEmotionsButton_OnClick"
-                        Padding="16,8" />
-                    <Button
-                        Grid.Column="4"
-                        x:Name="CalibrateEyeTrackingButton"
-                        Theme="{StaticResource IntegrationButtonTheme}"
-                        Content="Calibrate eye tracking"
-                        Click="CalibrateEyeTrackingButton_OnClick"
-                        Padding="16,8" />
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock
+                            x:Name="LibraryText"
+                            Classes="muted"
+                            HorizontalAlignment="Right" />
+                        <TextBlock
+                            x:Name="TimingsText"
+                            Classes="muted"
+                            HorizontalAlignment="Right" />
+                    </StackPanel>
                 </Grid>
             </Border>
         </Grid>

@@ -55,6 +55,24 @@ TEST(
 }
 
 TEST(
+    PackageLayoutTest, FindsTheSpeechModelOfAnotherLanguage
+)
+{
+    const TemporaryDirectory package;
+    createSpeechModels(package.path());
+    const auto speech = package.path() / "models" / "SpeechToText";
+
+    const auto layout = ufeel::PackageLayout::fromRoot(package.path());
+
+    EXPECT_EQ(
+        layout.speechModelPathFor(ufeel::SpeechLanguage::English),
+        speech / "vosk-model-small-en-us-0.15"
+    );
+    EXPECT_EQ(layout.speechModelPathFor(ufeel::SpeechLanguage::French), layout.speechModelPath);
+    EXPECT_TRUE(layout.speechModelPathFor(ufeel::SpeechLanguage::German).empty());
+}
+
+TEST(
     PackageLayoutTest, UsesTheRootWithoutAModelDirectory
 )
 {

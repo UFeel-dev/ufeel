@@ -42,6 +42,9 @@ public:
     /** Restarts a running capture. False, keeping the previous vocabulary, when no phrase can be
      * recognized. */
     [[nodiscard]] auto setVocabulary(const std::vector<std::string>& phrases) -> bool;
+    /** False, keeping the current model, when it cannot be loaded. Clears the vocabulary and the
+     * text. */
+    [[nodiscard]] auto setModel(const std::string& modelPath) -> bool;
     void setTextLifetime(std::chrono::milliseconds lifetime);
 
     [[nodiscard]]
@@ -50,7 +53,7 @@ public:
 private:
 
     std::unique_ptr<AudioSource> audioSource_;
-    SpeechRecognizer recognizer_;
+    std::unique_ptr<SpeechRecognizer> recognizer_;
 
     std::thread worker_;
     std::atomic<bool> running_{false};

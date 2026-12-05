@@ -4,6 +4,7 @@
 #include "ufeel.h"
 
 #include <cstdint>
+#include <optional>
 
 namespace ufeel
 {
@@ -23,6 +24,9 @@ struct HeartRateResult
 {
     HeartRateStatus status = HeartRateStatus::NoData;
     std::uint32_t bpm = 0;
+    /** RMSSD of the last minute's RR intervals, which drops under stress. Bluetooth sources only.
+     */
+    std::optional<float> variabilityMilliseconds;
 
     [[nodiscard]] auto isValid() const -> bool
     {

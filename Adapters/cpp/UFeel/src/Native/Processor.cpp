@@ -2,6 +2,7 @@
 
 #include "ufeel.h"
 #include "ufeel/Configuration/PackageLayout.hpp"
+#include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
@@ -89,6 +90,7 @@ constexpr auto isKnown(
     case Status::UnsupportedFeature:
     case Status::EmotionCalibrationFailed:
     case Status::EmotionProfileFailed:
+    case Status::CameraUnavailable:
         return true;
     }
     return false;
@@ -324,11 +326,7 @@ auto createNative(
     auto* handle = ufeel_create(models.c_str(), toUtf8(speechModelPath).c_str(), &source);
     if (handle == nullptr)
     {
-        throw Error(
-            Status::InternalError,
-            "create the native processor",
-            "the models in " + models + " or the frame source could not be loaded"
-        );
+        throw Error(Status::InternalError, "create the native processor", ufeel_get_create_error());
     }
     return handle;
 }
@@ -634,9 +632,17 @@ auto Processor::heartRate() -> HeartRateResult
     UFeelHeartRateResult native{};
     require(ufeel_get_heart_rate_result(handle(), &native), operation, Status::NoHeartRate);
 
+    float rmssd = 0.0F;
+    const Status variability = checkStatus(
+        ufeel_get_heart_rate_variability(handle(), &rmssd), "retrieve the heart-rate variability"
+    );
+    throwUnless(variability, "retrieve the heart-rate variability", Status::NoHeartRate);
+
     return {
         .status = toKnown<HeartRateStatus>(native.status, operation, "heart-rate status"),
         .bpm = native.bpm,
+        .variabilityMilliseconds =
+            variability == Status::Ok ? std::optional<float>(rmssd) : std::nullopt,
     };
 }
 
@@ -681,6 +687,32 @@ auto Processor::setSpeechVocabulary(
     return true;
 }
 
+auto Processor::setSpeechModel(
+    const std::filesystem::path& modelPath
+) -> bool
+{
+    constexpr std::string_view operation = "set the speech model";
+
+    requirePath(modelPath, "speech model path");
+    const Status status =
+        checkStatus(ufeel_set_speech_model(handle(), toUtf8(modelPath).c_str()), operation);
+    if (status == Status::InvalidArgument)
+    {
+        return false;
+    }
+    throwUnless(status, operation);
+    return true;
+}
+
+void Processor::setHeartRatePairingCode(
+    const std::string& code
+)
+{
+    require(
+        ufeel_set_heart_rate_pairing_code(handle(), code.c_str()), "set the heart-rate pairing code"
+    );
+}
+
 void Processor::setSpeechClearDelay(
     std::chrono::milliseconds delay
 )
@@ -703,6 +735,72 @@ void Processor::setEyeTrackingHeadWeight(
 {
     require(
         ufeel_set_eye_tracking_head_weight(handle(), weight), "set the eye-tracking head weight"
+    );
+}
+
+auto Processor::correctEyeTrackingDrift(
+    float screenX, float screenY
+) -> bool
+{
+    constexpr std::string_view operation = "correct the eye-tracking drift";
+
+    const Status status =
+        checkStatus(ufeel_correct_eye_tracking_drift(handle(), screenX, screenY), operation);
+    if (status == Status::InvalidState)
+    {
+        return false;
+    }
+    throwUnless(status, operation);
+    return true;
+}
+
+void Processor::resetEyeTrackingDriftCorrection()
+{
+    require(
+        ufeel_reset_eye_tracking_drift_correction(handle()),
+        "reset the eye-tracking drift correction"
+    );
+}
+
+auto Processor::cameras() -> std::vector<Camera>
+{
+    constexpr std::string_view operation = "list the cameras";
+
+    const auto result =
+        createNativeResult<ufeel_create_cameras_result, ufeel_free_cameras_result>();
+    require(ufeel_get_cameras_result(handle(), result.get()), operation);
+
+    std::vector<Camera> cameras;
+    for (const UFeelCamera& camera : items(result->cameras, result->count, operation))
+    {
+        if (camera.id == nullptr || camera.name == nullptr)
+        {
+            throw malformed(operation, "null camera id or name");
+        }
+        cameras.push_back({
+            .id = camera.id,
+            .name = camera.name,
+            .isInfrared = camera.isInfrared != 0,
+            .isDefault = camera.isDefault != 0,
+        });
+    }
+    return cameras;
+}
+
+auto Processor::selectCamera(
+    const CameraSelection& selection
+) -> bool
+{
+    return trueUnless(
+        ufeel_select_camera(
+            handle(),
+            selection.id.c_str(),
+            selection.width,
+            selection.height,
+            static_cast<std::int32_t>(selection.format)
+        ),
+        "select the camera",
+        Status::InvalidArgument
     );
 }
 

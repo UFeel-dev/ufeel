@@ -614,6 +614,61 @@ TEST_F(
 }
 
 TEST_F(
+    TestSpeechToTextDetector, ModelSwapKeepsTheCaptureRunningWithoutTheOldText
+)
+{
+    auto audioSource = std::make_unique<WavAudioSource>(
+        std::vector<int16_t>(AudioCapture::framesPerBuffer), 48000.0
+    );
+    auto* audio = audioSource.get();
+    SpeechToTextDetector detector(modelPath_, std::move(audioSource));
+
+    detector.toggle(true);
+    ASSERT_TRUE(audio->waitUntilDrained());
+    ASSERT_EQ(detector.process(), "hello");
+    speech_to_text_test::VoskFake::setPartialResult(R"({"partial": ""})");
+
+    EXPECT_TRUE(detector.setModel("other-model"));
+    EXPECT_TRUE(speech_to_text_test::VoskFake::modelFreed());
+    EXPECT_FLOAT_EQ(speech_to_text_test::VoskFake::recognizerSampleRate(), 48000.0F);
+    ASSERT_TRUE(audio->waitUntilDrained());
+    EXPECT_TRUE(detector.process().empty());
+
+    detector.toggle(false);
+    EXPECT_EQ(detector.process(), "final sentence");
+}
+
+TEST_F(
+    TestSpeechToTextDetector, ModelSwapClearsTheVocabulary
+)
+{
+    SpeechToTextDetector detector(modelPath_);
+    ASSERT_TRUE(detector.setVocabulary({"open the door"}));
+    ASSERT_FALSE(speech_to_text_test::VoskFake::grammar().empty());
+
+    EXPECT_TRUE(detector.setModel("other-model"));
+
+    EXPECT_TRUE(speech_to_text_test::VoskFake::grammar().empty());
+}
+
+TEST_F(
+    TestSpeechToTextDetector, FailedModelSwapKeepsTheCurrentModel
+)
+{
+    SpeechToTextDetector detector(modelPath_);
+    ASSERT_TRUE(detector.setVocabulary({"open the door"}));
+    speech_to_text_test::VoskFake::setModelCreationSucceeds(false);
+
+    EXPECT_FALSE(detector.setModel("missing-model"));
+
+    EXPECT_FALSE(speech_to_text_test::VoskFake::modelFreed());
+    EXPECT_FALSE(speech_to_text_test::VoskFake::grammar().empty());
+    detector.toggle(true);
+    detector.toggle(false);
+    EXPECT_EQ(detector.process(), "final sentence");
+}
+
+TEST_F(
     TestSpeechToTextDetector, DestructorStopsDetector
 )
 {

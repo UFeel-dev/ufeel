@@ -23,6 +23,7 @@ RUN apt-get update && \
         patchelf \
         libasound2-dev \
         libpulse-dev \
+        meson \
         && \
     rm -rf /var/lib/apt/lists/*
 

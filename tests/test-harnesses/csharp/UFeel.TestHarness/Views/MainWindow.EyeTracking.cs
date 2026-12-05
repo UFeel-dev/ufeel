@@ -1,3 +1,6 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using UFeel;
@@ -9,6 +12,7 @@ internal sealed partial class MainWindow : IEyeTrackingCalibrationPresenter
     private CancellationTokenSource? eyeTrackingCalibrationCancellation;
     private float eyeTrackingCalibrationTargetX = 0.5F;
     private float eyeTrackingCalibrationTargetY = 0.5F;
+    private Point pointer;
 
     private async void CalibrateEyeTrackingButton_OnClick(object? sender, RoutedEventArgs e)
     {
@@ -58,17 +62,65 @@ internal sealed partial class MainWindow : IEyeTrackingCalibrationPresenter
         }
     }
 
-    private void MainWindow_OnKeyDown(object? sender, KeyEventArgs e)
+    private void MainWindow_OnPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (e.Key != Key.Escape)
+        pointer = e.GetPosition(EyeTrackingCanvas);
+    }
+
+    private async void CorrectEyeTrackingDrift()
+    {
+        double width = EyeTrackingCanvas.Bounds.Width;
+        double height = EyeTrackingCanvas.Bounds.Height;
+        if (!lastEyeTracking.IsValid || width <= 0 || height <= 0)
             return;
 
-        CancellationTokenSource? running = eyeTrackingCalibrationCancellation ?? emotionCalibrationCancellation;
-        if (running is null)
-            return;
+        float x = (float)Math.Clamp(pointer.X / width, 0.0, 1.0);
+        float y = (float)Math.Clamp(pointer.Y / height, 0.0, 1.0);
+        try
+        {
+            bool corrected = await session.ExecuteAsync(processor => processor.CorrectEyeTrackingDrift(x, y));
+            ShowIdleStatus(corrected ? "Eye-tracking drift corrected toward the pointer" : "No recent eye-tracking estimate to correct");
+        }
+        catch (Exception exception) when (!closing)
+        {
+            ShowIdleStatus(exception.Message);
+        }
+        catch (Exception) when (closing)
+        {
+        }
+    }
 
-        running.Cancel();
-        e.Handled = true;
+    private async void ResetDriftButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await session.ExecuteAsync(processor => processor.ResetEyeTrackingDriftCorrection());
+            ShowIdleStatus("Eye-tracking drift correction reset");
+        }
+        catch (Exception exception) when (!closing)
+        {
+            ShowIdleStatus(exception.Message);
+        }
+        catch (Exception) when (closing)
+        {
+        }
+    }
+
+    private async void HeadWeightSlider_OnValueChanged(object? sender, RangeBaseValueChangedEventArgs e)
+    {
+        float weight = (float)e.NewValue;
+        HeadWeightText.Text = string.Format(CultureInfo.InvariantCulture, "Head weight: {0:0.##}", weight);
+        try
+        {
+            await session.ExecuteAsync(processor => processor.SetEyeTrackingHeadWeight(weight));
+        }
+        catch (Exception exception) when (!closing)
+        {
+            ShowIdleStatus(exception.Message);
+        }
+        catch (Exception) when (closing)
+        {
+        }
     }
 
     void IEyeTrackingCalibrationPresenter.Show()

@@ -105,6 +105,8 @@ auto eyeTrackingUnavailable(
         return "Eye tracking is disabled";
     case EyeTrackingStatus::FrameUnavailable:
         return "Camera frame unavailable";
+    case EyeTrackingStatus::UnsupportedFeature:
+        return "Eye tracking is not built in";
     case EyeTrackingStatus::NotCalibrated:
     case EyeTrackingStatus::Calibrating:
     case EyeTrackingStatus::Valid:
@@ -167,6 +169,10 @@ auto speechToText(
         return "No speech detected";
     case SpeechToTextStatus::Valid:
         return result.text;
+    case SpeechToTextStatus::UnsupportedFeature:
+        return "Speech recognition is not built in";
+    case SpeechToTextStatus::InternalError:
+        break;
     }
     return "Speech result unavailable";
 }
@@ -265,6 +271,10 @@ auto heartRate(
         return "Request failed";
     case HeartRateStatus::NoData:
         return "No data";
+    case HeartRateStatus::UnsupportedFeature:
+        return "Heart rate is not built in";
+    case HeartRateStatus::InternalError:
+        break;
     }
     return "Heart rate unavailable";
 }

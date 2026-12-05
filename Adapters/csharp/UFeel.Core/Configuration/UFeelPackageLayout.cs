@@ -46,6 +46,11 @@ namespace UFeel
             return new UFeelPackageLayout(root, models, FindSpeechModel(models, language));
         }
 
+        public string? SpeechModelPathFor(SpeechLanguage language)
+        {
+            return FindSpeechModel(ModelDirectory, language);
+        }
+
         private static string? FindSpeechModel(string modelDirectory, SpeechLanguage language)
         {
             string speechDirectory = Path.Combine(modelDirectory, "SpeechToText");

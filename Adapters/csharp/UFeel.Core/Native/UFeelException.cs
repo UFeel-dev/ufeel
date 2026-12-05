@@ -61,6 +61,7 @@ namespace UFeel
                 UFeelStatus.UnsupportedFeature => "The feature is not built into this library.",
                 UFeelStatus.EmotionCalibrationFailed => "Emotion calibration failed.",
                 UFeelStatus.EmotionProfileFailed => "The emotion calibration profile operation failed.",
+                UFeelStatus.CameraUnavailable => "The camera cannot be opened or stopped sending frames.",
                 _ => "An unknown native-library error occurred.",
             };
         }

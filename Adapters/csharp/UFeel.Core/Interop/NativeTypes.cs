@@ -36,6 +36,22 @@ namespace UFeel.Interop
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeCamera
+    {
+        public IntPtr Id;
+        public IntPtr Name;
+        public int IsInfrared;
+        public int IsDefault;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeCamerasResult
+    {
+        public int Count;
+        public IntPtr Cameras;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct NativeRect
     {
         public float X;
@@ -157,6 +173,9 @@ namespace UFeel.Interop
         public int Status;
         public uint Bpm;
     }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate void NativeLogCallback(int level, IntPtr message, IntPtr userData);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate void NativeEmotionsResultHandler(IntPtr result);

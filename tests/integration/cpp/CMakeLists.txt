@@ -49,6 +49,7 @@ target_include_directories(run_library_integration_tests SYSTEM PRIVATE
 target_compile_definitions(run_library_integration_tests PRIVATE
     UFEEL_TEST_MODEL_DIR="${CMAKE_SOURCE_DIR}/models"
     UFEEL_TEST_SPEECH_MODEL_DIR="${CMAKE_SOURCE_DIR}/models/SpeechToText/vosk-model-small-en-us-0.15"
+    UFEEL_TEST_FRENCH_SPEECH_MODEL_DIR="${CMAKE_SOURCE_DIR}/models/SpeechToText/vosk-model-small-fr-0.22"
     RESOURCES_DIR_PATH="${CMAKE_SOURCE_DIR}/tests/resources"
 )
 
@@ -81,6 +82,7 @@ target_include_directories(run_wrapper_integration_tests SYSTEM PRIVATE
 target_compile_definitions(run_wrapper_integration_tests PRIVATE
     UFEEL_TEST_MODEL_DIR="${CMAKE_SOURCE_DIR}/models"
     UFEEL_TEST_SPEECH_MODEL_DIR="${CMAKE_SOURCE_DIR}/models/SpeechToText/vosk-model-small-en-us-0.15"
+    UFEEL_TEST_FRENCH_SPEECH_MODEL_DIR="${CMAKE_SOURCE_DIR}/models/SpeechToText/vosk-model-small-fr-0.22"
     UFEEL_TEST_VERSION="${UFEEL_VERSION}"
     RESOURCES_DIR_PATH="${CMAKE_SOURCE_DIR}/tests/resources"
 )

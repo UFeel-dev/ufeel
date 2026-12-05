@@ -133,6 +133,59 @@ TEST(
 }
 
 TEST(
+    WatchHeartRateSourceTest, AcceptsOnlyPacketsWithThePairingCode
+)
+{
+    WatchHeartRateSource source(0);
+    const std::uint16_t port = source.port();
+    ASSERT_NE(port, 0U);
+    source.setPairingCode("4821");
+
+    ASSERT_TRUE(sendHeartRatePacket(port, "72", 2));
+    ASSERT_TRUE(sendHeartRatePacket(port, "1111:73", 7));
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
+
+    ASSERT_TRUE(sendHeartRatePacket(port, "4821:74", 7));
+    EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 74).bpm, 74U);
+}
+
+TEST(
+    WatchHeartRateSourceTest, IgnoresOtherSendersOfThePairedCode
+)
+{
+    WatchHeartRateSource source(0);
+    const std::uint16_t port = source.port();
+    ASSERT_NE(port, 0U);
+    source.setPairingCode("4821");
+    constexpr std::uint32_t otherHost = 0x7F000002;
+
+    ASSERT_TRUE(sendHeartRatePacket(port, "4821:72", 7));
+    ASSERT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 72).bpm, 72U);
+
+    ASSERT_TRUE(sendHeartRatePacket(port, "4821:140", 8, otherHost));
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    EXPECT_EQ(source.read().bpm, 72U);
+
+    source.setPairingCode("4821");
+    ASSERT_TRUE(sendHeartRatePacket(port, "4821:140", 8, otherHost));
+    EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 140).bpm, 140U);
+}
+
+TEST(
+    WatchHeartRateSourceTest, AcceptsCodedPacketsWithoutAPairingCode
+)
+{
+    const WatchHeartRateSource source(0);
+    const std::uint16_t port = source.port();
+    ASSERT_NE(port, 0U);
+
+    ASSERT_TRUE(sendHeartRatePacket(port, "1234:75", 7));
+
+    EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 75).bpm, 75U);
+}
+
+TEST(
     WatchHeartRateSourceTest, RemainsAvailableWhenPortCannotBeBound
 )
 {

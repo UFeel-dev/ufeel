@@ -6,6 +6,7 @@
 #include "opencv2/core/types.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,8 @@ public:
     */
     void runInference() override;
 
+    [[nodiscard]] auto getFaceRoi() const -> cv::Rect override;
+
     /*
     Get a landmark from output (index must be in range 0-467)
     The position is relative to the input image at InputTensor(0)
@@ -45,7 +48,7 @@ public:
     /*
     Get a face landmark in image-space x/y and image-scaled model-space depth.
     */
-    [[nodiscard]] auto getFaceLandmark3DAt(int index) const -> cv::Point3f;
+    [[nodiscard]] virtual auto getFaceLandmark3DAt(int index) const -> cv::Point3f;
 
     /*
     Get all landmarks from output.
@@ -62,13 +65,23 @@ public:
     */
     [[nodiscard]] auto loadOutput(int index) const -> std::vector<float> override;
 
+    [[nodiscard]] auto getFacePresence() const -> float;
+
+    void resetTracking();
+
 protected:
 
     FaceLandmark(const std::string& modelPath, std::unique_ptr<my::ModelLoader> landmarkModel);
 
 private:
 
+    [[nodiscard]] auto runLandmarks(const FaceRegion& region) -> bool;
+    [[nodiscard]] auto regionFromLandmarks() const -> FaceRegion;
+
     std::unique_ptr<my::ModelLoader> landmarkModel_;
+    std::vector<cv::Point3f> landmarks_;
+    std::optional<FaceRegion> trackedRegion_;
+    float presence_ = 0.0F;
 };
 
 } // namespace my

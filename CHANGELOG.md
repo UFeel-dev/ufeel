@@ -2,6 +2,54 @@
 
 > [<- Back to README](README.md)
 
+## [2.2.0]
+
+### Added
+
+- `ufeel_set_log_callback()`: the library messages go to the host instead of stderr. In the adapters: `UFeelLog.SetHandler` / `ufeel::setLogHandler`.
+- `ufeel_get_create_error()`: why `ufeel_create()` returned NULL. The adapters put it in their creation exception.
+- `UFEEL_STATUS_CAMERA_UNAVAILABLE`: the camera cannot be opened or stopped sending frames. It is reopened, at most once per second, so an unplugged or busy camera comes back without a restart. Adapter snapshots report it in `FrameStatus` / `frameStatus`, with the message "Camera unavailable, reconnecting".
+- `ufeel_get_cameras_result()` lists the cameras with an id that stays the same across runs, without the metadata nodes, and marks the infrared ones and the camera of the frame source. `ufeel_select_camera()` switches to one of them without recreating the processor, with a requested size and format (MJPG for 720p on USB 2). In the adapters: `GetCameras` / `SelectCamera` (`SelectCameraAsync` on the session) and `cameras` / `selectCamera`.
+- Heart rate from any paired Bluetooth LE strap or watch with the Heart Rate Service, through BlueZ. `ufeel_get_heart_rate_variability()` gives the RMSSD of its RR intervals, a stress signal. In the adapters: `HeartRateResult.VariabilityMilliseconds` / `variabilityMilliseconds`.
+- `ufeel_set_speech_model()` swaps the speech model, e.g. to change the language, without recreating the processor. In the adapters: `SetSpeechModel` (`SetSpeechModelAsync` on the session) and `setSpeechModel`, with `SpeechModelPathFor` / `speechModelPathFor` on the package layout.
+- `ufeel_set_heart_rate_pairing_code()`: watch packets are accepted only as `CODE:BPM` with this code, from the first watch that sends it. In the adapters: `SetHeartRatePairingCode` / `setHeartRatePairingCode`.
+- Adapter snapshots time each feature: `EmotionsTiming`, `EyeTrackingTiming`, `SpeechToTextTiming` and `HeartRateTiming` hold the capture time of the result and its processing time.
+- `./build.sh test-sanitizers`: the tests with AddressSanitizer and UBSan, run nightly.
+- The package ships `LICENSE`, `THIRD_PARTY_NOTICES.md` and the third-party licenses in `licenses/`.
+- The test harnesses outline the detected face on the camera image.
+- The test harnesses are reorganized in tabs (keys `1` to `5`) and cover the camera choice and resolution, the speech language, the speech vocabulary, the eye-tracking drift reset and head weight, the heart-rate variability and pairing code, the library version and the processing times. `./build.sh test-harness --video PATH` plays a video file instead of the camera.
+
+### Changed
+
+- The adapter sessions run each due feature separately, so one failing feature no longer drops the results of the others.
+- Eye-tracking drift correction is local: a confirmed target corrects the estimates around it and leaves the rest of the screen alone. The whole screen is corrected once the confirmed targets span 0.4 of it on both axes.
+
+### Fixed
+
+- A looped image sequence no longer logs an OpenCV warning each time it restarts.
+- A video file no longer logs an OpenCV image-sequence error when it opens. A file that cannot be opened names the supported formats: MJPEG .avi videos and image sequences.
+- The adapters' text helpers describe the eye-tracking, speech and heart-rate `UnsupportedFeature` statuses.
+
+## [2.1.0]
+
+### Added
+
+- `ufeel_correct_eye_tracking_drift()` and `ufeel_reset_eye_tracking_drift_correction()`: a target the player confirms corrects later eye-tracking estimates. In the adapters: `CorrectEyeTrackingDrift` / `correctEyeTrackingDrift`.
+- The test harnesses correct the drift toward the mouse pointer with `D`.
+- [Eye tracking](docs/eye-tracking.md) documentation.
+
+### Changed
+
+- **Breaking:** eye-tracking calibration profiles use version 7. Older profiles do not load: players recalibrate.
+- Eye tracking compensates head rotation, position and distance with a geometric gaze model. In simulation, a 15° head turn after calibration moves the estimate by 0.05 screen widths instead of 0.63.
+- Face landmarks are tracked from frame to frame and cropped upright: the face detector runs only when the face is lost, and landmarks hold under a head roll of 60°.
+- A One Euro filter replaces the Kalman filter of the eye-tracking position.
+
+### Fixed
+
+- The face landmark model receives pixels in its trained 0..1 range.
+- A frame with degenerate eye corners no longer makes the eye-tracking update fail with `UFEEL_STATUS_INTERNAL_ERROR`.
+
 ## [2.0.0]
 
 ### Added

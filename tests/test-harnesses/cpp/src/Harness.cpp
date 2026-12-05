@@ -7,13 +7,22 @@
 #include "ufeel/Configuration/EyeTrackingCalibrationProfileStore.hpp"
 #include "ufeel/Configuration/PackageLayout.hpp"
 #include "ufeel/Configuration/ProfileStorage.hpp"
+#include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
+#include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/Flags.hpp"
+#include "ufeel/Model/FrameSource.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Native/Processor.hpp"
+#include "ufeel/Native/Version.hpp"
+#include "ufeel/Pipeline/Clock.hpp"
 #include "ufeel/Pipeline/Session.hpp"
+#include "ufeel/Pipeline/Snapshot.hpp"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <memory>
@@ -29,18 +38,24 @@ namespace
 
 constexpr int initialWidth = 1280;
 constexpr int initialHeight = 850;
-constexpr float resultsWidth = 380.0F;
-constexpr float buttonHeight = 40.0F;
-constexpr float buttonPadding = 32.0F;
-constexpr float minimumBarHeight = 72.0F;
+constexpr float panelWidth = 400.0F;
+constexpr float tabHeight = 36.0F;
+constexpr float minimumBarHeight = 64.0F;
 constexpr float loadingSize = 30.0F;
+constexpr float scrollStep = 40.0F;
+constexpr float scrollbarWidth = 6.0F;
+constexpr float markerRadius = 12.0F;
+constexpr float cameraInset = 8.0F;
 
-constexpr std::string_view enableSpeechLabel = "Enable speech";
-constexpr std::string_view disableSpeechLabel = "Disable speech";
-constexpr std::string_view resetEmotionsLabel = "Reset emotions";
-constexpr std::string_view calibrateEmotionsLabel = "Calibrate emotions";
-constexpr std::string_view calibrateEyeTrackingLabel = "Calibrate eye tracking";
-constexpr std::string_view cancelCalibrationLabel = "Cancel calibration";
+constexpr std::array<std::string_view, 5> tabLabels{
+    "Devices",
+    "Emotions",
+    "Eye tracking",
+    "Speech",
+    "Heart rate",
+};
+constexpr std::array tabKeys{KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE};
+constexpr std::array tabKeypadKeys{KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5};
 
 struct ProfileLoad
 {
@@ -91,32 +106,51 @@ auto joined(
     return first.value_or(second.value_or(""));
 }
 
-auto widestLabel(
-    std::string_view first, std::string_view second
-) -> float
+auto timing(
+    std::string_view feature, const ufeel::FeatureTiming& timing
+) -> std::string
 {
-    return std::max(ui::measure(first), ui::measure(second)) + buttonPadding;
+    if (timing.capturedAt == ufeel::Clock::time_point{})
+    {
+        return std::string(feature) + " -";
+    }
+    const auto milliseconds =
+        std::chrono::duration_cast<std::chrono::milliseconds>(timing.processingTime).count();
+    return std::string(feature) + " " + std::to_string(milliseconds) + " ms";
 }
 
 } // namespace
 
 Harness::Harness(
-    std::filesystem::path packageDirectory
+    const std::filesystem::path& packageDirectory, std::filesystem::path videoPath
 )
     : window_(initialWidth, initialHeight, "UFeel Integration Test (C++)")
-    , packageDirectory_(std::move(packageDirectory))
+    , layout_(ufeel::PackageLayout::fromRoot(packageDirectory))
+    , videoPath_(std::move(videoPath))
     , eyeTrackingProfiles_(ufeel::EyeTrackingCalibrationProfileStore::createDefault())
     , emotionProfiles_(ufeel::EmotionCalibrationProfileStore::createDefault())
 {
-    startSession(language_);
+    for (const auto language :
+         {ufeel::SpeechLanguage::French,
+          ufeel::SpeechLanguage::English,
+          ufeel::SpeechLanguage::German})
+    {
+        if (!layout_.speechModelPathFor(language).empty())
+        {
+            languages_.push_back(language);
+        }
+    }
+    startSession();
 }
 
-void Harness::startSession(
-    ufeel::SpeechLanguage language
-)
+void Harness::startSession()
 {
-    showLoading(language);
-    ufeel::Processor processor(ufeel::PackageLayout::fromRoot(packageDirectory_, language));
+    showLoading();
+    ufeel::Processor processor(
+        layout_,
+        videoPath_.empty() ? ufeel::FrameSource::camera(0)
+                           : ufeel::FrameSource::videoFile(videoPath_.string(), true)
+    );
     const auto eyeTrackingProfile = loadProfile(eyeTrackingProfiles_, processor, "eye-tracking");
     const auto emotionProfile = loadProfile(emotionProfiles_, processor, "emotion");
     emotionCalibrated_ = emotionProfile.loaded;
@@ -137,21 +171,22 @@ void Harness::startSession(
     emotionCalibration_ =
         std::make_unique<ufeel::EmotionCalibration>(*session_, emotionOverlay_, &emotionProfiles_);
     snapshot_ = session_->latest();
-    language_ = language;
 
     session_->demand().pin(ufeel::allDetectionTypes & ~ufeel::DetectionType::SpeechToText);
     session_->start();
+    if (videoPath_.empty())
+    {
+        refreshCameras();
+    }
     refreshMicrophones();
 }
 
-void Harness::showLoading(
-    ufeel::SpeechLanguage language
-)
+void Harness::showLoading()
 {
     BeginDrawing();
     ClearBackground(ui::color::background);
     ui::centeredText(
-        "Loading models (speech: " + std::string(languageName(language)) + ")...",
+        "Loading models...",
         (static_cast<float>(GetScreenHeight()) - loadingSize) / 2.0F,
         loadingSize,
         ui::color::text
@@ -172,38 +207,127 @@ void Harness::run()
 
 void Harness::update()
 {
-    if (const auto language = std::exchange(requestedLanguage_, std::nullopt))
-    {
-        switchLanguage(*language);
-    }
-
     snapshot_ = session_->latest();
     camera_.upload();
-
-    for (int key = GetKeyPressed(); key != KEY_NULL; key = GetKeyPressed())
-    {
-        if (key == KEY_ESCAPE)
-        {
-            eyeTrackingCalibration_->cancel();
-            emotionCalibration_->cancel();
-        }
-    }
+    handleKeys();
 
     if (microphonesChanged_.exchange(false))
     {
         refreshMicrophones();
     }
 
+    pollPending();
+    updateEyeTrackingCalibration();
+    updateEmotionCalibration();
+}
+
+void Harness::handleKeys()
+{
+    for (int key = GetKeyPressed(); key != KEY_NULL; key = GetKeyPressed())
+    {
+        if (key == KEY_ESCAPE)
+        {
+            ui::clearTextFocus();
+            eyeTrackingCalibration_->cancel();
+            emotionCalibration_->cancel();
+            continue;
+        }
+        if (ui::hasTextFocus() || eyeTrackingOverlay_.isVisible())
+        {
+            continue;
+        }
+        for (std::size_t tab = 0; tab < tabLabels.size(); ++tab)
+        {
+            if (key == tabKeys.at(tab) || key == tabKeypadKeys.at(tab))
+            {
+                selectTab(tab);
+            }
+        }
+        if (key == KEY_D && snapshot_->eyeTracking.isValid())
+        {
+            correctEyeTrackingDrift();
+        }
+    }
+}
+
+void Harness::selectTab(
+    std::size_t tab
+)
+{
+    tab_ = tab;
+    panelScroll_ = 0.0F;
+    ui::clearTextFocus();
+}
+
+void Harness::pollPending()
+{
     poll(pendingSpeech_, []() -> void {});
+    poll(pendingCameras_, [this](std::vector<ufeel::Camera> cameras) -> void {
+        cameras_ = std::move(cameras);
+    });
+    poll(pendingCameraSelection_, [this](bool selected) -> void {
+        if (selected)
+        {
+            selectedCameraId_ = selectingCameraId_;
+        }
+        else
+        {
+            idleStatus_ = "Camera \"" + selectingCameraName_ + "\" is no longer available";
+        }
+        refreshCameras();
+    });
     poll(pendingMicrophones_, [this](std::vector<ufeel::Microphone> microphones) -> void {
         microphones_ = std::move(microphones);
     });
-    poll(pendingSelection_, [this](bool selected) -> void {
+    poll(pendingMicrophoneSelection_, [this](bool selected) -> void {
         if (!selected)
         {
-            idleStatus_ = "Microphone \"" + selectingName_ + "\" is no longer available";
+            idleStatus_ = "Microphone \"" + selectingMicrophoneName_ + "\" is no longer available";
             refreshMicrophones();
         }
+    });
+    poll(pendingLanguage_, [this](bool loaded) -> void {
+        if (!loaded)
+        {
+            idleStatus_ = "Cannot load the speech model " +
+                          layout_.speechModelPathFor(requestedLanguage_).string();
+            return;
+        }
+        language_ = requestedLanguage_;
+        vocabularyStatus_ = "Free dictation, the model change cleared the vocabulary";
+    });
+    poll(pendingVocabulary_, [this](std::vector<std::string> unknown) -> void {
+        if (requestedPhrases_ == 0)
+        {
+            vocabularyStatus_ = "Free dictation";
+        }
+        else if (unknown.size() == requestedPhrases_)
+        {
+            vocabularyStatus_ =
+                "No phrase uses only words of the speech model, vocabulary unchanged";
+        }
+        else
+        {
+            vocabularyStatus_ = std::to_string(requestedPhrases_ - unknown.size()) + " phrases";
+            for (std::size_t index = 0; index < unknown.size(); ++index)
+            {
+                vocabularyStatus_ +=
+                    (index == 0 ? ". Not in the model: " : ", ") + unknown.at(index);
+            }
+        }
+    });
+    poll(pendingPairingCode_, [this]() -> void {
+        pairingStatus_ = requestedPairingCode_.empty() ? "Every watch is accepted"
+                                                       : "Only the watch sending code " +
+                                                             requestedPairingCode_ + " is accepted";
+    });
+    poll(pendingHeadWeight_, []() -> void {});
+    poll(pendingDriftReset_, [this]() -> void {
+        idleStatus_ = "Eye-tracking drift correction reset";
+    });
+    poll(pendingDriftCorrection_, [this](bool corrected) -> void {
+        idleStatus_ = corrected ? "Eye-tracking drift corrected toward the pointer"
+                                : "No recent eye-tracking estimate to correct";
     });
     poll(pendingEmotionReset_, [this](bool profileRemoved) -> void {
         emotionCalibrated_ = false;
@@ -212,8 +336,6 @@ void Harness::update()
                           ? "Emotion calibration reset: emotions come from the general model"
                           : "Emotion calibration reset, but its profile could not be deleted";
     });
-    updateEyeTrackingCalibration();
-    updateEmotionCalibration();
 }
 
 void Harness::draw()
@@ -224,38 +346,49 @@ void Harness::draw()
     const auto height = static_cast<float>(GetScreenHeight());
     const bool interactive = !eyeTrackingOverlay_.isVisible();
 
-    const float buttonsWidth = widestLabel(enableSpeechLabel, disableSpeechLabel) +
-                               widestLabel(resetEmotionsLabel, resetEmotionsLabel) +
-                               widestLabel(calibrateEmotionsLabel, cancelCalibrationLabel) +
-                               widestLabel(calibrateEyeTrackingLabel, cancelCalibrationLabel) +
-                               (3.0F * ui::spacing);
-    const float statusWidth = width - (4.0F * ui::padding) - buttonsWidth - ui::spacing;
-    const float barHeight =
-        std::max(minimumBarHeight, ui::textHeight(status(), statusWidth) + (2.0F * ui::padding));
+    const float infoWidth = std::max(ui::measure(libraryText()), ui::measure(timingsText()));
+    const float statusWidth = width - (4.0F * ui::padding) - infoWidth - ui::padding;
+    const float barHeight = std::max(
+        minimumBarHeight,
+        std::max(ui::textHeight(status(), statusWidth), 2.0F * ui::lineHeight) +
+            (2.0F * ui::padding)
+    );
 
+    const Rectangle header{
+        .x = ui::padding,
+        .y = ui::padding,
+        .width = width - (2.0F * ui::padding),
+        .height = tabHeight,
+    };
     const Rectangle bar{
         .x = ui::padding,
         .y = height - ui::padding - barHeight,
         .width = width - (2.0F * ui::padding),
         .height = barHeight,
     };
-    const float contentHeight = bar.y - (2.0F * ui::padding);
-    const Rectangle results{
-        .x = width - ui::padding - resultsWidth,
-        .y = ui::padding,
-        .width = resultsWidth,
+    const float contentTop = header.y + header.height + ui::spacing;
+    const float contentHeight = bar.y - ui::padding - contentTop;
+    const Rectangle panel{
+        .x = width - ui::padding - panelWidth,
+        .y = contentTop,
+        .width = panelWidth,
         .height = contentHeight,
     };
     const Rectangle camera{
         .x = ui::padding,
-        .y = ui::padding,
-        .width = results.x - (2.0F * ui::padding),
+        .y = contentTop,
+        .width = panel.x - (2.0F * ui::padding),
         .height = contentHeight,
     };
 
+    if (const auto chosen = ui::tabs(header, tabLabels, tab_, interactive);
+        chosen && *chosen != tab_)
+    {
+        selectTab(*chosen);
+    }
     drawCamera(camera);
-    drawResults(results, interactive);
-    drawBottomBar(bar, statusWidth, interactive);
+    drawPanel(panel, interactive);
+    drawBottomBar(bar);
     emotionOverlay_.draw(camera);
 
     if (eyeTrackingOverlay_.isVisible())
@@ -286,48 +419,125 @@ auto Harness::calibrating() const -> bool
     return eyeTrackingCalibration_->isRunning() || emotionCalibration_->isRunning();
 }
 
+auto Harness::libraryText() const -> std::string
+{
+    constexpr std::array<std::pair<ufeel::DetectionType, std::string_view>, 4> features{{
+        {ufeel::DetectionType::Emotions, "emotions"},
+        {ufeel::DetectionType::EyeTracking, "eye tracking"},
+        {ufeel::DetectionType::SpeechToText, "speech"},
+        {ufeel::DetectionType::HeartRate, "heart rate"},
+    }};
+
+    const ufeel::DetectionType supported = session_->supportedFeatures();
+    std::string names;
+    for (const auto& [feature, name] : features)
+    {
+        if (ufeel::hasAny(supported, feature))
+        {
+            names += (names.empty() ? "" : ", ") + std::string(name);
+        }
+    }
+    return "UFeel " + ufeel::nativeVersion() + " | " + (names.empty() ? "no feature" : names);
+}
+
+auto Harness::timingsText() const -> std::string
+{
+    return timing("emotions", snapshot_->emotionsTiming) + " | " +
+           timing("eye tracking", snapshot_->eyeTrackingTiming) + " | " +
+           timing("speech", snapshot_->speechToTextTiming) + " | " +
+           timing("heart rate", snapshot_->heartRateTiming);
+}
+
 void Harness::drawCamera(
     Rectangle bounds
 ) const
 {
-    constexpr float inset = 8.0F;
-
     ui::card(bounds, ui::color::cameraCard);
-    ui::title(
-        "Camera", {.x = bounds.x + ui::padding, .y = bounds.y + ui::padding}, ui::color::lightText
+    const Vector2 titlePosition{.x = bounds.x + ui::padding, .y = bounds.y + ui::padding};
+    ui::title("Camera", titlePosition, ui::color::lightText);
+
+    const std::string source = cameraSource();
+    const float sourceWidth = ui::measure(source);
+    ui::text(
+        source,
+        {.x = bounds.x + bounds.width - ui::padding - sourceWidth, .y = titlePosition.y},
+        sourceWidth + 1.0F,
+        ui::color::cameraSource
     );
 
     const float top = bounds.y + ui::padding + ui::lineHeight + ui::spacing;
     const Rectangle view{
-        .x = bounds.x + inset,
+        .x = bounds.x + cameraInset,
         .y = top,
-        .width = bounds.width - (2.0F * inset),
-        .height = bounds.y + bounds.height - inset - top,
+        .width = bounds.width - (2.0F * cameraInset),
+        .height = bounds.y + bounds.height - cameraInset - top,
     };
     ui::card(view, ui::color::cameraView);
-    camera_.draw(view);
+    const std::optional<Rectangle> frame = camera_.draw(view);
+    if (frame && snapshot_->emotions.face)
+    {
+        const ufeel::FaceBox& face = *snapshot_->emotions.face;
+        DrawRectangleLinesEx(
+            {.x = frame->x + (face.x * frame->width),
+             .y = frame->y + (face.y * frame->height),
+             .width = face.width * frame->width,
+             .height = face.height * frame->height},
+            2.0F,
+            ui::color::faceOutline
+        );
+    }
+}
+
+void Harness::drawPanel(
+    Rectangle bounds, bool interactive
+)
+{
+    if (interactive && CheckCollisionPointRec(GetMousePosition(), bounds))
+    {
+        panelScroll_ -= GetMouseWheelMove() * scrollStep;
+    }
+    panelScroll_ = ui::scrollbar(
+        {.x = bounds.x + bounds.width + ((ui::padding - scrollbarWidth) / 2.0F),
+         .y = bounds.y,
+         .width = scrollbarWidth,
+         .height = bounds.height},
+        panelScroll_,
+        panelHeight_,
+        interactive
+    );
+
+    const ui::Clip clip(bounds);
+    const Vector2 position{.x = bounds.x, .y = bounds.y - panelScroll_};
+    switch (tab_)
+    {
+    case 0:
+        panelHeight_ = drawDevicesTab(position, bounds.width, interactive);
+        break;
+    case 1:
+        panelHeight_ = drawEmotionsTab(position, bounds.width, interactive);
+        break;
+    case 2:
+        panelHeight_ = drawEyeTrackingTab(position, bounds.width, interactive);
+        break;
+    case 3:
+        panelHeight_ = drawSpeechTab(position, bounds.width, interactive);
+        break;
+    default:
+        panelHeight_ = drawHeartRateTab(position, bounds.width, interactive);
+        break;
+    }
 }
 
 void Harness::drawBottomBar(
-    Rectangle bounds, float statusWidth, bool interactive
-)
+    Rectangle bounds
+) const
 {
     ui::card(bounds);
 
-    const float buttonY = bounds.y + ((bounds.height - buttonHeight) / 2.0F);
-    float right = bounds.x + bounds.width - ui::padding;
-    const auto nextButton = [&right, buttonY](float width) -> Rectangle {
-        const Rectangle button{
-            .x = right - width, .y = buttonY, .width = width, .height = buttonHeight};
-        right = button.x - ui::spacing;
-        return button;
-    };
-    const Rectangle eyeTracking =
-        nextButton(widestLabel(calibrateEyeTrackingLabel, cancelCalibrationLabel));
-    const Rectangle emotions =
-        nextButton(widestLabel(calibrateEmotionsLabel, cancelCalibrationLabel));
-    const Rectangle reset = nextButton(widestLabel(resetEmotionsLabel, resetEmotionsLabel));
-    const Rectangle speech = nextButton(widestLabel(enableSpeechLabel, disableSpeechLabel));
+    const std::string library = libraryText();
+    const std::string timings = timingsText();
+    const float infoWidth = std::max(ui::measure(library), ui::measure(timings));
+    const float statusWidth = bounds.width - (3.0F * ui::padding) - infoWidth;
 
     const std::string_view text = status();
     ui::text(
@@ -339,42 +549,37 @@ void Harness::drawBottomBar(
         statusWidth
     );
 
-    const bool speechEnabled = session_->isSpeechToTextEnabled();
-    if (ui::button(
-            speech,
-            speechEnabled ? disableSpeechLabel : enableSpeechLabel,
-            interactive && !pendingSpeech_.valid()
-        ))
+    const float infoTop = bounds.y + ((bounds.height - (2.0F * ui::lineHeight)) / 2.0F);
+    const float right = bounds.x + bounds.width - ui::padding;
+    ui::text(
+        library,
+        {.x = right - ui::measure(library), .y = infoTop},
+        infoWidth + 1.0F,
+        ui::color::mutedText
+    );
+    ui::text(
+        timings,
+        {.x = right - ui::measure(timings), .y = infoTop + ui::lineHeight},
+        infoWidth + 1.0F,
+        ui::color::mutedText
+    );
+}
+
+void Harness::drawGazeMarker() const
+{
+    const ufeel::EyeTrackingResult& eyeTracking = snapshot_->eyeTracking;
+    if (!eyeTracking.isValid())
     {
-        pendingSpeech_ = session_->setSpeechToTextEnabled(!speechEnabled);
+        return;
     }
 
-    if (ui::button(
-            reset,
-            resetEmotionsLabel,
-            interactive && emotionCalibrated_ && !calibrating() && !pendingEmotionReset_.valid()
-        ))
-    {
-        resetEmotionCalibration();
-    }
-
-    const bool emotionRunning = emotionCalibration_->isRunning();
-    if (ui::button(
-            emotions,
-            emotionRunning ? cancelCalibrationLabel : calibrateEmotionsLabel,
-            interactive && !eyeTrackingCalibration_->isRunning()
-        ))
-    {
-        toggleEmotionCalibration();
-    }
-
-    if (ui::button(
-            eyeTracking,
-            eyeTrackingCalibration_->isRunning() ? cancelCalibrationLabel
-                                                 : calibrateEyeTrackingLabel,
-            interactive && !emotionRunning
-        ))
-    {
-        toggleEyeTrackingCalibration();
-    }
+    ui::marker(
+        {
+            .x = eyeTracking.estimatedX * static_cast<float>(GetScreenWidth()),
+            .y = eyeTracking.estimatedY * static_cast<float>(GetScreenHeight()),
+        },
+        markerRadius,
+        ui::color::gazeMarker,
+        ui::color::text
+    );
 }

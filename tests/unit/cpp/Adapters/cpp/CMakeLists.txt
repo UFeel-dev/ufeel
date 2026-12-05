@@ -16,6 +16,7 @@ add_executable(
     Model/TestEmotionResult.cpp
     Model/TestStatus.cpp
     Native/TestError.cpp
+    Native/TestLog.cpp
     Native/TestProcessor.cpp
     Native/TestVersion.cpp
     Pipeline/TestEyeTrackingSmoother.cpp

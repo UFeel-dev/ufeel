@@ -1,9 +1,13 @@
 add_executable(
     run_library_unit_tests
 
+    Utils/TestCameraList.cpp
+    Utils/TestCameraReader.cpp
     Utils/TestFrameChecker.cpp
     Utils/TestFrameFormat.cpp
+    Utils/TestLog.cpp
     Utils/TestProfileFile.cpp
+    Utils/TestVideoFileReader.cpp
 )
 
 if(NOT UFEEL_ENABLE_EMOTIONS AND NOT UFEEL_ENABLE_EYE_TRACKING AND
@@ -40,7 +44,9 @@ if(UFEEL_ENABLE_EYE_TRACKING)
         EyeTracking/TestEyeGazeDirection.cpp
         EyeTracking/TestEyeTrackingCalibrationModel.cpp
         EyeTracking/TestEyeTrackingDetector.cpp
-        EyeTracking/TestEyeTrackingKalmanFilter.cpp
+        EyeTracking/TestEyeTrackingDriftCorrection.cpp
+        EyeTracking/TestEyeTrackingFilter.cpp
+        EyeTracking/TestEyeTrackingGeometry.cpp
     )
 endif()
 
@@ -55,6 +61,7 @@ endif()
 if(UFEEL_ENABLE_HEART_RATE)
     target_sources(run_library_unit_tests PRIVATE
         HeartRate/TestHeartRateDetector.cpp
+        HeartRate/TestHeartRateMeasurement.cpp
         HeartRate/TestHeartRateSource.cpp
         HeartRate/TestSensorHeartRateSource.cpp
         HeartRate/TestWatchHeartRateSource.cpp

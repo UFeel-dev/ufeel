@@ -17,10 +17,16 @@ namespace UFeel.Interop
         internal static extern IntPtr ufeel_get_version();
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void ufeel_set_log_callback(NativeLogCallback? callback, IntPtr userData);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr ufeel_create(
             [MarshalAs(UnmanagedType.LPUTF8Str)] string modelDirectory,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string? speechModelPath,
             in NativeFrameSource frameSource);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ufeel_get_create_error();
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_get_supported_features(IntPtr processor, out int features);
@@ -30,6 +36,10 @@ namespace UFeel.Interop
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_set_speech_clear_delay(IntPtr processor, int milliseconds);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_set_speech_model(
+            IntPtr processor, [MarshalAs(UnmanagedType.LPUTF8Str)] string utf8SpeechModelPath);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void ufeel_destroy(IntPtr processor);
@@ -66,6 +76,19 @@ namespace UFeel.Interop
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_copy_frame_bgra(
             IntPtr processor, IntPtr destination, int destinationRowBytes, int width, int height);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_get_cameras_result(IntPtr processor, IntPtr result);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_select_camera(
+            IntPtr processor, [MarshalAs(UnmanagedType.LPUTF8Str)] string? utf8Id, int width, int height, int format);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ufeel_create_cameras_result();
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void ufeel_free_cameras_result(IntPtr result);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_update_emotions(IntPtr processor);
@@ -143,6 +166,12 @@ namespace UFeel.Interop
         internal static extern int ufeel_set_eye_tracking_head_weight(IntPtr processor, float weight);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_correct_eye_tracking_drift(IntPtr processor, float screenX, float screenY);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_reset_eye_tracking_drift_correction(IntPtr processor);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_get_eye_tracking_result(IntPtr processor, IntPtr result);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
@@ -204,6 +233,13 @@ namespace UFeel.Interop
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_update_heart_rate(IntPtr processor);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_get_heart_rate_variability(IntPtr processor, out float rmssdMilliseconds);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_set_heart_rate_pairing_code(
+            IntPtr processor, [MarshalAs(UnmanagedType.LPUTF8Str)] string? utf8Code);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_get_heart_rate_result(IntPtr processor, IntPtr result);
