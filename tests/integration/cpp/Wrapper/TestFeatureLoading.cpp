@@ -276,3 +276,38 @@ TEST(
         UFEEL_ENABLE_EYE_TRACKING != 0 ? UFEEL_STATUS_OK : UFEEL_STATUS_UNSUPPORTED_FEATURE
     );
 }
+
+TEST(
+    FeatureLoadingTest, RejectsVideoFileSourcesWithoutEmotionsOrEyeTracking
+)
+{
+    if (UFEEL_ENABLE_EMOTIONS != 0 || UFEEL_ENABLE_EYE_TRACKING != 0)
+    {
+        GTEST_SKIP();
+    }
+    const auto library = openLibrary();
+    ASSERT_NE(library, nullptr) << loadError();
+    const auto create = resolve<decltype(&ufeel_create)>(library, "ufeel_create");
+    const auto destroy = resolve<decltype(&ufeel_destroy)>(library, "ufeel_destroy");
+    const auto createError =
+        resolve<decltype(&ufeel_get_create_error)>(library, "ufeel_get_create_error");
+    ASSERT_NE(create, nullptr);
+    ASSERT_NE(destroy, nullptr);
+    ASSERT_NE(createError, nullptr);
+
+    const UFeelFrameSource videoFile{
+        .kind = UFEEL_FRAME_SOURCE_VIDEO_FILE,
+        .cameraIndex = 0,
+        .utf8VideoPath = "video.avi",
+        .loop = 0,
+    };
+    const std::unique_ptr<UFeelProcessor, decltype(destroy)> processor(
+        create(UFEEL_TEST_MODEL_DIR, nullptr, &videoFile), destroy
+    );
+
+    EXPECT_EQ(processor, nullptr);
+    EXPECT_STREQ(
+        createError(),
+        "Video file sources need emotions or eye tracking, which this build does not include"
+    );
+}
