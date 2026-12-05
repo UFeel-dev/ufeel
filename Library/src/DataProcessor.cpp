@@ -8,7 +8,9 @@
 #include "Utils/CameraList.hpp"
 #include "Utils/CameraReader.hpp"
 #include "Utils/FrameSource.hpp"
+#if UFEEL_ENABLE_EMOTIONS || UFEEL_ENABLE_EYE_TRACKING
 #include "Utils/VideoFileReader.hpp"
+#endif
 #if UFEEL_ENABLE_EYE_TRACKING
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
@@ -180,11 +182,17 @@ DataProcessor::DataProcessor(
         frameReader_ = [this](cv::Mat& frame) -> FrameRead { return camera_->read(frame); };
         break;
     case FrameSourceKind::VideoFile: {
+#if UFEEL_ENABLE_EMOTIONS || UFEEL_ENABLE_EYE_TRACKING
         auto reader = std::make_shared<VideoFileReader>(source.videoPath, source.loop);
         frameReader_ = [reader](cv::Mat& frame) -> FrameRead {
             return toFrameRead(reader->read(frame));
         };
         break;
+#else
+        throw std::invalid_argument(
+            "Video file sources need emotions or eye tracking, which this build does not include"
+        );
+#endif
     }
     case FrameSourceKind::External:
         externalFrames_ = true;

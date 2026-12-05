@@ -233,8 +233,11 @@ add_library(ufeel_detection_library STATIC
     $<$<PLATFORM_ID:Linux>:${LIBRARY_DIR}/src/Utils/CameraList.cpp>
     $<$<PLATFORM_ID:Windows>:${LIBRARY_DIR}/src/Utils/CameraListWindows.cpp>
     ${LIBRARY_DIR}/src/Utils/CameraReader.cpp
-    ${LIBRARY_DIR}/src/Utils/VideoFileReader.cpp
 )
+
+if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
+    target_sources(ufeel_detection_library PRIVATE ${LIBRARY_DIR}/src/Utils/VideoFileReader.cpp)
+endif()
 
 set(UFEEL_FEATURE_TARGETS)
 if(UFEEL_ENABLE_EMOTIONS)
