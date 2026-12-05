@@ -2,15 +2,6 @@
 
 namespace UFeel
 {
-    public enum SpeechToTextStatus
-    {
-        InternalError = 0,
-        UnsupportedFeature = 2,
-        Disabled = 3,
-        Valid = 7,
-        NoSpeech = 8,
-    }
-
     /// <summary>The native side clears the text 3 s after the last recognized speech.</summary>
     public readonly struct SpeechToTextResult
     {
