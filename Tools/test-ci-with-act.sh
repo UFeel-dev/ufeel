@@ -95,17 +95,21 @@ printf '{ "ref": "refs/heads/release" }\n' >"$push_event"
 
 status=0
 for job in "${jobs[@]}"; do
-    act_job="$job"
-    if [[ "$job" == release ]]; then
-        act_job=linux
-        event=push
-        event_file="$push_event"
-        step "Running the CI job '$job' with act (push to release, Linux package only, nothing published)"
-    else
-        event=pull_request
-        event_file="$pull_request_event"
-        step "Running the CI job '$job' with act (pull_request to main)"
-    fi
+    case "$job" in
+        release)
+            act_job=linux
+            event=push
+            event_file="$push_event"
+            step "Running the CI job '$job' with act (push to release, Linux package only, nothing published)"
+            ;;
+        *)
+            act_job="$job"
+            [[ "$job" == build ]] && act_job=linux
+            event=pull_request
+            event_file="$pull_request_event"
+            step "Running the CI job '$job' with act (pull_request to main)"
+            ;;
+    esac
     job_status=0
     (
         cd "$COPY_DIR"
