@@ -2,7 +2,7 @@
 
 UFEEL native library is licensed under the Apache License 2.0 (see [LICENSE](LICENSE), Copyright 2026 augustin-grosnon).
 
-This file lists the third-party components distributed with or linked by the library, with their licenses. License files are in `licenses/` in a package. In the repository, they are in the submodules and `3rdparty/common/`, and `build-deps.sh` installs those of the dependencies it builds in `.cache/deps`.
+This file lists the third-party components distributed with or linked by the library, with their licenses. License files are in `licenses/` in a package. In the repository, they are in the submodules and `3rdparty/`, and `build-deps.sh` installs those of the dependencies it builds in `.cache/deps`.
 
 ## Libraries
 

@@ -8,5 +8,5 @@ CompileFlags:
   CompilationDatabase: "build"
   Add:
     - "-ILibrary/include"
-    - "-I3rdparty/common/cpr/include"
-    - "-I3rdparty/common/json/include"
+    - "-I3rdparty/cpr/include"
+    - "-I3rdparty/json/include"
