@@ -2,35 +2,9 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 
 namespace UFeel
 {
-    [SuppressMessage("Design", "CA1027", Justification = "Values mirror UFeelEmotionsStatus in ufeel.h.")]
-    public enum EmotionStatus
-    {
-        InternalError = 0,
-        InvalidProcessor = 1,
-        UnsupportedFeature = 2,
-        FrameUnavailable = 4,
-        FaceUnavailable = 5,
-        Calibrating = 6,
-        Valid = 7,
-        NoEmotion = 8,
-    }
-
-    public enum EmotionType
-    {
-        None,
-        Angry,
-        Disgusted,
-        Fearful,
-        Happy,
-        Neutral,
-        Sad,
-        Surprised,
-    }
-
     public readonly struct EmotionResult
     {
         private static readonly IReadOnlyDictionary<string, float> NoScores =
@@ -75,10 +49,10 @@ namespace UFeel
 
         public static EmotionType Parse(string label)
         {
-            return label.Length > 0 && char.IsLetter(label[0]) &&
-                Enum.TryParse(label, true, out EmotionType type) && type != EmotionType.None
-                ? type
-                : EmotionType.None;
+            if (label.Length == 0 || !char.IsLetter(label[0]))
+                return EmotionType.None;
+
+            return Enum.TryParse(label, true, out EmotionType type) ? type : EmotionType.None;
         }
 
         private static EmotionType? FindDominant(IReadOnlyDictionary<string, float> scores)

@@ -15,6 +15,6 @@ internal static class NativeLibraryLoader
             typeof(UFeelProcessor).Assembly,
             (name, _, _) => string.Equals(name, LibraryName, StringComparison.Ordinal)
                 ? NativeLibrary.Load(fullPath)
-                : IntPtr.Zero);
+                : nint.Zero);
     }
 }
