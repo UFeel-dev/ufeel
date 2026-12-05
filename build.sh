@@ -2,7 +2,26 @@
 
 set -euo pipefail
 
-readonly ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+case "$OSTYPE" in
+    msys* | cygwin*)
+        readonly PLATFORM=windows
+        readonly ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -W)"
+        readonly C_COMPILER="clang-cl"
+        readonly CXX_COMPILER="clang-cl"
+        readonly WRAPPER_LIBRARY="ufeel_wrapper.dll"
+        readonly PACKAGE_LIBRARY_DIR="."
+        readonly LIBRARY_PATH_VARIABLE="PATH"
+        ;;
+    *)
+        readonly PLATFORM=linux
+        readonly ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+        readonly C_COMPILER="clang-22"
+        readonly CXX_COMPILER="clang++-22"
+        readonly WRAPPER_LIBRARY="libufeel_wrapper.so"
+        readonly PACKAGE_LIBRARY_DIR="dependencies"
+        readonly LIBRARY_PATH_VARIABLE="LD_LIBRARY_PATH"
+        ;;
+esac
 readonly BUILD_ROOT="${ROOT_DIR}/build"
 readonly PACKAGE_ROOT="${ROOT_DIR}/package"
 readonly CACHE_ROOT="${ROOT_DIR}/.cache"
@@ -11,8 +30,6 @@ readonly CSHARP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/csharp/UF
 readonly CPP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/cpp"
 readonly CSHARP_TESTS_PROJECT="${ROOT_DIR}/tests/unit/csharp/UFeel.Core.Tests"
 readonly GENERATOR="Ninja"
-readonly C_COMPILER="clang-22"
-readonly CXX_COMPILER="clang++-22"
 readonly FEATURES=(emotions eye-tracking speech-to-text heart-rate)
 
 configuration="Release"
@@ -286,14 +303,14 @@ require_built()
 {
     local directory="$1"
     require_configured "$directory"
-    [[ -f "$directory/Wrapper/libufeel_wrapper.so" ]] ||
+    [[ -f "$directory/Wrapper/$WRAPPER_LIBRARY" ]] ||
         error "$directory is not built, run './build.sh build --config ${2:-$configuration}'"
 }
 
 require_package()
 {
     local directory="$1"
-    [[ -f "$directory/libufeel_wrapper.so" ]] ||
+    [[ -f "$directory/$WRAPPER_LIBRARY" ]] ||
         error "$directory is not packaged, run './build.sh all --config ${2:-$configuration}'"
 }
 
@@ -305,25 +322,34 @@ feature_options()
     done
 }
 
+library_path()
+{
+    local path
+    local -a existing=()
+    for path in "$@"; do
+        [[ -d "$path" ]] || continue
+        [[ "$PLATFORM" == windows ]] && path="$(cygpath -u "$path")"
+        existing+=("$path")
+    done
+    [[ -n "${!LIBRARY_PATH_VARIABLE:-}" ]] && existing+=("${!LIBRARY_PATH_VARIABLE}")
+    (IFS=:; printf '%s' "${existing[*]}")
+}
+
 runtime_path()
 {
     local package_directory="${1:-}"
-    local -a paths=()
     if [[ -n "$package_directory" ]]; then
-        paths+=("$package_directory/dependencies")
+        library_path "$package_directory/$PACKAGE_LIBRARY_DIR"
+    elif [[ "$PLATFORM" == windows ]]; then
+        library_path \
+            "$ROOT_DIR/3rdparty/windows/opencv/bin" \
+            "$ROOT_DIR/3rdparty/windows/vosk/bin" \
+            "$(dependencies_prefix)/bin"
     else
-        paths+=(
-            "$ROOT_DIR/3rdparty/linux/opencv/lib"
+        library_path \
+            "$ROOT_DIR/3rdparty/linux/opencv/lib" \
             "$(dependencies_prefix)/lib"
-        )
     fi
-    local path
-    local -a existing=()
-    for path in "${paths[@]}"; do
-        [[ -d "$path" ]] && existing+=("$path")
-    done
-    [[ -n "${LD_LIBRARY_PATH:-}" ]] && existing+=("$LD_LIBRARY_PATH")
-    (IFS=:; printf '%s' "${existing[*]}")
 }
 
 run()
@@ -436,6 +462,7 @@ test_harness()
     if [[ -n "$video_path" ]]; then
         [[ -e "$video_path" || "$video_path" == *%* ]] || error "video file not found: $video_path"
         video_path="$(realpath -m "$video_path")"
+        [[ "$PLATFORM" == windows ]] && video_path="$(cygpath -m "$video_path")"
     fi
 
     [[ -f "$(build_dir "$configuration")/build.ninja" ]] || configure
@@ -455,8 +482,8 @@ csharp_test_harness()
     run dotnet build "$CSHARP_TEST_HARNESS_PROJECT" \
         --configuration "$configuration"
 
-    run_with_environment UFEEL_PACKAGE_PATH "$package_directory/libufeel_wrapper.so" \
-        env LD_LIBRARY_PATH="$(runtime_path "$package_directory")" UFEEL_VIDEO_PATH="$video_path" \
+    run_with_environment UFEEL_PACKAGE_PATH "$package_directory/$WRAPPER_LIBRARY" \
+        env "$LIBRARY_PATH_VARIABLE=$(runtime_path "$package_directory")" UFEEL_VIDEO_PATH="$video_path" \
         dotnet run \
             --project "$CSHARP_TEST_HARNESS_PROJECT" \
             --configuration "$configuration" \
@@ -473,7 +500,6 @@ test_csharp()
     package
 
     run_with_environment UFEEL_PACKAGE_DIR "$package_directory" \
-        env LD_LIBRARY_PATH="$package_directory:$(runtime_path "$package_directory")" \
         dotnet test "$CSHARP_TESTS_PROJECT" --configuration "$configuration"
 }
 
@@ -491,7 +517,8 @@ cpp_test_harness()
         "-DUFEEL_PACKAGE_DIR=$package_directory" \
         "${launcher[@]}"
     run cmake --build "$directory" --parallel
-    run_with_environment UFEEL_VIDEO_PATH "$video_path" "$directory/ufeel_test_harness"
+    run_with_environment UFEEL_VIDEO_PATH "$video_path" \
+        env "$LIBRARY_PATH_VARIABLE=$(runtime_path "$package_directory")" "$directory/ufeel_test_harness"
 }
 
 configure_test_build()
@@ -511,7 +538,7 @@ run_native_tests()
     local directory="$BUILD_ROOT/tests"
     configure_test_build "$directory"
     build "$directory"
-    run_with_environment LD_LIBRARY_PATH "$(runtime_path)" \
+    run_with_environment "$LIBRARY_PATH_VARIABLE" "$(runtime_path)" \
         ctest --test-dir "$directory" --output-on-failure "$@" \
         --parallel "$(nproc --ignore=1)"
 }
@@ -548,7 +575,7 @@ run_native_tests_with_coverage()
     build "$directory"
     rm -f "$directory"/coverage-*.profraw
     run_with_environment LLVM_PROFILE_FILE "$directory/coverage-%p.profraw" \
-        env LD_LIBRARY_PATH="$(runtime_path)" \
+        env "$LIBRARY_PATH_VARIABLE=$(runtime_path)" \
         ctest --test-dir "$directory" --output-on-failure \
         --parallel "$(nproc --ignore=1)"
     local profdata
@@ -593,7 +620,7 @@ test_feature_matrix()
             "${options[@]}"
         run cmake --build "$directory" --parallel
         run cmake --install "$directory" --prefix "$destination"
-        run_with_environment LD_LIBRARY_PATH "$(runtime_path "$destination")" \
+        run_with_environment "$LIBRARY_PATH_VARIABLE" "$(runtime_path "$destination")" \
             ctest --test-dir "$directory" --label-exclude '^hardware$' --output-on-failure \
             --parallel "$(nproc --ignore=1)"
     done
@@ -611,7 +638,7 @@ test_sanitizers()
         -DUFEEL_ENABLE_SANITIZERS=ON \
         "${options[@]}"
     build "$directory"
-    run_with_environment LD_LIBRARY_PATH "$(runtime_path)" \
+    run_with_environment "$LIBRARY_PATH_VARIABLE" "$(runtime_path)" \
         env ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1 \
         UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
         "LSAN_OPTIONS=suppressions=$ROOT_DIR/tests/sanitizers/lsan.supp" \

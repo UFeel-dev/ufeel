@@ -8,7 +8,14 @@ endif()
 
 project(ufeel_detection_library VERSION "${CMAKE_MATCH_1}" LANGUAGES CXX)
 
-add_link_options("-Wl,--disable-new-dtags")
+if(WIN32)
+    set(UFEEL_PLATFORM windows)
+    # The prebuilt Windows dependencies use the release C runtime, which every configuration must share.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+else()
+    set(UFEEL_PLATFORM linux)
+    add_link_options("-Wl,--disable-new-dtags")
+endif()
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -63,7 +70,8 @@ if(ENABLE_CLANG_TIDY)
     endif()
 endif()
 
-set(THIRDPARTY_DIR "${CMAKE_SOURCE_DIR}/3rdparty/linux")
+set(THIRDPARTY_DIR "${CMAKE_SOURCE_DIR}/3rdparty/${UFEEL_PLATFORM}")
+set(SUBMODULES_DIR "${CMAKE_SOURCE_DIR}/3rdparty/linux")
 set(LIBRARY_DIR "${CMAKE_SOURCE_DIR}/Library")
 set(WRAPPER_DIR "${CMAKE_SOURCE_DIR}/Wrapper")
 set(MODELS_DIR "${CMAKE_SOURCE_DIR}/models")
@@ -111,71 +119,105 @@ if(UFEEL_ENABLE_HEART_RATE)
     find_package(Threads REQUIRED)
     find_package(CURL CONFIG REQUIRED PATHS "${UFEEL_DEPS_PREFIX}" NO_DEFAULT_PATH)
     include("${UFEEL_DEPS_PREFIX}/lib/cmake/cpr/cprTargets.cmake")
-    set(UFEEL_DBUS_LIBRARY "${UFEEL_DEPS_PREFIX}/lib/libdbus-1.a")
-    if(NOT EXISTS "${UFEEL_DBUS_LIBRARY}")
-        message(FATAL_ERROR "${UFEEL_DBUS_LIBRARY} is missing. Run ./build.sh deps, or configure through ./build.sh")
+    if(NOT WIN32)
+        set(UFEEL_DBUS_LIBRARY "${UFEEL_DEPS_PREFIX}/lib/libdbus-1.a")
+        if(NOT EXISTS "${UFEEL_DBUS_LIBRARY}")
+            message(FATAL_ERROR "${UFEEL_DBUS_LIBRARY} is missing. Run ./build.sh deps, or configure through ./build.sh")
+        endif()
+        add_library(ufeel_dbus STATIC IMPORTED)
+        set_target_properties(ufeel_dbus PROPERTIES
+            IMPORTED_LOCATION "${UFEEL_DBUS_LIBRARY}"
+            INTERFACE_INCLUDE_DIRECTORIES "${UFEEL_DEPS_PREFIX}/include/dbus-1.0;${UFEEL_DEPS_PREFIX}/lib/dbus-1.0/include"
+            INTERFACE_COMPILE_DEFINITIONS DBUS_STATIC_BUILD
+            INTERFACE_LINK_LIBRARIES Threads::Threads
+        )
     endif()
-    add_library(ufeel_dbus STATIC IMPORTED)
-    set_target_properties(ufeel_dbus PROPERTIES
-        IMPORTED_LOCATION "${UFEEL_DBUS_LIBRARY}"
-        INTERFACE_INCLUDE_DIRECTORIES "${UFEEL_DEPS_PREFIX}/include/dbus-1.0;${UFEEL_DEPS_PREFIX}/lib/dbus-1.0/include"
-        INTERFACE_COMPILE_DEFINITIONS DBUS_STATIC_BUILD
-        INTERFACE_LINK_LIBRARIES Threads::Threads
-    )
 endif()
 
-find_program(PATCHELF_EXECUTABLE NAMES patchelf REQUIRED)
+if(NOT WIN32)
+    find_program(PATCHELF_EXECUTABLE NAMES patchelf REQUIRED)
+endif()
 
-if(UFEEL_ENABLE_SPEECH_TO_TEXT)
+if(UFEEL_ENABLE_SPEECH_TO_TEXT AND NOT WIN32)
     find_path(PULSEAUDIO_INCLUDE_DIR pulse/pulseaudio.h REQUIRED)
     find_library(PULSEAUDIO_LIBRARY pulse REQUIRED)
     file(REAL_PATH "${PORTAUDIO_DIR}/lib/libportaudio.so.2" PORTAUDIO_LIBRARY_FILE)
 endif()
 
-set(OPENCV_LIBRARIES
-    "${OPENCV_DIR}/lib/libopencv_core.so"
-    "${OPENCV_DIR}/lib/libopencv_imgproc.so"
-    "${OPENCV_DIR}/lib/libopencv_imgcodecs.so"
-    "${OPENCV_DIR}/lib/libopencv_dnn.so"
-    "${OPENCV_DIR}/lib/libopencv_objdetect.so"
-    "${OPENCV_DIR}/lib/libopencv_videoio.so"
-)
+if(WIN32)
+    set(OPENCV_LIBRARIES "${OPENCV_DIR}/lib/opencv_world481.lib")
+    set(OPENCV_CORE_LIBRARIES "${OPENCV_LIBRARIES}")
+    file(GLOB OPENCV_RUNTIME_LIBRARIES CONFIGURE_DEPENDS "${OPENCV_DIR}/bin/*.dll")
 
-file(GLOB_RECURSE TFLITE_DEPENDENCY_LIBRARIES
-    CONFIGURE_DEPENDS
-    "${TFLITE_DIR}/lib/deps/*.a"
-)
+    file(GLOB_RECURSE TFLITE_DEPENDENCY_LIBRARIES
+        CONFIGURE_DEPENDS
+        "${TFLITE_DIR}/lib/deps/*.lib"
+    )
+    set(TFLITE_STATIC_LIBRARIES
+        "${TFLITE_DIR}/lib/tensorflow-lite.lib"
+        ${TFLITE_DEPENDENCY_LIBRARIES}
+    )
 
-set(TFLITE_STATIC_LIBRARIES
-    "${TFLITE_DIR}/lib/libtensorflow-lite.a"
-    ${TFLITE_DEPENDENCY_LIBRARIES}
-)
+    set(VOSK_LIBRARIES "${VOSK_DIR}/lib/libvosk.lib")
+    file(GLOB VOSK_RUNTIME_LIBRARIES CONFIGURE_DEPENDS "${VOSK_DIR}/bin/*.dll")
 
-set(VOSK_KALDI_LIBRARIES
-    "${VOSK_DIR}/lib/kaldi/online2/kaldi-online2.a"
-    "${VOSK_DIR}/lib/kaldi/decoder/kaldi-decoder.a"
-    "${VOSK_DIR}/lib/kaldi/ivector/kaldi-ivector.a"
-    "${VOSK_DIR}/lib/kaldi/gmm/kaldi-gmm.a"
-    "${VOSK_DIR}/lib/kaldi/tree/kaldi-tree.a"
-    "${VOSK_DIR}/lib/kaldi/feat/kaldi-feat.a"
-    "${VOSK_DIR}/lib/kaldi/lat/kaldi-lat.a"
-    "${VOSK_DIR}/lib/kaldi/lm/kaldi-lm.a"
-    "${VOSK_DIR}/lib/kaldi/rnnlm/kaldi-rnnlm.a"
-    "${VOSK_DIR}/lib/kaldi/hmm/kaldi-hmm.a"
-    "${VOSK_DIR}/lib/kaldi/nnet3/kaldi-nnet3.a"
-    "${VOSK_DIR}/lib/kaldi/transform/kaldi-transform.a"
-    "${VOSK_DIR}/lib/kaldi/cudamatrix/kaldi-cudamatrix.a"
-    "${VOSK_DIR}/lib/kaldi/matrix/kaldi-matrix.a"
-    "${VOSK_DIR}/lib/kaldi/fstext/kaldi-fstext.a"
-    "${VOSK_DIR}/lib/kaldi/util/kaldi-util.a"
-    "${VOSK_DIR}/lib/kaldi/base/kaldi-base.a"
-    "${VOSK_DIR}/lib/openfst/libfst.a"
-    "${VOSK_DIR}/lib/openfst/libfstngram.a"
-    "${VOSK_DIR}/lib/openblas/liblapack.a"
-    "${VOSK_DIR}/lib/openblas/libf2c.a"
-    "${VOSK_DIR}/lib/openblas/libblas.a"
-    "${VOSK_DIR}/lib/openblas/libopenblas-r0.3.20.a"
-)
+    set(PORTAUDIO_LIBRARY "${PORTAUDIO_DIR}/lib/portaudio.lib")
+    set(PORTAUDIO_RUNTIME_LIBRARY "${PORTAUDIO_DIR}/bin/portaudio.dll")
+else()
+    set(OPENCV_LIBRARIES
+        "${OPENCV_DIR}/lib/libopencv_core.so"
+        "${OPENCV_DIR}/lib/libopencv_imgproc.so"
+        "${OPENCV_DIR}/lib/libopencv_imgcodecs.so"
+        "${OPENCV_DIR}/lib/libopencv_dnn.so"
+        "${OPENCV_DIR}/lib/libopencv_objdetect.so"
+        "${OPENCV_DIR}/lib/libopencv_videoio.so"
+    )
+    set(OPENCV_CORE_LIBRARIES
+        "${OPENCV_DIR}/lib/libopencv_core.so"
+        "${OPENCV_DIR}/lib/libopencv_videoio.so"
+        "${OPENCV_DIR}/lib/libopencv_imgproc.so"
+    )
+
+    file(GLOB_RECURSE TFLITE_DEPENDENCY_LIBRARIES
+        CONFIGURE_DEPENDS
+        "${TFLITE_DIR}/lib/deps/*.a"
+    )
+    set(TFLITE_STATIC_LIBRARIES
+        "${TFLITE_DIR}/lib/libtensorflow-lite.a"
+        ${TFLITE_DEPENDENCY_LIBRARIES}
+    )
+
+    set(VOSK_LIBRARIES
+        "-Wl,--start-group"
+        "${VOSK_DIR}/lib/libvosk.a"
+        "${VOSK_DIR}/lib/kaldi/online2/kaldi-online2.a"
+        "${VOSK_DIR}/lib/kaldi/decoder/kaldi-decoder.a"
+        "${VOSK_DIR}/lib/kaldi/ivector/kaldi-ivector.a"
+        "${VOSK_DIR}/lib/kaldi/gmm/kaldi-gmm.a"
+        "${VOSK_DIR}/lib/kaldi/tree/kaldi-tree.a"
+        "${VOSK_DIR}/lib/kaldi/feat/kaldi-feat.a"
+        "${VOSK_DIR}/lib/kaldi/lat/kaldi-lat.a"
+        "${VOSK_DIR}/lib/kaldi/lm/kaldi-lm.a"
+        "${VOSK_DIR}/lib/kaldi/rnnlm/kaldi-rnnlm.a"
+        "${VOSK_DIR}/lib/kaldi/hmm/kaldi-hmm.a"
+        "${VOSK_DIR}/lib/kaldi/nnet3/kaldi-nnet3.a"
+        "${VOSK_DIR}/lib/kaldi/transform/kaldi-transform.a"
+        "${VOSK_DIR}/lib/kaldi/cudamatrix/kaldi-cudamatrix.a"
+        "${VOSK_DIR}/lib/kaldi/matrix/kaldi-matrix.a"
+        "${VOSK_DIR}/lib/kaldi/fstext/kaldi-fstext.a"
+        "${VOSK_DIR}/lib/kaldi/util/kaldi-util.a"
+        "${VOSK_DIR}/lib/kaldi/base/kaldi-base.a"
+        "${VOSK_DIR}/lib/openfst/libfst.a"
+        "${VOSK_DIR}/lib/openfst/libfstngram.a"
+        "${VOSK_DIR}/lib/openblas/liblapack.a"
+        "${VOSK_DIR}/lib/openblas/libf2c.a"
+        "${VOSK_DIR}/lib/openblas/libblas.a"
+        "${VOSK_DIR}/lib/openblas/libopenblas-r0.3.20.a"
+        "-Wl,--end-group"
+    )
+
+    set(PORTAUDIO_LIBRARY "${PORTAUDIO_DIR}/lib/libportaudio.so")
+endif()
 
 add_library(ufeel_log STATIC
     ${LIBRARY_DIR}/src/Utils/Log.cpp
@@ -218,7 +260,7 @@ endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     add_library(ufeel_feature_speech_to_text STATIC
         ${LIBRARY_DIR}/src/SpeechToText/AudioCapture.cpp
-        ${LIBRARY_DIR}/src/SpeechToText/PulseSources.cpp
+        $<$<PLATFORM_ID:Linux>:${LIBRARY_DIR}/src/SpeechToText/PulseSources.cpp>
         ${LIBRARY_DIR}/src/SpeechToText/SpeechRecognizer.cpp
         ${LIBRARY_DIR}/src/SpeechToText/SpeechToTextDetector.cpp
     )
@@ -237,7 +279,8 @@ endif()
 
 add_library(ufeel_detection_library STATIC
     ${LIBRARY_DIR}/src/DataProcessor.cpp
-    ${LIBRARY_DIR}/src/Utils/CameraList.cpp
+    $<$<PLATFORM_ID:Linux>:${LIBRARY_DIR}/src/Utils/CameraList.cpp>
+    $<$<PLATFORM_ID:Windows>:${LIBRARY_DIR}/src/Utils/CameraListWindows.cpp>
     ${LIBRARY_DIR}/src/Utils/CameraReader.cpp
     ${LIBRARY_DIR}/src/Utils/VideoFileReader.cpp
 )
@@ -288,15 +331,17 @@ target_include_directories(ufeel_detection_library
 
 target_link_libraries(ufeel_detection_library
     PUBLIC
-        "${OPENCV_DIR}/lib/libopencv_core.so"
-        "${OPENCV_DIR}/lib/libopencv_videoio.so"
-        "${OPENCV_DIR}/lib/libopencv_imgproc.so"
+        ${OPENCV_CORE_LIBRARIES}
         ufeel_log
         $<$<BOOL:${UFEEL_ENABLE_EMOTIONS}>:ufeel_feature_emotions>
         $<$<BOOL:${UFEEL_ENABLE_EYE_TRACKING}>:ufeel_feature_eye_tracking>
         $<$<BOOL:${UFEEL_ENABLE_SPEECH_TO_TEXT}>:ufeel_feature_speech_to_text>
         $<$<BOOL:${UFEEL_ENABLE_HEART_RATE}>:ufeel_feature_heart_rate>
 )
+
+if(WIN32)
+    target_link_libraries(ufeel_detection_library PRIVATE mf mfplat mfuuid ole32)
+endif()
 
 add_library(ufeel_feature_flags INTERFACE)
 
@@ -324,15 +369,13 @@ endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     target_link_libraries(ufeel_feature_speech_to_text
         PUBLIC
-            "-Wl,--start-group"
-            "${VOSK_DIR}/lib/libvosk.a"
-            ${VOSK_KALDI_LIBRARIES}
-            "-Wl,--end-group"
-            "${PORTAUDIO_DIR}/lib/libportaudio.so"
-        PRIVATE
-            "${PULSEAUDIO_LIBRARY}"
+            ${VOSK_LIBRARIES}
+            "${PORTAUDIO_LIBRARY}"
     )
-    target_include_directories(ufeel_feature_speech_to_text SYSTEM PRIVATE "${PULSEAUDIO_INCLUDE_DIR}")
+    if(NOT WIN32)
+        target_link_libraries(ufeel_feature_speech_to_text PRIVATE "${PULSEAUDIO_LIBRARY}")
+        target_include_directories(ufeel_feature_speech_to_text SYSTEM PRIVATE "${PULSEAUDIO_INCLUDE_DIR}")
+    endif()
 endif()
 
 if(UFEEL_ENABLE_HEART_RATE)
@@ -341,7 +384,10 @@ if(UFEEL_ENABLE_HEART_RATE)
             cpr::cpr
     )
     target_compile_definitions(ufeel_feature_heart_rate PUBLIC UFEEL_HAS_BLUEZ=$<PLATFORM_ID:Linux>)
-    target_link_libraries(ufeel_feature_heart_rate PRIVATE $<$<PLATFORM_ID:Linux>:ufeel_dbus>)
+    target_link_libraries(ufeel_feature_heart_rate PRIVATE
+        $<$<PLATFORM_ID:Linux>:ufeel_dbus>
+        $<$<PLATFORM_ID:Windows>:ws2_32>
+    )
 endif()
 
 option(UFEEL_ENABLE_COVERAGE "Enable LLVM source-based coverage" OFF)
@@ -392,81 +438,88 @@ if(CLANG_TIDY_COMMAND)
     )
 endif()
 
-install(
-    FILES
-        "${OPENCV_DIR}/lib/libopencv_core.so.4.8.1"
-    RENAME libopencv_core.so.408
-    DESTINATION dependencies
-)
-install(
-    FILES
-        "${OPENCV_DIR}/lib/libopencv_videoio.so.4.8.1"
-    RENAME libopencv_videoio.so.408
-    DESTINATION dependencies
-)
-install(
-    FILES
-        "${OPENCV_DIR}/lib/libopencv_imgproc.so.4.8.1"
-    RENAME libopencv_imgproc.so.408
-    DESTINATION dependencies
-)
-install(
-    FILES
-        "${OPENCV_DIR}/lib/libopencv_imgcodecs.so.4.8.1"
-    RENAME libopencv_imgcodecs.so.408
-    DESTINATION dependencies
-)
+if(WIN32)
+    install(FILES ${OPENCV_RUNTIME_LIBRARIES} DESTINATION .)
+    if(UFEEL_ENABLE_SPEECH_TO_TEXT)
+        install(FILES ${VOSK_RUNTIME_LIBRARIES} "${PORTAUDIO_RUNTIME_LIBRARY}" DESTINATION .)
+    endif()
+else()
+    install(
+        FILES
+            "${OPENCV_DIR}/lib/libopencv_core.so.4.8.1"
+        RENAME libopencv_core.so.408
+        DESTINATION dependencies
+    )
+    install(
+        FILES
+            "${OPENCV_DIR}/lib/libopencv_videoio.so.4.8.1"
+        RENAME libopencv_videoio.so.408
+        DESTINATION dependencies
+    )
+    install(
+        FILES
+            "${OPENCV_DIR}/lib/libopencv_imgproc.so.4.8.1"
+        RENAME libopencv_imgproc.so.408
+        DESTINATION dependencies
+    )
+    install(
+        FILES
+            "${OPENCV_DIR}/lib/libopencv_imgcodecs.so.4.8.1"
+        RENAME libopencv_imgcodecs.so.408
+        DESTINATION dependencies
+    )
 
-if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
-    install(
-        FILES
-            "${OPENCV_DIR}/lib/libopencv_dnn.so.4.8.1"
-        RENAME libopencv_dnn.so.408
-        DESTINATION dependencies
+    if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
+        install(
+            FILES
+                "${OPENCV_DIR}/lib/libopencv_dnn.so.4.8.1"
+            RENAME libopencv_dnn.so.408
+            DESTINATION dependencies
+        )
+        install(
+            FILES
+                "${OPENCV_DIR}/lib/libopencv_objdetect.so.4.8.1"
+            RENAME libopencv_objdetect.so.408
+            DESTINATION dependencies
+        )
+        install(
+            FILES
+                "${OPENCV_DIR}/lib/libopencv_calib3d.so.4.8.1"
+            RENAME libopencv_calib3d.so.408
+            DESTINATION dependencies
+        )
+        install(
+            FILES
+                "${OPENCV_DIR}/lib/libopencv_features2d.so.4.8.1"
+            RENAME libopencv_features2d.so.408
+            DESTINATION dependencies
+        )
+        install(
+            FILES
+                "${OPENCV_DIR}/lib/libopencv_flann.so.4.8.1"
+            RENAME libopencv_flann.so.408
+            DESTINATION dependencies
+        )
+    endif()
+
+    if(UFEEL_ENABLE_SPEECH_TO_TEXT)
+        install(
+            FILES "${PORTAUDIO_LIBRARY_FILE}"
+            RENAME libportaudio.so.2
+            DESTINATION dependencies
+        )
+    endif()
+
+    configure_file(
+        "${CMAKE_SOURCE_DIR}/cmake/ConfigureDependencies.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/ConfigureDependencies.cmake"
+        @ONLY
     )
+
     install(
-        FILES
-            "${OPENCV_DIR}/lib/libopencv_objdetect.so.4.8.1"
-        RENAME libopencv_objdetect.so.408
-        DESTINATION dependencies
-    )
-    install(
-        FILES
-            "${OPENCV_DIR}/lib/libopencv_calib3d.so.4.8.1"
-        RENAME libopencv_calib3d.so.408
-        DESTINATION dependencies
-    )
-    install(
-        FILES
-            "${OPENCV_DIR}/lib/libopencv_features2d.so.4.8.1"
-        RENAME libopencv_features2d.so.408
-        DESTINATION dependencies
-    )
-    install(
-        FILES
-            "${OPENCV_DIR}/lib/libopencv_flann.so.4.8.1"
-        RENAME libopencv_flann.so.408
-        DESTINATION dependencies
+        SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/ConfigureDependencies.cmake"
     )
 endif()
-
-if(UFEEL_ENABLE_SPEECH_TO_TEXT)
-    install(
-        FILES "${PORTAUDIO_LIBRARY_FILE}"
-        RENAME libportaudio.so.2
-        DESTINATION dependencies
-    )
-endif()
-
-configure_file(
-    "${CMAKE_SOURCE_DIR}/cmake/ConfigureDependencies.cmake.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/ConfigureDependencies.cmake"
-    @ONLY
-)
-
-install(
-    SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/ConfigureDependencies.cmake"
-)
 
 if(UFEEL_ENABLE_EMOTIONS)
     install(DIRECTORY "${MODELS_DIR}/Emotions/" DESTINATION models/Emotions)
@@ -499,12 +552,14 @@ if(UFEEL_ENABLE_EYE_TRACKING)
 endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     install(DIRECTORY "${VOSK_DIR}/share/licenses/" DESTINATION licenses)
-    install(FILES "${THIRDPARTY_DIR}/portaudio/LICENSE.txt" DESTINATION licenses/portaudio)
+    install(FILES "${SUBMODULES_DIR}/portaudio/LICENSE.txt" DESTINATION licenses/portaudio)
 endif()
 if(UFEEL_ENABLE_HEART_RATE)
-    install(FILES "${THIRDPARTY_DIR}/cpr/LICENSE" DESTINATION licenses/cpr)
+    install(FILES "${SUBMODULES_DIR}/cpr/LICENSE" DESTINATION licenses/cpr)
     install(FILES "${UFEEL_DEPS_PREFIX}/share/licenses/curl/COPYING" DESTINATION licenses/curl)
-    install(DIRECTORY "${UFEEL_DEPS_PREFIX}/share/licenses/dbus/" DESTINATION licenses/dbus)
+    if(NOT WIN32)
+        install(DIRECTORY "${UFEEL_DEPS_PREFIX}/share/licenses/dbus/" DESTINATION licenses/dbus)
+    endif()
 endif()
 
 add_subdirectory(Adapters)

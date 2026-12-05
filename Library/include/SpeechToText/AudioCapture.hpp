@@ -25,9 +25,13 @@ public:
     static constexpr std::size_t bufferCount = 32;
     static constexpr std::size_t maxChannelCount = 2;
 
+#ifdef _WIN32
+    explicit AudioCapture(SourceReader readSources = {}, ChangeWatcher watchChanges = {});
+#else
     explicit AudioCapture(
         SourceReader readSources = readPulseSources, ChangeWatcher watchChanges = watchPulseSources
     );
+#endif
     ~AudioCapture() override;
 
     AudioCapture(const AudioCapture&) = delete;

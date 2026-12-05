@@ -2,7 +2,20 @@
 
 set -euo pipefail
 
-readonly ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+case "$OSTYPE" in
+    msys* | cygwin*)
+        readonly PLATFORM=windows
+        readonly ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -W)"
+        readonly DEFAULT_C_COMPILER=clang-cl
+        readonly DEFAULT_CXX_COMPILER=clang-cl
+        ;;
+    *)
+        readonly PLATFORM=linux
+        readonly ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+        readonly DEFAULT_C_COMPILER=clang-22
+        readonly DEFAULT_CXX_COMPILER=clang++-22
+        ;;
+esac
 readonly SCRIPT_PATH="${ROOT_DIR}/$(basename -- "${BASH_SOURCE[0]}")"
 readonly CACHE_ROOT="${ROOT_DIR}/.cache"
 readonly DEPS_ROOT="${CACHE_ROOT}/deps"
@@ -12,8 +25,8 @@ readonly PORTAUDIO_SOURCE="${ROOT_DIR}/3rdparty/linux/portaudio"
 readonly DBUS_URL="https://dbus.freedesktop.org/releases/dbus/dbus-1.16.2.tar.xz"
 readonly DBUS_SHA256="0ba2a1a4b16afe7bceb2c07e9ce99a8c2c3508e5dec290dbb643384bd6beb7e2"
 readonly GENERATOR="${UFEEL_GENERATOR:-Ninja}"
-readonly C_COMPILER="${UFEEL_C_COMPILER:-clang-22}"
-readonly CXX_COMPILER="${UFEEL_CXX_COMPILER:-clang++-22}"
+readonly C_COMPILER="${UFEEL_C_COMPILER:-$DEFAULT_C_COMPILER}"
+readonly CXX_COMPILER="${UFEEL_CXX_COMPILER:-$DEFAULT_CXX_COMPILER}"
 
 export CCACHE_DIR="${CCACHE_DIR:-$CACHE_ROOT/ccache}"
 
@@ -22,7 +35,7 @@ usage()
     cat <<'EOF'
 Usage: ./build-deps.sh [--print-prefix]
 
-Builds the 3rdparty submodules (cpr with its built-in curl, PortAudio with ALSA and PulseAudio) and a static libdbus once into .cache/deps/<key> and prints that prefix. The key covers the submodule sources, the compilers, Meson and this script, so nothing is rebuilt while they are unchanged. Building needs cmake, meson and ninja.
+Builds the 3rdparty submodules (cpr with its built-in curl, PortAudio with ALSA and PulseAudio on Linux, WASAPI, WMME, DirectSound and WDM-KS on Windows) and, on Linux, a static libdbus once into .cache/deps/<key> and prints that prefix. The key covers the submodule sources, the compilers, Meson and this script, so nothing is rebuilt while they are unchanged. Building needs cmake and ninja, and meson on Linux.
 
 Options:
   --print-prefix   Print the prefix without building
@@ -171,16 +184,22 @@ build_portaudio()
     local build_directory="$1"
     local prefix="$2"
     shift 2
-    run cmake -S "$PORTAUDIO_SOURCE" -B "$build_directory/portaudio" "$@" \
-        -DPA_BUILD_SHARED_LIBS=ON \
-        -DPA_USE_ALSA=ON \
-        -DPA_USE_PULSEAUDIO=ON \
-        -DPA_USE_JACK=OFF \
-        -DPA_USE_OSS=OFF \
-        -DPA_USE_SNDIO=OFF
-    grep -q '^PA_USE_PULSEAUDIO:BOOL=ON$' "$build_directory/portaudio/CMakeCache.txt" &&
-        grep -q '^PA_USE_ALSA:BOOL=ON$' "$build_directory/portaudio/CMakeCache.txt" ||
-        error "PortAudio needs the ALSA and PulseAudio development files (libasound2-dev, libpulse-dev)"
+    if [[ "$PLATFORM" == windows ]]; then
+        run cmake -S "$PORTAUDIO_SOURCE" -B "$build_directory/portaudio" "$@" \
+            -DPA_BUILD_SHARED_LIBS=ON \
+            -DPA_USE_ASIO=OFF
+    else
+        run cmake -S "$PORTAUDIO_SOURCE" -B "$build_directory/portaudio" "$@" \
+            -DPA_BUILD_SHARED_LIBS=ON \
+            -DPA_USE_ALSA=ON \
+            -DPA_USE_PULSEAUDIO=ON \
+            -DPA_USE_JACK=OFF \
+            -DPA_USE_OSS=OFF \
+            -DPA_USE_SNDIO=OFF
+        grep -q '^PA_USE_PULSEAUDIO:BOOL=ON$' "$build_directory/portaudio/CMakeCache.txt" &&
+            grep -q '^PA_USE_ALSA:BOOL=ON$' "$build_directory/portaudio/CMakeCache.txt" ||
+            error "PortAudio needs the ALSA and PulseAudio development files (libasound2-dev, libpulse-dev)"
+    fi
     run cmake --build "$build_directory/portaudio" --parallel
     run cmake --install "$build_directory/portaudio" --prefix "$prefix"
 }
@@ -227,8 +246,10 @@ build_dependencies()
         printf 'Dependencies up to date in %s\n' "$prefix" >&2
         return
     fi
+    local -a tools=(ninja)
+    [[ "$PLATFORM" == linux ]] && tools+=(meson)
     local tool
-    for tool in meson ninja; do
+    for tool in "${tools[@]}"; do
         command -v "$tool" >/dev/null 2>&1 || error "required command '$tool' is not installed"
     done
     local build_directory="$prefix.build"
@@ -245,7 +266,7 @@ build_dependencies()
     mapfile -t -O "${#options[@]}" options < <(compiler_launcher_options)
     build_cpr "$build_directory" "$prefix" "${options[@]}"
     build_portaudio "$build_directory" "$prefix" "${options[@]}"
-    build_dbus "$build_directory" "$prefix"
+    [[ "$PLATFORM" == linux ]] && build_dbus "$build_directory" "$prefix"
     touch "$prefix/.complete"
     rm -rf "$build_directory"
 }

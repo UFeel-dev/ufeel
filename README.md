@@ -13,7 +13,7 @@ The **UFeel native library** provides emotion recognition, eye tracking, speech 
 
 ## Quick Start
 
-Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Docker, so the host only needs Git, Git LFS and Docker.
+Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Docker, so the host only needs Git, Git LFS and Docker. On Windows, use [Docker Desktop with WSL 2](docker/linux/README.md) for this guide, or build natively as described in [Windows](#windows).
 
 1. Install the host tools, then log out and back in so the `docker` group applies:
 
@@ -63,6 +63,17 @@ Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Dock
 
 For clang tooling (clangd, clang-tidy), generate the compilation database with `bear` from a clean `build/`: `bear -- ./build.sh all`.
 
+### Windows
+
+Windows x64 builds natively from Git Bash, with the same `build.sh` commands. Install the [Windows requirements](#windows-build), clone as in step 2, then:
+
+```bash
+./build.sh all            # builds the library into package/release
+./build.sh test-harness   # C# harness, or --adapter cpp for the C++ one
+```
+
+`package/release` then holds `ufeel_wrapper.dll` next to the DLLs it needs, `lib/ufeel_wrapper.lib`, `include/ufeel.h`, `models/` and the licenses. The C++ tests are not ported to Windows yet. The package needs the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 2015-2022 (x64) at runtime. Bluetooth heart rate is Linux only.
+
 ## Requirements
 
 ### Docker build
@@ -74,6 +85,8 @@ For clang tooling (clangd, clang-tidy), generate the compilation database with `
 ### Manual build
 
 Manual builds are supported but require compatible versions of all third-party dependencies.
+
+Linux:
 
 - Linux x86-64
 - GLIBC >= 2.35
@@ -95,6 +108,18 @@ Manual builds are supported but require compatible versions of all third-party d
 The native package still relies on some operating-system libraries, including glibc, libstdc++, the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server) and other system dependencies. D-Bus is built in, Bluetooth heart rate only needs BlueZ running.
 
 The [Dockerfile](docker/linux/Dockerfile) documents the build environment.
+
+### Windows build
+
+- Windows 10 or 11 x64
+- Visual Studio 2022 Build Tools with the MSVC v143 and Windows 11 SDK components
+- LLVM >= 22.0 (`clang-cl`)
+- CMake >= 3.24
+- Ninja >= 1.13.2
+- Git for Windows (Git Bash) and Git LFS >= 3.4.1
+- .NET SDK 10.0
+
+`3rdparty/windows` holds the prebuilt OpenCV, TensorFlow Lite and Vosk for Windows. cpr and PortAudio are built from the submodules by `build-deps.sh`, as on Linux.
 
 ## Project Structure
 

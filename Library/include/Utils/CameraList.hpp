@@ -40,6 +40,13 @@ struct CameraProbe
     bool infrared = false;
 };
 
+/** Path that CameraReader opens for a camera index. */
+[[nodiscard]] auto cameraIndexPath(int index) -> std::string;
+
+#ifdef _WIN32
+/** Ids are the Media Foundation symbolic links, paths are the capture indexes. */
+[[nodiscard]] auto listCameras() -> std::vector<CameraInfo>;
+#else
 using CameraProber = std::function<std::optional<CameraProbe>(const std::string& path)>;
 
 [[nodiscard]] auto probeV4l2Camera(const std::string& path) -> std::optional<CameraProbe>;
@@ -48,5 +55,6 @@ using CameraProber = std::function<std::optional<CameraProbe>(const std::string&
 [[nodiscard]] auto listCameras(
     const std::filesystem::path& devices = "/dev", const CameraProber& probe = probeV4l2Camera
 ) -> std::vector<CameraInfo>;
+#endif
 
 #endif // UTILS_CAMERALIST_HPP

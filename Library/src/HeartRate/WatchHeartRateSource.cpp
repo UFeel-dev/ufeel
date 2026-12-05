@@ -4,25 +4,35 @@
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "Utils/Log.hpp"
 
-#include <arpa/inet.h>
 #include <array>
-#include <asm-generic/socket.h>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
-#include <netinet/in.h>
 #include <optional>
-#include <poll.h>
 #include <stop_token>
 #include <string>
 #include <string_view>
-#include <sys/poll.h>
-#include <sys/socket.h>
-#include <sys/types.h>
 #include <system_error>
 #include <thread>
+
+#ifdef _WIN32
+#include <winsock2.h>
+// The other Windows socket headers need the definitions of winsock2.h.
+#include <inaddr.h>
+#include <minwindef.h>
+#include <ws2def.h>
+#include <ws2ipdef.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <asm-generic/socket.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/poll.h>
+#include <sys/socket.h>
 #include <unistd.h>
+#endif
 
 namespace
 {
@@ -49,9 +59,50 @@ auto describeAddress(
 ) -> std::string
 {
     std::array<char, INET_ADDRSTRLEN> text{};
-    const in_addr native{.s_addr = address};
+    in_addr native{};
+    native.s_addr = address;
     return ::inet_ntop(AF_INET, &native, text.data(), text.size()) != nullptr ? text.data() : "?";
 }
+
+#ifdef _WIN32
+using BufferLength = int;
+
+auto startWinsock() -> bool
+{
+    WSADATA data{};
+    return ::WSAStartup(MAKEWORD(2, 2), &data) == 0;
+}
+
+void closeSocket(
+    SOCKET socket
+)
+{
+    ::closesocket(socket);
+}
+
+auto pollSocket(
+    pollfd& descriptor
+) -> int
+{
+    return ::WSAPoll(&descriptor, 1, kPollTimeoutMs);
+}
+#else
+using BufferLength = std::size_t;
+
+void closeSocket(
+    int socket
+)
+{
+    ::close(socket);
+}
+
+auto pollSocket(
+    pollfd& descriptor
+) -> int
+{
+    return ::poll(&descriptor, 1, kPollTimeoutMs);
+}
+#endif
 
 } // namespace
 
@@ -59,15 +110,26 @@ WatchHeartRateSource::WatchHeartRateSource(
     std::uint16_t port
 )
 {
+#ifdef _WIN32
+    static const bool winsockStarted = startWinsock();
+    if (!winsockStarted)
+    {
+        logMessage(LogLevel::Error, "Cannot start Winsock for the heart-rate UDP socket");
+        return;
+    }
+#endif
+
     socket_ = ::socket(AF_INET, SOCK_DGRAM, 0);
-    if (socket_ < 0)
+    if (socket_ == kNoSocket)
     {
         logMessage(LogLevel::Error, "Cannot create the heart-rate UDP socket");
         return;
     }
 
     int const reuse = 1;
-    ::setsockopt(socket_, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+    ::setsockopt(
+        socket_, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&reuse), sizeof(reuse)
+    );
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
@@ -77,8 +139,8 @@ WatchHeartRateSource::WatchHeartRateSource(
     if (::bind(socket_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0)
     {
         logMessage(LogLevel::Error, "Cannot bind the heart-rate UDP port ", port);
-        ::close(socket_);
-        socket_ = -1;
+        closeSocket(socket_);
+        socket_ = kNoSocket;
         return;
     }
 
@@ -99,9 +161,9 @@ WatchHeartRateSource::~WatchHeartRateSource()
         worker_.join();
     }
 
-    if (socket_ >= 0)
+    if (socket_ != kNoSocket)
     {
-        ::close(socket_);
+        closeSocket(socket_);
     }
 }
 
@@ -176,17 +238,17 @@ void WatchHeartRateSource::run(
             .revents = 0,
         };
 
-        if (::poll(&pfd, 1, kPollTimeoutMs) <= 0)
+        if (pollSocket(pfd) <= 0)
         {
             continue;
         }
 
         sockaddr_in sender{};
         socklen_t senderLength = sizeof(sender);
-        ssize_t const size = ::recvfrom(
+        auto const size = ::recvfrom(
             socket_,
             buffer.data(),
-            buffer.size(),
+            static_cast<BufferLength>(buffer.size()),
             0,
             reinterpret_cast<sockaddr*>(&sender),
             &senderLength

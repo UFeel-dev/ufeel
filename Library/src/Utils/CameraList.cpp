@@ -108,6 +108,13 @@ void addLinks(
 
 } // namespace
 
+auto cameraIndexPath(
+    int index
+) -> std::string
+{
+    return "/dev/video" + std::to_string(index);
+}
+
 auto probeV4l2Camera(
     const std::string& path
 ) -> std::optional<CameraProbe>
