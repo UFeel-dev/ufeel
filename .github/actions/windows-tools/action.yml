@@ -1,0 +1,29 @@
+name: Windows build tools
+description: Installs LLVM and Ninja on a Windows runner, both checked against their SHA-256.
+
+runs:
+  using: composite
+  steps:
+    - name: Install LLVM and Ninja
+      shell: pwsh
+      env:
+        LLVM_VERSION: "22.1.8"
+        LLVM_SHA256: "16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c"
+        NINJA_VERSION: "1.13.2"
+        NINJA_SHA256: "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65"
+      run: |
+        $ProgressPreference = 'SilentlyContinue'
+        function Get-Verified($Url, $Sha256, $Path) {
+          Invoke-WebRequest -OutFile $Path $Url
+          if ((Get-FileHash -Algorithm SHA256 $Path).Hash -ne $Sha256) { throw "SHA-256 mismatch for $Url" }
+        }
+        $installer = Join-Path $env:RUNNER_TEMP "LLVM-$env:LLVM_VERSION-win64.exe"
+        $directory = Join-Path $env:RUNNER_TEMP 'llvm'
+        Get-Verified "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe" $env:LLVM_SHA256 $installer
+        $process = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$directory" -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw "LLVM installer exit code $($process.ExitCode)" }
+        Join-Path $directory 'bin' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+        $ninja = Join-Path $env:RUNNER_TEMP 'ninja'
+        Get-Verified "https://github.com/ninja-build/ninja/releases/download/v$env:NINJA_VERSION/ninja-win.zip" $env:NINJA_SHA256 "$ninja.zip"
+        Expand-Archive "$ninja.zip" -DestinationPath $ninja
+        $ninja | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
