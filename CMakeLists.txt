@@ -9,13 +9,9 @@ endif()
 project(ufeel_detection_library VERSION "${CMAKE_MATCH_1}" LANGUAGES CXX)
 
 if(WIN32)
-    set(UFEEL_PLATFORM windows)
-    # The prebuilt Windows dependencies use the release C runtime, which every configuration must share.
+    # The dependencies built by build-deps.sh use the release C runtime, which every configuration must share.
     set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
-elseif(APPLE)
-    set(UFEEL_PLATFORM darwin)
 else()
-    set(UFEEL_PLATFORM linux)
     add_link_options("-Wl,--disable-new-dtags")
 endif()
 
@@ -73,39 +69,31 @@ if(ENABLE_CLANG_TIDY)
 endif()
 
 set(COMMON_THIRDPARTY_DIR "${CMAKE_SOURCE_DIR}/3rdparty/common")
-set(PLATFORM_THIRDPARTY_DIR "${CMAKE_SOURCE_DIR}/3rdparty/${UFEEL_PLATFORM}")
 set(LIBRARY_DIR "${CMAKE_SOURCE_DIR}/Library")
 set(WRAPPER_DIR "${CMAKE_SOURCE_DIR}/Wrapper")
 set(MODELS_DIR "${CMAKE_SOURCE_DIR}/models")
 
-set(OPENCV_DIR "${PLATFORM_THIRDPARTY_DIR}/opencv")
-set(TFLITE_DIR "${COMMON_THIRDPARTY_DIR}/tensorflowlite")
-set(TFLITE_LIBRARY_DIR "${PLATFORM_THIRDPARTY_DIR}/tensorflowlite/lib")
-set(VOSK_DIR "${PLATFORM_THIRDPARTY_DIR}/vosk")
+set(UFEEL_DEPS_PREFIX "" CACHE PATH "Install prefix of the dependencies built by ./build.sh deps")
+if(NOT EXISTS "${UFEEL_DEPS_PREFIX}/.complete")
+    message(FATAL_ERROR "UFEEL_DEPS_PREFIX ('${UFEEL_DEPS_PREFIX}') does not point to built dependencies. Run ./build.sh deps, or configure through ./build.sh")
+endif()
+
+set(OPENCV_DIR "${UFEEL_DEPS_PREFIX}")
+set(TFLITE_DIR "${UFEEL_DEPS_PREFIX}")
+set(TFLITE_LIBRARY_DIR "${UFEEL_DEPS_PREFIX}/lib/tensorflow-lite")
+set(VOSK_DIR "${UFEEL_DEPS_PREFIX}")
+set(VOSK_LICENSES_DIR "${COMMON_THIRDPARTY_DIR}/vosk/licenses")
+set(PORTAUDIO_DIR "${UFEEL_DEPS_PREFIX}")
 set(JSON_DIR "${COMMON_THIRDPARTY_DIR}/json")
 
-set(UFEEL_DEPS_PREFIX "" CACHE PATH "Install prefix of the dependencies built from the 3rdparty submodules by ./build.sh deps")
-set(PORTAUDIO_DIR "${UFEEL_DEPS_PREFIX}")
-set(UFEEL_NEEDS_DEPS_PREFIX OFF)
-if(UFEEL_ENABLE_SPEECH_TO_TEXT OR UFEEL_ENABLE_HEART_RATE)
-    set(UFEEL_NEEDS_DEPS_PREFIX ON)
-endif()
-
-set(CMAKE_BUILD_RPATH "${OPENCV_DIR}/lib")
-if(UFEEL_ENABLE_SPEECH_TO_TEXT)
-    list(APPEND CMAKE_BUILD_RPATH "${PORTAUDIO_DIR}/lib")
-endif()
+set(CMAKE_BUILD_RPATH "${UFEEL_DEPS_PREFIX}/lib")
 
 set(UFEEL_REQUIRED_DIRS "${MODELS_DIR}")
-list(APPEND UFEEL_REQUIRED_DIRS "${OPENCV_DIR}")
 if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
     list(APPEND UFEEL_REQUIRED_DIRS "${JSON_DIR}")
 endif()
-if(UFEEL_ENABLE_EYE_TRACKING)
-    list(APPEND UFEEL_REQUIRED_DIRS "${TFLITE_DIR}" "${TFLITE_LIBRARY_DIR}")
-endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
-    list(APPEND UFEEL_REQUIRED_DIRS "${VOSK_DIR}")
+    list(APPEND UFEEL_REQUIRED_DIRS "${VOSK_LICENSES_DIR}")
 endif()
 
 foreach(DIR IN LISTS UFEEL_REQUIRED_DIRS)
@@ -114,9 +102,10 @@ foreach(DIR IN LISTS UFEEL_REQUIRED_DIRS)
     endif()
 endforeach()
 
-if(UFEEL_NEEDS_DEPS_PREFIX AND NOT EXISTS "${UFEEL_DEPS_PREFIX}/.complete")
-    message(FATAL_ERROR "UFEEL_DEPS_PREFIX ('${UFEEL_DEPS_PREFIX}') does not point to built dependencies. Run ./build.sh deps, or configure through ./build.sh")
-endif()
+find_package(OpenCV 4.8.1 EXACT CONFIG REQUIRED
+    COMPONENTS core imgproc imgcodecs videoio dnn objdetect
+    PATHS "${UFEEL_DEPS_PREFIX}" NO_DEFAULT_PATH
+)
 
 if(UFEEL_ENABLE_HEART_RATE)
     find_package(Threads REQUIRED)
@@ -147,91 +136,37 @@ if(UFEEL_ENABLE_SPEECH_TO_TEXT AND NOT WIN32)
     file(REAL_PATH "${PORTAUDIO_DIR}/lib/libportaudio.so.2" PORTAUDIO_LIBRARY_FILE)
 endif()
 
+set(OPENCV_CORE_LIBRARIES opencv_core opencv_imgproc opencv_imgcodecs opencv_videoio)
+set(OPENCV_LIBRARIES ${OPENCV_CORE_LIBRARIES} opencv_dnn opencv_objdetect)
+set(OPENCV_RUNTIME_TARGETS ${OPENCV_CORE_LIBRARIES})
+if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
+    list(APPEND OPENCV_RUNTIME_TARGETS
+        opencv_dnn opencv_objdetect opencv_calib3d opencv_features2d opencv_flann
+    )
+endif()
+
+file(GLOB_RECURSE TFLITE_DEPENDENCY_LIBRARIES
+    CONFIGURE_DEPENDS
+    "${TFLITE_LIBRARY_DIR}/deps/*${CMAKE_STATIC_LIBRARY_SUFFIX}"
+)
+set(TFLITE_STATIC_LIBRARIES
+    "${TFLITE_LIBRARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}tensorflow-lite${CMAKE_STATIC_LIBRARY_SUFFIX}"
+    ${TFLITE_DEPENDENCY_LIBRARIES}
+)
+
 if(WIN32)
-    set(OPENCV_LIBRARIES "${OPENCV_DIR}/lib/opencv_world481.lib")
-    set(OPENCV_CORE_LIBRARIES "${OPENCV_LIBRARIES}")
-    file(GLOB OPENCV_RUNTIME_LIBRARIES CONFIGURE_DEPENDS "${OPENCV_DIR}/bin/*.dll")
-
-    file(GLOB_RECURSE TFLITE_DEPENDENCY_LIBRARIES
-        CONFIGURE_DEPENDS
-        "${TFLITE_LIBRARY_DIR}/deps/*.lib"
+    set(VOSK_LIBRARY "${VOSK_DIR}/lib/libvosk.lib")
+    set(VOSK_RUNTIME_LIBRARIES
+        "${VOSK_DIR}/bin/libvosk.dll"
+        "${VOSK_DIR}/bin/libgcc_s_seh-1.dll"
+        "${VOSK_DIR}/bin/libstdc++-6.dll"
+        "${VOSK_DIR}/bin/libwinpthread-1.dll"
     )
-    set(TFLITE_STATIC_LIBRARIES
-        "${TFLITE_LIBRARY_DIR}/tensorflow-lite.lib"
-        ${TFLITE_DEPENDENCY_LIBRARIES}
-    )
-
-    set(VOSK_LIBRARIES "${VOSK_DIR}/lib/libvosk.lib")
-    file(GLOB VOSK_RUNTIME_LIBRARIES CONFIGURE_DEPENDS "${VOSK_DIR}/bin/*.dll")
-
     set(PORTAUDIO_LIBRARY "${PORTAUDIO_DIR}/lib/portaudio.lib")
     set(PORTAUDIO_RUNTIME_LIBRARY "${PORTAUDIO_DIR}/bin/portaudio.dll")
 else()
-    set(OPENCV_LIBRARIES
-        "${OPENCV_DIR}/lib/libopencv_core.so.408"
-        "${OPENCV_DIR}/lib/libopencv_imgproc.so.408"
-        "${OPENCV_DIR}/lib/libopencv_imgcodecs.so.408"
-        "${OPENCV_DIR}/lib/libopencv_dnn.so.408"
-        "${OPENCV_DIR}/lib/libopencv_objdetect.so.408"
-        "${OPENCV_DIR}/lib/libopencv_videoio.so.408"
-    )
-    set(OPENCV_CORE_LIBRARIES
-        "${OPENCV_DIR}/lib/libopencv_core.so.408"
-        "${OPENCV_DIR}/lib/libopencv_videoio.so.408"
-        "${OPENCV_DIR}/lib/libopencv_imgproc.so.408"
-    )
-    set(OPENCV_RUNTIME_LIBRARIES
-        ${OPENCV_CORE_LIBRARIES}
-        "${OPENCV_DIR}/lib/libopencv_imgcodecs.so.408"
-    )
-    if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
-        list(APPEND OPENCV_RUNTIME_LIBRARIES
-            "${OPENCV_DIR}/lib/libopencv_dnn.so.408"
-            "${OPENCV_DIR}/lib/libopencv_objdetect.so.408"
-            "${OPENCV_DIR}/lib/libopencv_calib3d.so.408"
-            "${OPENCV_DIR}/lib/libopencv_features2d.so.408"
-            "${OPENCV_DIR}/lib/libopencv_flann.so.408"
-        )
-    endif()
-
-    file(GLOB_RECURSE TFLITE_DEPENDENCY_LIBRARIES
-        CONFIGURE_DEPENDS
-        "${TFLITE_LIBRARY_DIR}/deps/*.a"
-    )
-    set(TFLITE_STATIC_LIBRARIES
-        "${TFLITE_LIBRARY_DIR}/libtensorflow-lite.a"
-        ${TFLITE_DEPENDENCY_LIBRARIES}
-    )
-
-    set(VOSK_LIBRARIES
-        "-Wl,--start-group"
-        "${VOSK_DIR}/lib/libvosk.a"
-        "${VOSK_DIR}/lib/kaldi/online2/kaldi-online2.a"
-        "${VOSK_DIR}/lib/kaldi/decoder/kaldi-decoder.a"
-        "${VOSK_DIR}/lib/kaldi/ivector/kaldi-ivector.a"
-        "${VOSK_DIR}/lib/kaldi/gmm/kaldi-gmm.a"
-        "${VOSK_DIR}/lib/kaldi/tree/kaldi-tree.a"
-        "${VOSK_DIR}/lib/kaldi/feat/kaldi-feat.a"
-        "${VOSK_DIR}/lib/kaldi/lat/kaldi-lat.a"
-        "${VOSK_DIR}/lib/kaldi/lm/kaldi-lm.a"
-        "${VOSK_DIR}/lib/kaldi/rnnlm/kaldi-rnnlm.a"
-        "${VOSK_DIR}/lib/kaldi/hmm/kaldi-hmm.a"
-        "${VOSK_DIR}/lib/kaldi/nnet3/kaldi-nnet3.a"
-        "${VOSK_DIR}/lib/kaldi/transform/kaldi-transform.a"
-        "${VOSK_DIR}/lib/kaldi/cudamatrix/kaldi-cudamatrix.a"
-        "${VOSK_DIR}/lib/kaldi/matrix/kaldi-matrix.a"
-        "${VOSK_DIR}/lib/kaldi/fstext/kaldi-fstext.a"
-        "${VOSK_DIR}/lib/kaldi/util/kaldi-util.a"
-        "${VOSK_DIR}/lib/kaldi/base/kaldi-base.a"
-        "${VOSK_DIR}/lib/openfst/libfst.a"
-        "${VOSK_DIR}/lib/openfst/libfstngram.a"
-        "${VOSK_DIR}/lib/openblas/liblapack.a"
-        "${VOSK_DIR}/lib/openblas/libf2c.a"
-        "${VOSK_DIR}/lib/openblas/libblas.a"
-        "${VOSK_DIR}/lib/openblas/libopenblas-r0.3.20.a"
-        "-Wl,--end-group"
-    )
-
+    set(VOSK_LIBRARY "${VOSK_DIR}/lib/libvosk.so")
+    set(VOSK_RUNTIME_LIBRARIES "${VOSK_LIBRARY}")
     set(PORTAUDIO_LIBRARY "${PORTAUDIO_DIR}/lib/libportaudio.so")
 endif()
 
@@ -385,7 +320,7 @@ endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     target_link_libraries(ufeel_feature_speech_to_text
         PUBLIC
-            ${VOSK_LIBRARIES}
+            "${VOSK_LIBRARY}"
             "${PORTAUDIO_LIBRARY}"
     )
     if(NOT WIN32)
@@ -455,12 +390,12 @@ if(CLANG_TIDY_COMMAND)
 endif()
 
 if(WIN32)
-    install(FILES ${OPENCV_RUNTIME_LIBRARIES} DESTINATION .)
+    install(IMPORTED_RUNTIME_ARTIFACTS ${OPENCV_RUNTIME_TARGETS} RUNTIME DESTINATION .)
     if(UFEEL_ENABLE_SPEECH_TO_TEXT)
         install(FILES ${VOSK_RUNTIME_LIBRARIES} "${PORTAUDIO_RUNTIME_LIBRARY}" DESTINATION .)
     endif()
 else()
-    install(FILES ${OPENCV_RUNTIME_LIBRARIES} DESTINATION dependencies)
+    install(IMPORTED_RUNTIME_ARTIFACTS ${OPENCV_RUNTIME_TARGETS} LIBRARY DESTINATION dependencies)
 
     if(UFEEL_ENABLE_SPEECH_TO_TEXT)
         install(
@@ -468,6 +403,7 @@ else()
             RENAME libportaudio.so.2
             DESTINATION dependencies
         )
+        install(FILES ${VOSK_RUNTIME_LIBRARIES} DESTINATION dependencies)
     endif()
 
     configure_file(
@@ -503,15 +439,19 @@ if(UFEEL_ENABLE_SPEECH_TO_TEXT)
 endif()
 
 install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION .)
-install(DIRECTORY "${OPENCV_DIR}/share/licenses/" DESTINATION licenses)
+install(DIRECTORY "${OPENCV_DIR}/share/licenses/opencv4/" DESTINATION licenses/opencv4)
 if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_HEART_RATE)
     install(DIRECTORY "${JSON_DIR}/share/licenses/" DESTINATION licenses)
 endif()
 if(UFEEL_ENABLE_EYE_TRACKING)
-    install(DIRECTORY "${TFLITE_DIR}/share/licenses/" DESTINATION licenses)
+    install(DIRECTORY "${TFLITE_DIR}/share/tensorflowlite/licenses/" DESTINATION licenses)
 endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
-    install(DIRECTORY "${VOSK_DIR}/share/licenses/" DESTINATION licenses)
+    if(WIN32)
+        install(DIRECTORY "${VOSK_LICENSES_DIR}/" DESTINATION licenses)
+    else()
+        install(DIRECTORY "${VOSK_LICENSES_DIR}/" DESTINATION licenses PATTERN mingw-w64 EXCLUDE)
+    endif()
     install(FILES "${COMMON_THIRDPARTY_DIR}/portaudio/LICENSE.txt" DESTINATION licenses/portaudio)
 endif()
 if(UFEEL_ENABLE_HEART_RATE)

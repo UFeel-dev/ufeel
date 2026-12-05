@@ -76,7 +76,7 @@ Commands:
   lint                    Run clang-tidy and check-format (lint --fix applies both fixes)
   fix                     Same as lint --fix
   include-fix             Run include-what-you-use fixes
-  deps                    Run build-deps.sh: build the 3rdparty submodules into .cache/deps (done automatically)
+  deps                    Run build-deps.sh: build the dependencies into .cache/deps (done automatically)
   clean                   Remove build and package directories (keeps .cache)
 
 Options:
@@ -341,14 +341,9 @@ runtime_path()
     if [[ -n "$package_directory" ]]; then
         library_path "$package_directory/$PACKAGE_LIBRARY_DIR"
     elif [[ "$PLATFORM" == windows ]]; then
-        library_path \
-            "$ROOT_DIR/3rdparty/windows/opencv/bin" \
-            "$ROOT_DIR/3rdparty/windows/vosk/bin" \
-            "$(dependencies_prefix)/bin"
+        library_path "$(dependencies_prefix)/bin"
     else
-        library_path \
-            "$ROOT_DIR/3rdparty/linux/opencv/lib" \
-            "$(dependencies_prefix)/lib"
+        library_path "$(dependencies_prefix)/lib"
     fi
 }
 

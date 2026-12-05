@@ -92,8 +92,8 @@ target_link_libraries(
     PRIVATE
         GTest::gtest_main
         ufeel_wrapper
-        "${OPENCV_DIR}/lib/libopencv_core.so.408"
-        "${OPENCV_DIR}/lib/libopencv_imgcodecs.so.408"
+        opencv_core
+        opencv_imgcodecs
 )
 
 include(GoogleTest)

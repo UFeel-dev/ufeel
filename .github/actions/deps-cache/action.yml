@@ -1,5 +1,5 @@
-name: Submodule dependencies cache
-description: Restores and saves .cache/deps and .cache/downloads, where ./build.sh builds the 3rdparty submodules once.
+name: Dependencies cache
+description: Restores and saves .cache/deps and .cache/downloads, where ./build.sh builds the dependencies once.
 
 runs:
   using: composite

@@ -24,6 +24,7 @@
 
 - The adapter sessions run each due feature separately, so one failing feature no longer drops the results of the others.
 - Eye-tracking drift correction is local: a confirmed target corrects the estimates around it and leaves the rest of the screen alone. The whole screen is corrected once the confirmed targets span 0.4 of it on both axes.
+- OpenCV and TensorFlow Lite are built from their release archives by `build-deps.sh`, and the official Vosk 0.3.45 binaries are downloaded, instead of prebuilt libraries stored in the repository. The Linux package now ships `libvosk.so` in `dependencies/`, and the licenses of the libraries TensorFlow Lite links in.
 
 ### Fixed
 
