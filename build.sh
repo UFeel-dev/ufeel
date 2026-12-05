@@ -66,8 +66,10 @@ Commands:
   test-unit               Run C++ unit tests
   test-integration        Run C++ integration tests
   test-e2e                Run C++ end-to-end tests (hardware: camera, microphone, ports)
-  test-csharp             Build and package the library, then run the C# adapter tests against it
-  test-harness            Build and run the interactive test harness (C#, or --adapter cpp)
+  test-csharp             Build and package the library, then run the C# adapter tests against it.
+                          A package built at another path, such as in Docker, is used as is
+  test-harness            Build and run the interactive test harness (C#, or --adapter cpp).
+                          A package built at another path, such as in Docker, is used as is
   test-feature-matrix     Build, package and test every feature configuration
   test-sanitizers         Run the native tests of "test" with AddressSanitizer and UBSan
   coverage                Run all native tests and generate coverage
@@ -292,11 +294,36 @@ package_dir()
     printf '%s/%s' "$PACKAGE_ROOT" "${1,,}"
 }
 
+configured_elsewhere()
+{
+    local directory="$1"
+    local cache="$directory/CMakeCache.txt"
+    [[ -f "$cache" ]] || return 1
+    local cache_directory
+    cache_directory="$(sed -n 's/^CMAKE_CACHEFILE_DIR:INTERNAL=//p' "$cache")"
+    [[ ! "$cache_directory" -ef "$directory" ]]
+}
+
+is_configured()
+{
+    local directory="$1"
+    [[ -f "$directory/build.ninja" ]] && ! configured_elsewhere "$directory"
+}
+
+discard_foreign_build()
+{
+    local directory="$1"
+    configured_elsewhere "$directory" || return 0
+    printf '%s was configured at another path, such as in the Docker container, reconfiguring it\n' "$directory" >&2
+    rm -rf "$directory" 2>/dev/null ||
+        error "cannot remove $directory, run './build.sh clean' where it was built (in the container for a Docker build)"
+}
+
 require_configured()
 {
     local directory="$1"
-    [[ -f "$directory/build.ninja" ]] ||
-        error "$directory is not configured, run './build.sh configure --config ${2:-$configuration}'"
+    is_configured "$directory" ||
+        error "$directory is not configured here, run './build.sh configure --config ${2:-$configuration}'"
 }
 
 require_built()
@@ -389,6 +416,7 @@ configure_project()
 {
     local directory="$1"
     shift
+    discard_foreign_build "$directory"
     local prefix
     prefix="$(deps_script)"
     local -a launcher=()
@@ -440,6 +468,21 @@ package()
     run cmake --install "$directory" --prefix "$destination"
 }
 
+update_package()
+{
+    local directory package_directory
+    directory="$(build_dir "$configuration")"
+    package_directory="$(package_dir "$configuration")"
+    if configured_elsewhere "$directory" && [[ -f "$package_directory/$WRAPPER_LIBRARY" ]]; then
+        printf 'Using %s as is: it was built at another path, such as in the Docker container, rebuild it there\n' \
+            "$package_directory" >&2
+        return
+    fi
+    is_configured "$directory" || configure
+    build
+    package
+}
+
 test_harness()
 {
     ((${#adapters[@]} <= 1)) || error "test-harness runs the harness of one --adapter"
@@ -460,9 +503,7 @@ test_harness()
         [[ "$PLATFORM" == windows ]] && video_path="$(cygpath -m "$video_path")"
     fi
 
-    [[ -f "$(build_dir "$configuration")/build.ninja" ]] || configure
-    build
-    package
+    update_package
 
     case "$adapter" in
         csharp) csharp_test_harness "$package_directory" ;;
@@ -490,9 +531,7 @@ test_csharp()
     local package_directory
     package_directory="$(package_dir "$configuration")"
 
-    [[ -f "$(build_dir "$configuration")/build.ninja" ]] || configure
-    build
-    package
+    update_package
 
     run_with_environment UFEEL_PACKAGE_DIR "$package_directory" \
         dotnet test "$CSHARP_TESTS_PROJECT" --configuration "$configuration"
@@ -504,7 +543,7 @@ cpp_test_harness()
     local directory="$BUILD_ROOT/test-harness/cpp/${configuration,,}"
     local -a launcher=()
     mapfile -t launcher < <(compiler_launcher_options)
-
+    discard_foreign_build "$directory"
     run cmake -S "$CPP_TEST_HARNESS_PROJECT" -B "$directory" -G "$GENERATOR" \
         "-DCMAKE_C_COMPILER=$C_COMPILER" \
         "-DCMAKE_CXX_COMPILER=$CXX_COMPILER" \
@@ -688,7 +727,7 @@ static_analysis()
     local directory
     if "$include_tests"; then
         directory="$BUILD_ROOT/tests"
-        [[ -f "$directory/build.ninja" ]] || configure_test_build "$directory"
+        is_configured "$directory" || configure_test_build "$directory"
     else
         directory="$(build_dir Release)"
     fi

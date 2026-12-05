@@ -73,6 +73,8 @@ Needs Linux x86-64 and about 8 GB of free disk. Everything is built inside Docke
 
 `package/release` then holds `libufeel_wrapper.so`, `include/ufeel.h`, `models/`, `dependencies/` and the licenses (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`). The container runs as root, so clean `build/`, `package/` and `.cache/` with `./build.sh clean` from inside it. Display, audio and GPU options are in the [Docker documentation](docker/linux/README.md).
 
+The package also runs on the host. Outside the container, `./build.sh test-harness` and `./build.sh test-csharp` use the package built in Docker as is, without rebuilding it. The host then needs the .NET SDK 10.0 (CMake, Ninja and Clang 22 for `--adapter cpp`) and the libraries listed in [Requirements](#manual-build). Rebuild the package in the container after changing the sources.
+
 For clang tooling (clangd, clang-tidy), generate the compilation database with `bear` from a clean `build/`: `bear -- ./build.sh all`.
 
 On Windows, these steps also work in Docker Desktop with WSL 2.

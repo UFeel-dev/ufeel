@@ -31,6 +31,7 @@
 - A looped image sequence no longer logs an OpenCV warning each time it restarts.
 - A video file no longer logs an OpenCV image-sequence error when it opens. A file that cannot be opened names the supported formats: MJPEG .avi videos and image sequences.
 - The adapters' text helpers describe the eye-tracking, speech and heart-rate `UnsupportedFeature` statuses.
+- `./build.sh test-harness` and `./build.sh test-csharp` run on the host again with a package built in Docker: they use it as is instead of failing on the build directory of the container. Other commands reconfigure a build directory created at another path.
 
 ## [2.1.0]
 
