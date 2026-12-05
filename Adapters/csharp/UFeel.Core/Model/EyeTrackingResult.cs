@@ -1,7 +1,5 @@
 #nullable enable
 
-using System;
-
 namespace UFeel
 {
     /// <summary>Coordinates are normalized screen positions (0..1, origin top-left).</summary>
@@ -90,54 +88,6 @@ namespace UFeel
                 EyeState,
                 BlinkCount,
                 EyesClosedSeconds);
-        }
-    }
-
-    public enum EyeTrackingStatus
-    {
-        InternalError = 0,
-        InvalidProcessor = 1,
-        UnsupportedFeature = 2,
-        Disabled = 3,
-        FrameUnavailable = 4,
-        FaceUnavailable = 5,
-        Calibrating = 6,
-        Valid = 7,
-        NotCalibrated = 8,
-        LowQuality = 9,
-    }
-
-    [Flags]
-    public enum EyeTrackingDirection
-    {
-        None = 0,
-        Left = 1 << 0,
-        Right = 1 << 1,
-        Up = 1 << 2,
-        Down = 1 << 3,
-        Center = 1 << 4,
-    }
-
-    [Flags]
-    public enum EyeState
-    {
-        None = 0,
-        Tracked = 1 << 0,
-        LeftClosed = 1 << 1,
-        RightClosed = 1 << 2,
-    }
-
-    public static class EyeTrackingDirectionExtensions
-    {
-        /// <summary><see cref="Enum.HasFlag"/> boxes on Mono (Unity).</summary>
-        public static bool HasDirection(this EyeTrackingDirection value, EyeTrackingDirection direction)
-        {
-            return (value & direction) != EyeTrackingDirection.None;
-        }
-
-        public static bool HasState(this EyeState value, EyeState state)
-        {
-            return (value & state) == state;
         }
     }
 }
