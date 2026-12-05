@@ -49,7 +49,7 @@ target_link_libraries(
         GTest::gtest_main
         ufeel_cpp
         ufeel_feature_flags
-        "${OPENCV_DIR}/lib/libopencv_core.so"
+        "${OPENCV_DIR}/lib/libopencv_core.so.408"
 )
 
 include(GoogleTest)

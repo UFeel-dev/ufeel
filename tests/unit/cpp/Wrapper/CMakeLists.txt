@@ -43,7 +43,7 @@ target_link_libraries(
         ufeel_wrapper
         ufeel_feature_flags
         ufeel_log
-        "${OPENCV_DIR}/lib/libopencv_core.so"
+        "${OPENCV_DIR}/lib/libopencv_core.so.408"
 )
 
 include(GoogleTest)

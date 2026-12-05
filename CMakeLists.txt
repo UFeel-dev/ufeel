@@ -165,18 +165,31 @@ if(WIN32)
     set(PORTAUDIO_RUNTIME_LIBRARY "${PORTAUDIO_DIR}/bin/portaudio.dll")
 else()
     set(OPENCV_LIBRARIES
-        "${OPENCV_DIR}/lib/libopencv_core.so"
-        "${OPENCV_DIR}/lib/libopencv_imgproc.so"
-        "${OPENCV_DIR}/lib/libopencv_imgcodecs.so"
-        "${OPENCV_DIR}/lib/libopencv_dnn.so"
-        "${OPENCV_DIR}/lib/libopencv_objdetect.so"
-        "${OPENCV_DIR}/lib/libopencv_videoio.so"
+        "${OPENCV_DIR}/lib/libopencv_core.so.408"
+        "${OPENCV_DIR}/lib/libopencv_imgproc.so.408"
+        "${OPENCV_DIR}/lib/libopencv_imgcodecs.so.408"
+        "${OPENCV_DIR}/lib/libopencv_dnn.so.408"
+        "${OPENCV_DIR}/lib/libopencv_objdetect.so.408"
+        "${OPENCV_DIR}/lib/libopencv_videoio.so.408"
     )
     set(OPENCV_CORE_LIBRARIES
-        "${OPENCV_DIR}/lib/libopencv_core.so"
-        "${OPENCV_DIR}/lib/libopencv_videoio.so"
-        "${OPENCV_DIR}/lib/libopencv_imgproc.so"
+        "${OPENCV_DIR}/lib/libopencv_core.so.408"
+        "${OPENCV_DIR}/lib/libopencv_videoio.so.408"
+        "${OPENCV_DIR}/lib/libopencv_imgproc.so.408"
     )
+    set(OPENCV_RUNTIME_LIBRARIES
+        ${OPENCV_CORE_LIBRARIES}
+        "${OPENCV_DIR}/lib/libopencv_imgcodecs.so.408"
+    )
+    if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
+        list(APPEND OPENCV_RUNTIME_LIBRARIES
+            "${OPENCV_DIR}/lib/libopencv_dnn.so.408"
+            "${OPENCV_DIR}/lib/libopencv_objdetect.so.408"
+            "${OPENCV_DIR}/lib/libopencv_calib3d.so.408"
+            "${OPENCV_DIR}/lib/libopencv_features2d.so.408"
+            "${OPENCV_DIR}/lib/libopencv_flann.so.408"
+        )
+    endif()
 
     file(GLOB_RECURSE TFLITE_DEPENDENCY_LIBRARIES
         CONFIGURE_DEPENDS
@@ -444,63 +457,7 @@ if(WIN32)
         install(FILES ${VOSK_RUNTIME_LIBRARIES} "${PORTAUDIO_RUNTIME_LIBRARY}" DESTINATION .)
     endif()
 else()
-    install(
-        FILES
-            "${OPENCV_DIR}/lib/libopencv_core.so.4.8.1"
-        RENAME libopencv_core.so.408
-        DESTINATION dependencies
-    )
-    install(
-        FILES
-            "${OPENCV_DIR}/lib/libopencv_videoio.so.4.8.1"
-        RENAME libopencv_videoio.so.408
-        DESTINATION dependencies
-    )
-    install(
-        FILES
-            "${OPENCV_DIR}/lib/libopencv_imgproc.so.4.8.1"
-        RENAME libopencv_imgproc.so.408
-        DESTINATION dependencies
-    )
-    install(
-        FILES
-            "${OPENCV_DIR}/lib/libopencv_imgcodecs.so.4.8.1"
-        RENAME libopencv_imgcodecs.so.408
-        DESTINATION dependencies
-    )
-
-    if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
-        install(
-            FILES
-                "${OPENCV_DIR}/lib/libopencv_dnn.so.4.8.1"
-            RENAME libopencv_dnn.so.408
-            DESTINATION dependencies
-        )
-        install(
-            FILES
-                "${OPENCV_DIR}/lib/libopencv_objdetect.so.4.8.1"
-            RENAME libopencv_objdetect.so.408
-            DESTINATION dependencies
-        )
-        install(
-            FILES
-                "${OPENCV_DIR}/lib/libopencv_calib3d.so.4.8.1"
-            RENAME libopencv_calib3d.so.408
-            DESTINATION dependencies
-        )
-        install(
-            FILES
-                "${OPENCV_DIR}/lib/libopencv_features2d.so.4.8.1"
-            RENAME libopencv_features2d.so.408
-            DESTINATION dependencies
-        )
-        install(
-            FILES
-                "${OPENCV_DIR}/lib/libopencv_flann.so.4.8.1"
-            RENAME libopencv_flann.so.408
-            DESTINATION dependencies
-        )
-    endif()
+    install(FILES ${OPENCV_RUNTIME_LIBRARIES} DESTINATION dependencies)
 
     if(UFEEL_ENABLE_SPEECH_TO_TEXT)
         install(
