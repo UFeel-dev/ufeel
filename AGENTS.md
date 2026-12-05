@@ -5,7 +5,7 @@ UFeel: native C++ library (emotion recognition, eye tracking, speech to text, he
 ## Setup and build
 
 - Environment and requirements: [README](README.md#quick-start), [Docker](docker/linux/README.md) (recommended), [Windows build](README.md#windows)
-- Third-party libraries (Git LFS, submodules): [README](README.md#quick-start)
+- Third-party libraries (submodules, `build-deps.sh`): [README](README.md#requirements)
 - Commands: `./build.sh --help`, [README](README.md#build-and-test)
 - Feature flags (`UFEEL_ENABLE_*`): [README](README.md#selecting-features), [Architecture](docs/architecture.md#feature-flags)
 - Clang tooling setup: [README](README.md#quick-start)

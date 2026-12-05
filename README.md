@@ -4,6 +4,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
 ![Unity](https://img.shields.io/badge/Unity-%23000000.svg?logo=unity&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)
+![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)
 
 ![C++](https://img.shields.io/badge/c++-%2300599C.svg?style=for-the-badge&logo=c%2B%2B&logoColor=white)
 ![C#](https://img.shields.io/badge/c%23-%23239120.svg?style=for-the-badge&logo=csharp&logoColor=white)
@@ -13,14 +14,33 @@ The **UFeel native library** provides emotion recognition, eye tracking, speech 
 
 ## Quick Start
 
-Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Docker, so the host only needs Git, Git LFS and Docker. On Windows, use [Docker Desktop with WSL 2](docker/linux/README.md) for this guide, or build natively as described in [Windows](#windows).
+### Clone (Linux and Windows)
+
+Clone the repository with its submodules:
+
+```bash
+git clone --recurse-submodules https://github.com/UFeel-dev/ufeel
+cd ufeel
+```
+
+In a clone made without `--recurse-submodules`, fetch the submodules:
+
+```bash
+git submodule update --init --recursive
+```
+
+The first build downloads OpenCV, TensorFlow Lite and Vosk into `.cache/` and compiles OpenCV and TensorFlow Lite. It needs network access and takes a few minutes on a recent 8-core machine, 15 to 25 minutes on 4 cores. Later builds reuse them.
+
+### Linux
+
+Needs Linux x86-64 and about 8 GB of free disk. Everything is built inside Docker, so the host only needs Git and Docker.
 
 1. Install the host tools, then log out and back in so the `docker` group applies:
 
    ```bash
-   sudo apt install git git-lfs docker.io            # Ubuntu, Debian
-   sudo dnf install git git-lfs moby-engine          # Fedora
-   sudo pacman -S --needed git git-lfs docker        # Arch
+   sudo apt install git docker.io            # Ubuntu, Debian
+   sudo dnf install git moby-engine          # Fedora
+   sudo pacman -S --needed git docker        # Arch
 
    sudo systemctl enable --now docker
    sudo usermod -aG docker "$USER"
@@ -28,15 +48,7 @@ Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Dock
 
    On an X11 desktop, also install `xhost` (`x11-xserver-utils` on Ubuntu, `xorg-xhost` on Fedora and Arch), which lets the container open windows.
 
-2. Clone the repository with its submodules and Git LFS files (about 1.6 GB):
-
-   ```bash
-   git lfs install
-   git clone https://github.com/UFeel-dev/ufeel
-   cd ufeel
-   git submodule update --init --recursive
-   git lfs pull
-   ```
+2. [Clone the repository](#clone-linux-and-windows).
 
 3. Build the Docker image, once:
 
@@ -63,30 +75,42 @@ Needs Linux x86-64 and about 12 GB of free disk. Everything is built inside Dock
 
 For clang tooling (clangd, clang-tidy), generate the compilation database with `bear` from a clean `build/`: `bear -- ./build.sh all`.
 
+On Windows, these steps also work in Docker Desktop with WSL 2.
+
 ### Windows
 
-Windows x64 builds natively from Git Bash, with the same `build.sh` commands. Install the [Windows requirements](#windows-build), clone as in step 2, then:
+Needs Windows 10 or 11 x64 and about 4 GB of free disk, plus the build tools. Windows builds natively from Git Bash, with the same `build.sh` commands.
 
-```bash
-./build.sh all            # builds the library into package/release
-./build.sh test-harness   # C# harness, or --adapter cpp for the C++ one
-```
+1. Install the [Windows requirements](#windows-1).
+2. [Clone the repository](#clone-linux-and-windows) from Git Bash.
+3. Build and try the library:
 
-`package/release` then holds `ufeel_wrapper.dll` next to the DLLs it needs, `lib/ufeel_wrapper.lib`, `include/ufeel.h`, `models/` and the licenses. The C++ tests are not ported to Windows yet. The package needs the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 2015-2022 (x64) at runtime. Bluetooth heart rate is Linux only.
+   ```bash
+   ./build.sh all            # builds the library into package/release
+   ./build.sh test-csharp    # C# adapter tests
+   ./build.sh test-harness   # C# harness, or --adapter cpp for the C++ one
+   ```
+
+`package/release` then holds `ufeel_wrapper.dll` next to the DLLs it needs, `lib/ufeel_wrapper.lib`, `include/ufeel.h`, `models/` and the licenses. The package needs the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 2015-2022 (x64) at runtime.
+
+The C++ tests are not ported to Windows yet, so `test`, `test-unit`, `test-integration`, `test-e2e`, `test-feature-matrix`, `test-sanitizers` and `coverage` are Linux only. Bluetooth heart rate is Linux only.
 
 ## Requirements
 
-### Docker build
+`build-deps.sh` (run by `./build.sh`) builds every native dependency once into `.cache/deps`: cpr and PortAudio from the submodules, OpenCV and TensorFlow Lite from their release archives and, on Linux, libdbus. It downloads the official Vosk binaries. Every dependency is pinned to an exact version, and every archive is checked against its SHA-256.
+
+### Linux
+
+#### Docker build
 
 - Docker >= 20.0
 - Git
-- Git LFS >= 3.4.1
 
-### Manual build
+The [Dockerfile](docker/linux/Dockerfile) documents the build environment.
 
-Manual builds are supported but require compatible versions of all third-party dependencies.
+#### Manual build
 
-Linux:
+Manual builds are supported but require compatible versions of all build tools.
 
 - Linux x86-64
 - GLIBC >= 2.35
@@ -95,31 +119,26 @@ Linux:
 - .NET SDK 10.0
 - X11 and OpenGL development libraries (C++ test harness)
 - Clang >= 22.0
-- CMake >= 3.20
+- CMake >= 3.24
 - Ninja >= 1.13.2
 - Meson >= 0.56 (builds the static D-Bus library)
-- Git LFS >= 3.4.1
+- patchelf (also sets the soname of the official `libvosk.so`)
 - clang-tidy >= 22.0
 - clang-format >= 22.0
-- patchelf
 - IWYU >= 0.26
-- act  => 0.2.97
+- act >= 0.2.97
 
 The native package still relies on some operating-system libraries, including glibc, libstdc++, the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server) and other system dependencies. D-Bus is built in, Bluetooth heart rate only needs BlueZ running.
 
-The [Dockerfile](docker/linux/Dockerfile) documents the build environment.
-
-### Windows build
+### Windows
 
 - Windows 10 or 11 x64
 - Visual Studio 2022 Build Tools with the MSVC v143 and Windows 11 SDK components
 - LLVM >= 22.0 (`clang-cl`)
 - CMake >= 3.24
 - Ninja >= 1.13.2
-- Git for Windows (Git Bash) and Git LFS >= 3.4.1
+- Git for Windows (Git Bash)
 - .NET SDK 10.0
-
-`3rdparty/windows` holds the prebuilt OpenCV, TensorFlow Lite and Vosk libraries for Windows. cpr and PortAudio are built from the submodules by `build-deps.sh`, as on Linux.
 
 ## Project Structure
 
@@ -131,10 +150,7 @@ The [Dockerfile](docker/linux/Dockerfile) documents the build environment.
 ├── Wrapper/          # C++ wrapper
 ├── Adapters/         # Language adapters (C#, C++)
 ├── tests/            # Tests
-├── 3rdparty/         # External dependencies
-│   ├── common/       # Platform-independent: headers, sources, submodules, licenses
-│   ├── linux/        # Prebuilt Linux libraries
-│   └── windows/      # Prebuilt Windows libraries
+├── 3rdparty/         # Submodules, header-only libraries and licenses of downloaded binaries
 ├── build/            # Configuration-specific generated build files
 ├── docker/           # Docker environment
 └── docs/             # Feature documentation
@@ -142,16 +158,23 @@ The [Dockerfile](docker/linux/Dockerfile) documents the build environment.
 
 ## Build and Test
 
+Linux and Windows:
+
 ```bash
 ./build.sh all                         # Configure, build, and package (Release)
-./build.sh test                        # Run all automated tests
-./build.sh test-unit                   # Run C++ unit tests
-./build.sh test-integration            # Run C++ integration tests
-./build.sh test-e2e                    # Run C++ end-to-end tests
 ./build.sh test-harness                # Build the interactive C# test harness
 ./build.sh test-harness --adapter cpp  # Build the interactive C++ test harness
 ./build.sh test-harness --video a.avi  # Play a video file instead of the camera
 ./build.sh test-csharp                 # Run the C# adapter tests on a packaged build
+```
+
+Linux only, because the C++ tests are not ported to Windows yet:
+
+```bash
+./build.sh test                        # Run all automated tests
+./build.sh test-unit                   # Run C++ unit tests
+./build.sh test-integration            # Run C++ integration tests
+./build.sh test-e2e                    # Run C++ end-to-end tests
 ./build.sh test-feature-matrix         # Test every feature configuration
 ./build.sh test-sanitizers             # Run the tests with AddressSanitizer and UBSan
 ./build.sh coverage                    # Run native tests and generate coverage
@@ -182,7 +205,7 @@ The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, 
 ### Package size
 
 - `./build.sh all --speech-language fr` packages only the French speech model (repeatable, e.g. `en-us`). All languages are packaged by default.
-- `libufeel_wrapper.so` ships without debug info: it is in `.debug/libufeel_wrapper.so.debug`, which gdb loads automatically. Releases publish it as a separate `-debug` archive. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` keeps it in the library.
+- On Linux, `libufeel_wrapper.so` ships without debug info: it is in `.debug/libufeel_wrapper.so.debug`, which gdb loads automatically. Releases publish it as a separate `-debug` archive. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` keeps it in the library.
 
 ### Adapters
 
