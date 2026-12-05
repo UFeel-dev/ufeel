@@ -87,3 +87,35 @@ jobs:
             -w /mnt \
             ufeeldocker:ci-dotnet \
             bash -lc './build.sh test-csharp'
+
+  windows:
+    name: Windows build and C# adapter tests
+    runs-on: windows-2022
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: false
+          submodules: recursive
+
+      - name: Install LLVM and Ninja
+        uses: ./.github/actions/windows-tools
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore submodule dependencies
+        uses: ./.github/actions/deps-cache
+
+      - name: Build and package
+        run: ./build.sh all
+
+      - name: Run the C# adapter tests
+        run: ./build.sh test-csharp
