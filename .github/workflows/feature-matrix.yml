@@ -22,7 +22,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          lfs: false
           submodules: recursive
 
       - name: Build CI Docker image
@@ -57,7 +56,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          lfs: false
           submodules: recursive
 
       - name: Build CI Docker image

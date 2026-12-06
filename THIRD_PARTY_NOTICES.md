@@ -9,7 +9,7 @@ This file lists the third-party components distributed with or linked by the lib
 | Component | Version | License | License file |
 | --- | --- | --- | --- |
 | nlohmann/json | 3.12.0 | MIT | `licenses/json/LICENSE.MIT` |
-| cpr (submodule) | 1.15.1 | MIT | `licenses/cpr/LICENSE` |
+| cpr (submodule) | 1.15.1 plus 7 commits (master `90a0cf4`) | MIT | `licenses/cpr/LICENSE` |
 | curl (in cpr) | 8.22.0 | curl (MIT-style) | `licenses/curl/COPYING` |
 | OpenCV (built by `build-deps.sh`) | 4.8.1 | Apache-2.0 | `licenses/opencv4/LICENSE` |
 | OpenCV bundled libs | 4.8.1 | See `licenses/opencv4/` (zlib, libpng, libjpeg-turbo, protobuf, flatbuffers, ittnotify, quirc, Intel IPP ICV, SoftFloat) | `licenses/opencv4/` |

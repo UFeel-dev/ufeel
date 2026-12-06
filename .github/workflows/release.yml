@@ -26,9 +26,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          lfs: false
-
       - name: Read version
         id: version
         run: |
@@ -70,7 +67,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          lfs: false
           submodules: recursive
 
       - name: Build CI Docker image
@@ -121,7 +117,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          lfs: false
           submodules: recursive
 
       - name: Install LLVM and Ninja
@@ -156,9 +151,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          lfs: false
-
       - name: Download packages
         uses: actions/download-artifact@v8
         with:

@@ -18,7 +18,6 @@ RUN apt-get update && \
         clang-format-22 \
         ccache \
         git \
-        git-lfs \
         ninja-build \
         patchelf \
         libasound2-dev \
