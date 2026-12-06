@@ -12,9 +12,36 @@
 
 The **UFeel native library** provides emotion recognition, eye tracking, speech to text and heart rate sensing through a C ABI.
 
+## Requirements
+
+**Linux with Docker** (recommended): Linux x86-64, Git and Docker >= 20.0. The [Dockerfile](docker/linux/Dockerfile) holds every build tool.
+
+**Linux without Docker**:
+
+- Linux x86-64 with GLIBC >= 2.35 and libstdc++ providing GLIBCXX_3.4.30, such as Debian 13 or Ubuntu 24.04
+- Git
+- Clang >= 22.0, as the commands `clang-22` and `clang++-22`
+- CMake >= 3.24, Ninja >= 1.10, Meson >= 0.56, patchelf and pkg-config
+- ALSA and PulseAudio development libraries (`libasound2-dev`, `libpulse-dev`)
+- .NET SDK 10.0, for `./build.sh test-csharp` and the C# test harness
+- X11 and OpenGL development libraries, for the C++ test harness
+
+**Windows**:
+
+- Windows 10 or 11 x64
+- Visual Studio 2022 Build Tools with the MSVC v143 and Windows 11 SDK components
+- LLVM >= 22.0 (`clang-cl`)
+- CMake >= 3.24 and Ninja >= 1.13.2
+- Git for Windows (Git Bash)
+- .NET SDK 10.0
+
+**Running the package**: on Linux, glibc, libstdc++ and the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server), and BlueZ running for Bluetooth heart rate. On Windows, the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 2015-2022 (x64).
+
+**Development tools**: `./build.sh lint`, `format` and `include-fix` need clang-tidy 22, clang-format 22 and IWYU >= 0.26, all in the Docker image. [`Tools/test-ci-with-act.sh`](Tools/TOOLS.md) needs act >= 0.2.97.
+
 ## Quick Start
 
-### Clone (Linux and Windows)
+### Clone
 
 Clone the repository with its submodules:
 
@@ -29,11 +56,11 @@ In a clone made without `--recurse-submodules`, fetch the submodules:
 git submodule update --init --recursive
 ```
 
-The first build downloads OpenCV, TensorFlow Lite and Vosk into `.cache/` and compiles OpenCV and TensorFlow Lite. It needs network access and takes a few minutes on a recent 8-core machine, 15 to 25 minutes on 4 cores. Later builds reuse them.
+`./build.sh` builds the native dependencies itself, once, into `.cache/deps`: cpr and PortAudio from the submodules, OpenCV and TensorFlow Lite from their release archives and, on Linux, libdbus. It downloads the official Vosk binaries. Every dependency is pinned to an exact version and checked against its SHA-256. The first build needs network access and takes a few minutes on a recent 8-core machine, 15 to 25 minutes on 4 cores.
 
-### Linux
+### Linux with Docker
 
-Needs Linux x86-64 and about 8 GB of free disk. Everything is built inside Docker, so the host only needs Git and Docker.
+Needs about 8 GB of free disk.
 
 1. Install the host tools, then log out and back in so the `docker` group applies:
 
@@ -48,7 +75,7 @@ Needs Linux x86-64 and about 8 GB of free disk. Everything is built inside Docke
 
    On an X11 desktop, also install `xhost` (`x11-xserver-utils` on Ubuntu, `xorg-xhost` on Fedora and Arch), which lets the container open windows.
 
-2. [Clone the repository](#clone-linux-and-windows).
+2. [Clone the repository](#clone).
 
 3. Build the Docker image, once:
 
@@ -71,21 +98,64 @@ Needs Linux x86-64 and about 8 GB of free disk. Everything is built inside Docke
    ./build.sh test-harness
    ```
 
-`package/release` then holds `libufeel_wrapper.so`, `include/ufeel.h`, `models/`, `dependencies/` and the licenses (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`). The container runs as root, so clean `build/`, `package/` and `.cache/` with `./build.sh clean` from inside it. Display, audio and GPU options are in the [Docker documentation](docker/linux/README.md).
+The container runs as root, so clean `build/`, `package/` and `.cache/` with `./build.sh clean` from inside it. Display, audio and GPU options are in the [Docker documentation](docker/linux/README.md).
 
-The package also runs on the host. Outside the container, `./build.sh test-harness` and `./build.sh test-csharp` use the package built in Docker as is, without rebuilding it. The host then needs the .NET SDK 10.0 (CMake, Ninja and Clang 22 for `--adapter cpp`) and the libraries listed in [Requirements](#manual-build). Rebuild the package in the container after changing the sources.
+Outside the container, `./build.sh test-harness` and `./build.sh test-csharp` use the package built in Docker as is, without rebuilding it. The host then needs the .NET SDK 10.0, plus CMake, Ninja and Clang 22 for `--adapter cpp`, and the libraries to [run the package](#requirements). Rebuild the package in the container after changing the sources.
 
 For clang tooling (clangd, clang-tidy), generate the compilation database with `bear` from a clean `build/`: `bear -- ./build.sh all`.
 
-On Windows, these steps also work in Docker Desktop with WSL 2.
+### Linux without Docker
+
+On Debian 13 or Ubuntu 24.04, install the build tools and Clang 22 from [apt.llvm.org](https://apt.llvm.org), then [clone the repository](#clone) and build on the host:
+
+```bash
+sudo apt install git cmake ninja-build meson patchelf pkg-config libasound2-dev libpulse-dev wget lsb-release gnupg
+sudo apt install software-properties-common   # Ubuntu only
+wget https://apt.llvm.org/llvm.sh
+sudo bash llvm.sh 22
+
+./build.sh all
+./build.sh test
+```
+
+`./build.sh test-csharp` and the C# harness also need the [.NET SDK 10.0](https://learn.microsoft.com/dotnet/core/install/linux). On other distributions, install the tools listed in [Requirements](#requirements).
 
 ### Windows
 
-Needs Windows 10 or 11 x64 and about 4 GB of free disk, plus the build tools. Windows builds natively from Git Bash, with the same `build.sh` commands.
+Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windows builds natively from Git Bash, with the same `build.sh` commands. There is no Docker image for Windows, the [Docker notes](docker/windows/README.md) explain why.
 
-1. Install the [Windows requirements](#windows-1).
-2. [Clone the repository](#clone-linux-and-windows) from Git Bash.
-3. Build and try the library:
+1. Install the build tools from PowerShell, at the versions the CI uses. The Build Tools installer asks for administrator rights and takes several minutes:
+
+   ```powershell
+   winget install --exact --id Git.Git
+   winget install --exact --id Kitware.CMake --version 3.31.6
+   winget install --exact --id LLVM.LLVM --version 22.1.8
+   winget install --exact --id Ninja-build.Ninja --version 1.13.2
+   winget install --exact --id Microsoft.DotNet.SDK.10
+   winget install --exact --id Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+   ```
+
+2. Add LLVM and CMake to your `PATH`, which their installers do not do, still from PowerShell:
+
+   ```powershell
+   $path = [Environment]::GetEnvironmentVariable('Path', 'User')
+   foreach ($directory in 'C:\Program Files\LLVM\bin', 'C:\Program Files\CMake\bin') {
+       if (($path -split ';') -notcontains $directory) { $path = "$path;$directory" }
+   }
+   [Environment]::SetEnvironmentVariable('Path', $path, 'User')
+   ```
+
+3. Open a new Git Bash from the Start menu, so that it reads the new `PATH`, and check that every tool answers with the expected version:
+
+   ```bash
+   clang-cl --version   # clang version 22.1.8
+   cmake --version      # cmake version 3.31.6
+   ninja --version      # 1.13.2
+   dotnet --version     # 10.0.x
+   ```
+
+4. [Clone the repository](#clone) from this Git Bash.
+5. Build and try the library:
 
    ```bash
    ./build.sh all            # builds the library into package/release
@@ -93,81 +163,34 @@ Needs Windows 10 or 11 x64 and about 4 GB of free disk, plus the build tools. Wi
    ./build.sh test-harness   # C# harness, or --adapter cpp for the C++ one
    ```
 
-`package/release` then holds `ufeel_wrapper.dll` next to the DLLs it needs, `lib/ufeel_wrapper.lib`, `include/ufeel.h`, `models/` and the licenses. The package needs the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 2015-2022 (x64) at runtime.
+## Use the package
 
-## Requirements
+`package/release` is self-contained: move or copy it into another project, it does not depend on this repository.
 
-`build-deps.sh` (run by `./build.sh`) builds every native dependency once into `.cache/deps`: cpr and PortAudio from the submodules, OpenCV and TensorFlow Lite from their release archives and, on Linux, libdbus. It downloads the official Vosk binaries. Every dependency is pinned to an exact version, and every archive is checked against its SHA-256.
+It holds `include/ufeel.h` (the C API), `models/`, the licenses (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`), the debug info in `.debug/`, and the library:
 
-### Linux
+- Linux: `libufeel_wrapper.so`, which loads its libraries from `dependencies/` next to it
+- Windows: `ufeel_wrapper.dll` with the DLLs it loads next to it, and its import library `lib/ufeel_wrapper.lib`
 
-#### Docker build
+Keep these files together. Then, depending on your language:
 
-- Docker >= 20.0
-- Git
+- **C**: include `include/ufeel.h`, link `libufeel_wrapper.so` or `lib/ufeel_wrapper.lib`, and pass the `models/` directory and a speech model from `models/SpeechToText/` to `ufeel_create()`.
+- **C++**: build the package with `./build.sh all --adapter cpp`, then in your CMake project:
 
-The [Dockerfile](docker/linux/Dockerfile) documents the build environment.
+  ```cmake
+  add_subdirectory(path/to/package/adapters/cpp/UFeel ufeel)
+  target_link_libraries(my_app PRIVATE ufeel::ufeel)
+  ```
 
-#### Manual build
+  On Windows, copy the package DLLs next to your executable. See the [C++ adapter](Adapters/cpp/UFeel/README.md).
+- **C#**: build the package with `./build.sh all --adapter csharp`, add `adapters/csharp/UFeel.Core` to your project sources (`<Compile Include="path/to/package/adapters/csharp/UFeel.Core/**/*.cs" />`), and load the library by its full path:
 
-Manual builds are supported but require compatible versions of all build tools.
+  ```csharp
+  NativeLibrary.SetDllImportResolver(typeof(UFeelProcessor).Assembly,
+      (name, _, _) => name == "ufeel_wrapper" ? NativeLibrary.Load(wrapperPath) : IntPtr.Zero);
+  ```
 
-- Linux x86-64
-- GLIBC >= 2.35
-- libstdc++ providing GLIBCXX_3.4.30
-- ALSA and PulseAudio development libraries (`libasound2-dev`, `libpulse-dev`)
-- .NET SDK 10.0
-- X11 and OpenGL development libraries (C++ test harness)
-- Clang >= 22.0
-- CMake >= 3.24
-- Ninja >= 1.13.2
-- Meson >= 0.56 (builds the static D-Bus library)
-- patchelf
-- clang-tidy >= 22.0
-- clang-format >= 22.0
-- IWYU >= 0.26
-- act >= 0.2.97
-
-The native package still relies on some operating-system libraries, including glibc, libstdc++, the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server) and other system dependencies. D-Bus is built in, Bluetooth heart rate only needs BlueZ running.
-
-### Windows
-
-- Windows 10 or 11 x64
-- Visual Studio 2022 Build Tools with the MSVC v143 and Windows 11 SDK components
-- LLVM >= 22.0 (`clang-cl`)
-- CMake >= 3.24
-- Ninja >= 1.13.2
-- Git for Windows (Git Bash)
-- .NET SDK 10.0
-
-With winget, at the versions the CI uses:
-
-```powershell
-winget install --exact --id Git.Git
-winget install --exact --id Kitware.CMake --version 3.31.6
-winget install --exact --id LLVM.LLVM --version 22.1.8
-winget install --exact --id Ninja-build.Ninja --version 1.13.2
-winget install --exact --id Microsoft.DotNet.SDK.10
-winget install --exact --id Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
-```
-
-Then check that Git Bash finds `clang-cl`, `cmake`, `ninja` and `dotnet`. The LLVM installer does not add `C:\Program Files\LLVM\bin` to the `PATH`.
-
-## Project Structure
-
-```text
-.
-├── build.sh
-├── Tools/            # Development tools
-├── Library/          # Native sources
-├── Wrapper/          # C++ wrapper
-├── Adapters/         # Language adapters (C#, C++)
-├── tests/            # Tests
-├── 3rdparty/         # Submodules, header-only libraries and licenses of downloaded binaries
-├── build/            # Configuration-specific generated build files
-├── docker/           # Docker environment
-└── docs/             # Feature documentation
-```
+  See the [C# adapter](Adapters/csharp/UFeel.Core/README.md), which also covers Unity.
 
 ## Build and Test
 
@@ -221,12 +244,21 @@ The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, 
 - On Linux, `libufeel_wrapper.so` ships without debug info: it is in `.debug/libufeel_wrapper.so.debug`, which gdb loads automatically. Releases publish it as a separate `-debug` archive. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` keeps it in the library.
 - On Windows, the symbols of `ufeel_wrapper.dll` are in `.debug/ufeel_wrapper.pdb`, also published in the `-debug` archive. Copy it next to the DLL, or add `.debug` to the debugger symbol path. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` builds no PDB.
 
-### Adapters
+## Project Structure
 
-Language adapters are packaged only on request:
-
-- `./build.sh all --adapter csharp` adds `package/release/adapters/csharp/UFeel.Core` ([C# adapter](Adapters/csharp/UFeel.Core/README.md)).
-- `./build.sh all --adapter cpp` adds `package/release/adapters/cpp/UFeel` ([C++ adapter](Adapters/cpp/UFeel/README.md)).
+```text
+.
+├── build.sh
+├── Tools/            # Development tools
+├── Library/          # Native sources
+├── Wrapper/          # C++ wrapper
+├── Adapters/         # Language adapters (C#, C++)
+├── tests/            # Tests
+├── 3rdparty/         # Submodules, header-only libraries and licenses of downloaded binaries
+├── build/            # Configuration-specific generated build files
+├── docker/           # Docker environment
+└── docs/             # Feature documentation
+```
 
 ## Documentation
 
