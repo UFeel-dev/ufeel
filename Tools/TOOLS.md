@@ -18,5 +18,5 @@
 
   - Runs the given jobs in order, `lint build` by default.
   - `lint` and `build` run as a pull request to `main`. `build` runs the `linux` job of the build workflow: build, C++ tests, package and C# adapter tests. The `windows` job needs a Windows runner, so act skips it.
-  - `release` runs the `linux` job of the release workflow as a push to `release`: it reads `VERSION` (and fails if its tag already exists on GitHub), builds, and leaves the Linux archives in `ufeel-act/`. The `windows` job needs a Windows runner and the `release` job, which creates the tag and the release, needs both packages, so act runs neither.
+  - `release` runs the `linux` job of the release workflow as a push to `release`: it reads `VERSION` (and fails if its tag already exists on GitHub or if the changelog has no section for it), builds, tests the archive, and leaves the Linux archives in `ufeel-act/`. The `windows` job needs a Windows runner and the `release` job, which creates the tag and the release, needs both packages, so act runs neither.
   - Afterwards it runs `./build.sh clean` and gives the copy back to your user.

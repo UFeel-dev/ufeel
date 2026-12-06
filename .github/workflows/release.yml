@@ -3,6 +3,7 @@ name: Release
 on:
   push:
     branches: [release]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -26,6 +27,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
       - name: Read version
         id: version
         run: |
@@ -34,13 +36,20 @@ jobs:
             echo "::error file=VERSION::'$version' is not a MAJOR.MINOR.PATCH[-PRERELEASE] version"
             exit 1
           fi
+          if ! grep -qF "## [$version]" CHANGELOG.md; then
+            echo "::error file=CHANGELOG.md::CHANGELOG.md has no '## [$version]' section"
+            exit 1
+          fi
           tag="v$version"
           status=0
           git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || status=$?
           case "$status" in
             0)
-              echo "::error file=VERSION::tag $tag already exists, bump VERSION"
-              exit 1
+              if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+                echo "::error file=VERSION::tag $tag already exists, bump VERSION"
+                exit 1
+              fi
+              echo "::notice file=VERSION::tag $tag already exists, the dry run builds the packages anyway"
               ;;
             2) ;;
             *)
@@ -69,8 +78,11 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build CI Docker image
+      - name: Build CI Docker image with .NET
         uses: ./.github/actions/ci-image
+        with:
+          target: ci-dotnet
+          tag: ufeeldocker:ci-dotnet
 
       - name: Restore submodule dependencies
         uses: ./.github/actions/deps-cache
@@ -80,7 +92,7 @@ jobs:
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/mnt" \
             -w /mnt \
-            ufeeldocker:ci \
+            ufeeldocker:ci-dotnet \
             bash -lc './build.sh all'
 
       - name: Archive package
@@ -93,6 +105,26 @@ jobs:
             --transform "s|^release|ufeel-$TAG-linux-x86_64|" release
           tar -czf "$DEBUG_ARCHIVE" -C package \
             --transform "s|^release|ufeel-$TAG-linux-x86_64|" release/.debug
+
+      - name: Test the archived package in Docker
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          ARCHIVE: ${{ needs.version.outputs.linux-archive }}
+        run: |
+          extracted="$RUNNER_TEMP/package-check"
+          mkdir -p "$extracted"
+          tar -xzf "$ARCHIVE" -C "$extracted"
+          package="$extracted/ufeel-$TAG-linux-x86_64"
+          for path in libufeel_wrapper.so include/ufeel.h models dependencies LICENSE THIRD_PARTY_NOTICES.md licenses; do
+            [[ -e "$package/$path" ]] || { echo "::error::$ARCHIVE has no $path"; exit 1; }
+          done
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/mnt" \
+            -v "$extracted:/package" \
+            -e UFEEL_PACKAGE_DIR="/package/ufeel-$TAG-linux-x86_64" \
+            -w /mnt \
+            ufeeldocker:ci-dotnet \
+            bash -lc 'dotnet test tests/unit/csharp/UFeel.Core.Tests --configuration Release'
 
       - name: Upload package
         if: ${{ !env.ACT }}
@@ -122,6 +154,11 @@ jobs:
       - name: Install LLVM and Ninja
         uses: ./.github/actions/windows-tools
 
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
       - name: Restore submodule dependencies
         uses: ./.github/actions/deps-cache
 
@@ -136,6 +173,19 @@ jobs:
           mv package/release "package/ufeel-$TAG-windows-x86_64"
           (cd package && 7z a -tzip -bso0 "../$ARCHIVE" "ufeel-$TAG-windows-x86_64")
 
+      - name: Test the archived package
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          ARCHIVE: ${{ needs.version.outputs.windows-archive }}
+        run: |
+          extracted="$(cygpath -u "$RUNNER_TEMP")/package-check"
+          7z x -bso0 "$ARCHIVE" -o"$(cygpath -w "$extracted")"
+          package="$extracted/ufeel-$TAG-windows-x86_64"
+          for path in ufeel_wrapper.dll lib/ufeel_wrapper.lib include/ufeel.h models LICENSE THIRD_PARTY_NOTICES.md licenses; do
+            [[ -e "$package/$path" ]] || { echo "::error::$ARCHIVE has no $path"; exit 1; }
+          done
+          UFEEL_PACKAGE_DIR="$(cygpath -w "$package")" dotnet test tests/unit/csharp/UFeel.Core.Tests --configuration Release
+
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:
@@ -146,11 +196,13 @@ jobs:
   release:
     name: Publish release
     needs: [version, linux, windows]
+    if: github.event_name == 'push'
     runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
       - name: Download packages
         uses: actions/download-artifact@v8
         with:
@@ -164,6 +216,7 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
+          (cd dist && sha256sum -- * > SHA256SUMS)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag --annotate "$TAG" --message "UFeel $TAG"
