@@ -53,7 +53,7 @@ Needs Linux x86-64 and about 8 GB of free disk. Everything is built inside Docke
 3. Build the Docker image, once:
 
    ```bash
-   docker build --pull -t ufeeldocker:latest docker/linux
+   docker build --pull -t ufeeldocker:linux docker/linux
    ```
 
 4. Open a shell in the container (the repository is mounted at `/mnt`), then build and test:

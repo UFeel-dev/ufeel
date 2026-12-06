@@ -30,7 +30,7 @@ runs:
         context: ./docker/linux
         target: ${{ inputs.target }}
         load: true
-        tags: ufeeldocker:${{ inputs.target }}
+        tags: ufeeldocker:linux-${{ inputs.target }}
         cache-from: type=gha,scope=ufeeldocker-${{ inputs.target }}
         cache-to: ${{ inputs.write-cache == 'true' && format('type=gha,scope=ufeeldocker-{0},mode=max', inputs.target) || '' }}
 
@@ -48,5 +48,5 @@ runs:
         if [[ "$RUNNER_OS" == Windows ]]; then
           echo "image=ufeeldocker:windows" >> "$GITHUB_OUTPUT"
         else
-          echo "image=ufeeldocker:$TARGET" >> "$GITHUB_OUTPUT"
+          echo "image=ufeeldocker:linux-$TARGET" >> "$GITHUB_OUTPUT"
         fi

@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-IMAGE="${UFEEL_DOCKER_IMAGE:-ufeeldocker:latest}"
+IMAGE="${UFEEL_DOCKER_IMAGE:-ufeeldocker:linux}"
 DISPLAY_MODE="${DISPLAY_MODE:-auto}"
 AUDIO_BACKEND="${AUDIO_BACKEND:-auto}"
 
