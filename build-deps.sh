@@ -300,6 +300,14 @@ build_opencv()
     run cmake --install "$build_directory/opencv" --prefix "$prefix"
 }
 
+anchor_tflite_kernel_filter()
+{
+    local cmake_lists="$1/tensorflow/lite/CMakeLists.txt"
+    run sed -i 's#(\.\*neon\.\*|\.\*sse\.\*)#/[^/]*(neon|sse)[^/]*#' "$cmake_lists"
+    grep -qF '/[^/]*(neon|sse)[^/]*' "$cmake_lists" ||
+        error "cannot restrict the 4-bit kernel filter of $cmake_lists to file names"
+}
+
 build_tflite()
 {
     local build_directory="$1"
@@ -307,6 +315,7 @@ build_tflite()
     shift 2
     local source
     source="$(fetch_archive "$TFLITE_URL" "$TFLITE_SHA256" tensorflow "$build_directory")"
+    anchor_tflite_kernel_filter "$source"
     local build="$build_directory/tflite"
     local -a platform_options=()
     [[ "$PLATFORM" == windows ]] && platform_options+=(-DCMAKE_CXX_FLAGS_INIT=-DTFLITE_MMAP_DISABLED)
