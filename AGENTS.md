@@ -4,7 +4,7 @@ UFeel: native C++ library (emotion recognition, eye tracking, speech to text, he
 
 ## Setup and build
 
-- Environment and requirements: [README](README.md#quick-start), [Docker](docker/linux/README.md) (recommended), [Windows build](README.md#windows)
+- Environment and requirements: [README](README.md#quick-start), [Docker](docker/linux/README.md) (recommended), [Windows build](README.md#windows), [Windows Docker](docker/windows/README.md)
 - Third-party libraries (submodules, `build-deps.sh`): [README](README.md#requirements)
 - Commands: `./build.sh --help`, [README](README.md#build-and-test)
 - Feature flags (`UFEEL_ENABLE_*`): [README](README.md#selecting-features), [Architecture](docs/architecture.md#feature-flags)
@@ -22,7 +22,7 @@ UFeel: native C++ library (emotion recognition, eye tracking, speech to text, he
 
 - Tests: [Testing](docs/testing.md)
 - Format: `./build.sh format` ([.clang-format](.clang-format)), lint: `./build.sh lint` ([.clang-tidy](.clang-tidy))
-- CI: [lint](.github/workflows/lint.yml), [build and unit tests](.github/workflows/build.yml), [release](.github/workflows/release.yml) (shared steps in [.github/actions](.github/actions))
+- CI: [lint](.github/workflows/lint.yml), [build and unit tests](.github/workflows/build.yml), [Windows Docker image](.github/workflows/windows-docker.yml), [release](.github/workflows/release.yml) (shared steps in [.github/actions](.github/actions))
 
 ## Contributing
 
