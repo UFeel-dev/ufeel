@@ -30,17 +30,17 @@ runs:
       run: |
         read -ra options <<<"$DOCKER_OPTIONS"
         if [[ "$RUNNER_OS" == Windows ]]; then
-          MSYS_NO_PATHCONV=1 docker run --rm "${options[@]}" \
-            -v "$GITHUB_WORKSPACE:C:\ufeel" \
-            -w 'C:\ufeel' \
-            "$IMAGE" \
-            bash -c "./build.sh $COMMAND"
+          export MSYS_NO_PATHCONV=1
+          options+=(-v "$GITHUB_WORKSPACE:C:\ufeel" -w 'C:\ufeel')
+          shell=(bash -c)
         else
-          docker run --rm "${options[@]}" \
-            -v "$GITHUB_WORKSPACE:/mnt" \
-            -e CCACHE_DIR=/mnt/build/cache/ccache \
-            -e CCACHE_MAXSIZE="$CCACHE_SIZE" \
-            -w /mnt \
-            "$IMAGE" \
-            bash -lc "./build.sh $COMMAND"
+          options+=(
+            -v "$GITHUB_WORKSPACE:/mnt"
+            -e CCACHE_DIR=/mnt/build/cache/ccache
+            -e CCACHE_MAXSIZE="$CCACHE_SIZE"
+            -w /mnt
+          )
+          shell=(bash -lc)
         fi
+        bash .github/scripts/run-logged.sh "build.sh $COMMAND failed" \
+          docker run --rm "${options[@]}" "$IMAGE" "${shell[@]}" "./build.sh $COMMAND"

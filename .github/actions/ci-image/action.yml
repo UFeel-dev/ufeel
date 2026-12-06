@@ -37,7 +37,7 @@ runs:
     - name: Build the Windows image
       if: runner.os == 'Windows'
       shell: bash
-      run: docker build -t ufeeldocker:windows docker/windows
+      run: bash .github/scripts/run-logged.sh "Windows image build failed" docker build -t ufeeldocker:windows docker/windows
 
     - name: Name the image
       id: image
