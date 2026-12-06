@@ -11,8 +11,6 @@ internal static class TestEnvironment
 
     public static string RepositoryDirectory { get; } = FindRepository();
 
-    // Windows does not search PATH for DllImport with SafeDirectories, so the wrapper is loaded by its full path,
-    // which also finds the DLLs next to it.
     static TestEnvironment()
     {
         string wrapperPath = Path.Combine(

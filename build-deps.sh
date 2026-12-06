@@ -33,7 +33,6 @@ readonly OPENCV_SHA256="62f650467a60a38794d681ae7e66e3e8cfba38f445e0bf87867e2f2c
 readonly OPENCV_MODULES="core,imgproc,imgcodecs,videoio,dnn,objdetect,calib3d,features2d,flann"
 readonly TFLITE_URL="https://github.com/tensorflow/tensorflow/archive/refs/tags/v2.15.0.tar.gz"
 readonly TFLITE_SHA256="9cec5acb0ecf2d47b16891f8bc5bc6fbfdffe1700bdadc0d9ebe27ea34f0c220"
-# TensorFlow Lite fetches FlatBuffers by its v23.5.26 tag, which can move. This is the commit of that tag.
 readonly FLATBUFFERS_URL="https://github.com/google/flatbuffers/archive/0100f6a5779831fa7a651e4b67ef389a8752bd9b.tar.gz"
 readonly FLATBUFFERS_SHA256="85db3520acc4010b21984e2fb5ead3ec0d2c48df8009b614cb73562a82846554"
 readonly GENERATOR="${UFEEL_GENERATOR:-Ninja}"
@@ -336,7 +335,6 @@ build_tflite()
         install -D -m 644 "$source/$header" "$prefix/include/$header"
     done < <(cd "$source" && find tensorflow/lite -name '*.h' -print0)
     run cp -R "$build/flatbuffers/include/flatbuffers" "$prefix/include/"
-    # MSVC's standard library has no constexpr bool constructor for std::atomic_flag.
     local interpreter="$prefix/include/tensorflow/lite/core/interpreter.h"
     sed -i 's/std::atomic_flag continue_invocation_{false};/std::atomic_flag continue_invocation_ = ATOMIC_FLAG_INIT;/' "$interpreter"
     grep -q 'continue_invocation_ = ATOMIC_FLAG_INIT;' "$interpreter" ||
@@ -353,7 +351,6 @@ build_tflite()
             fi
         done
     done
-    # Ooura FFT states its license in its readme files.
     for license in readme.txt readme2d.txt; do
         run install -D -m 644 "$build/fft2d/$license" "$licenses/fft2d/$license"
     done
@@ -374,7 +371,6 @@ install_vosk()
         done
     else
         run install -D -m 755 "$source/libvosk.so" "$prefix/lib/libvosk.so"
-        # The official library has no soname, so the linker would record its build path instead.
         run patchelf --set-soname libvosk.so "$prefix/lib/libvosk.so"
     fi
 }

@@ -18,7 +18,9 @@
 
 #ifdef _WIN32
 #include <winsock2.h>
-// The other Windows socket headers need the definitions of winsock2.h.
+#endif
+
+#ifdef _WIN32
 #include <inaddr.h>
 #include <minwindef.h>
 #include <ws2def.h>

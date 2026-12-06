@@ -9,7 +9,6 @@ endif()
 project(ufeel_detection_library VERSION "${CMAKE_MATCH_1}" LANGUAGES CXX)
 
 if(WIN32)
-    # The dependencies built by build-deps.sh use the release C runtime, which every configuration must share.
     set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
 else()
     add_link_options("-Wl,--disable-new-dtags")
