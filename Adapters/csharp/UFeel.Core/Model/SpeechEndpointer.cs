@@ -2,14 +2,6 @@
 
 namespace UFeel
 {
-    public enum SpeechEndpointerMode
-    {
-        Default = 0,
-        Fast = 1,
-        Slow = 2,
-        VerySlow = 3,
-    }
-
     /// <summary>How the recognizer decides an utterance ended. Every delay must be positive.</summary>
     public readonly struct SpeechEndpointer
     {

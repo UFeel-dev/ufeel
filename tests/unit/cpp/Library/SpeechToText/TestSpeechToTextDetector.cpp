@@ -782,16 +782,16 @@ TEST_F(
 
     const auto partial = detector.pollUtterance();
     ASSERT_TRUE(partial.has_value());
-    EXPECT_FALSE(partial->isFinal);
-    EXPECT_EQ(partial->text, "hello");
-    EXPECT_FLOAT_EQ(partial->peakLevel, 0.5F);
-    EXPECT_FLOAT_EQ(partial->meanLevel, 0.5F);
+    EXPECT_FALSE(partial.value().isFinal);
+    EXPECT_EQ(partial.value().text, "hello");
+    EXPECT_FLOAT_EQ(partial.value().peakLevel, 0.5F);
+    EXPECT_FLOAT_EQ(partial.value().meanLevel, 0.5F);
 
     const auto final = detector.pollUtterance();
     ASSERT_TRUE(final.has_value());
-    EXPECT_TRUE(final->isFinal);
-    EXPECT_EQ(final->id, partial->id);
-    EXPECT_EQ(final->text, "final sentence");
+    EXPECT_TRUE(final.value().isFinal);
+    EXPECT_EQ(final.value().id, partial.value().id);
+    EXPECT_EQ(final.value().text, "final sentence");
 
     EXPECT_FALSE(detector.pollUtterance().has_value());
 }
@@ -818,10 +818,10 @@ TEST_F(
     const auto second = detector.pollUtterance();
     ASSERT_TRUE(first.has_value());
     ASSERT_TRUE(second.has_value());
-    EXPECT_TRUE(first->isFinal);
-    EXPECT_EQ(second->id, first->id + 1);
-    ASSERT_EQ(first->words.size(), 1U);
-    EXPECT_FLOAT_EQ(first->words[0].confidence, 0.9F);
+    EXPECT_TRUE(first.value().isFinal);
+    EXPECT_EQ(second.value().id, first.value().id + 1);
+    ASSERT_EQ(first.value().words.size(), 1U);
+    EXPECT_FLOAT_EQ(first.value().words.at(0).confidence, 0.9F);
     EXPECT_FALSE(detector.pollUtterance().has_value());
 }
 

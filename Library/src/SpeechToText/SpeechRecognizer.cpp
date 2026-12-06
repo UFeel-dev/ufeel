@@ -1,5 +1,6 @@
 #include "SpeechToText/SpeechRecognizer.hpp"
 
+#include "SpeechToText/SpeechTypes.hpp"
 #include "nlohmann/json.hpp"
 #include "vosk_api.h"
 
@@ -141,12 +142,12 @@ auto SpeechRecognizer::parseResult(
 
     for (const auto& entry : *words)
     {
-        if (!entry.is_object() || !entry.contains("word") || !entry["word"].is_string())
+        if (!entry.is_object() || !entry.contains("word") || !entry.at("word").is_string())
         {
             continue;
         }
         result.words.push_back({
-            .text = entry["word"].get<std::string>(),
+            .text = entry.at("word").get<std::string>(),
             .confidence = entry.value("conf", 1.0F),
             .startSeconds = entry.value("start", 0.0F),
             .endSeconds = entry.value("end", 0.0F),

@@ -5,6 +5,7 @@
 #include "Emotions/EmotionResult.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/SpeechToTextDetector.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
 #include "Utils/CameraList.hpp"
 #include "Utils/CameraReader.hpp"
 #include "Utils/FrameSource.hpp"

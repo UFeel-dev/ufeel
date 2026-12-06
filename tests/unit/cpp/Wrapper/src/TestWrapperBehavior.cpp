@@ -1027,8 +1027,8 @@ TEST(
 
     EXPECT_EQ(ufeel_set_speech_endpointer(&test.processor, &endpointer), UFEEL_STATUS_OK);
     ASSERT_TRUE(test.backend->speechEndpointer.has_value());
-    EXPECT_EQ(test.backend->speechEndpointer->mode, 1);
-    EXPECT_FLOAT_EQ(test.backend->speechEndpointer->endSilenceSeconds, 0.25F);
+    EXPECT_EQ(test.backend->speechEndpointer.value().mode, 1);
+    EXPECT_FLOAT_EQ(test.backend->speechEndpointer.value().endSilenceSeconds, 0.25F);
     EXPECT_EQ(ufeel_set_speech_endpointer(&test.processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT);
     test.backend->speechEndpointerStatus = DataProcessorStatus::InvalidArgument;
     EXPECT_EQ(

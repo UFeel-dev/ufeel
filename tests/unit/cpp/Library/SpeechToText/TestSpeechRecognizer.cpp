@@ -605,11 +605,11 @@ TEST_F(
     EXPECT_TRUE(result.isFinal);
     EXPECT_EQ(result.text, "boule");
     ASSERT_EQ(result.words.size(), 2U);
-    EXPECT_EQ(result.words[0].text, "boule");
-    EXPECT_FLOAT_EQ(result.words[0].confidence, 0.91F);
-    EXPECT_FLOAT_EQ(result.words[0].startSeconds, 0.6F);
-    EXPECT_FLOAT_EQ(result.words[0].endSeconds, 1.2F);
-    EXPECT_EQ(result.words[1].text, "[unk]");
+    EXPECT_EQ(result.words.at(0).text, "boule");
+    EXPECT_FLOAT_EQ(result.words.at(0).confidence, 0.91F);
+    EXPECT_FLOAT_EQ(result.words.at(0).startSeconds, 0.6F);
+    EXPECT_FLOAT_EQ(result.words.at(0).endSeconds, 1.2F);
+    EXPECT_EQ(result.words.at(1).text, "[unk]");
 }
 
 TEST_F(
@@ -625,7 +625,7 @@ TEST_F(
     EXPECT_FALSE(result.isFinal);
     EXPECT_EQ(result.text, "boule de");
     ASSERT_EQ(result.words.size(), 2U);
-    EXPECT_FLOAT_EQ(result.words[1].confidence, 1.0F);
+    EXPECT_FLOAT_EQ(result.words.at(1).confidence, 1.0F);
 }
 
 TEST_F(
@@ -637,7 +637,7 @@ TEST_F(
     );
 
     ASSERT_EQ(result.words.size(), 1U);
-    EXPECT_EQ(result.words[0].text, "feu");
+    EXPECT_EQ(result.words.at(0).text, "feu");
     EXPECT_TRUE(SpeechRecognizer::parseResult("[1, 2]", true).words.empty());
     EXPECT_TRUE(SpeechRecognizer::parseResult(nullptr, false).text.empty());
 }

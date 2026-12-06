@@ -5,6 +5,7 @@
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
 #include "Utils/CameraList.hpp"
 #include "Utils/FrameSource.hpp"
 #include "Utils/Log.hpp"

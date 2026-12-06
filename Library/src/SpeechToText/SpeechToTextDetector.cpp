@@ -3,12 +3,12 @@
 #include "SpeechToText/AudioCapture.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/SpeechRecognizer.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
 #include "Utils/Log.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mutex>
