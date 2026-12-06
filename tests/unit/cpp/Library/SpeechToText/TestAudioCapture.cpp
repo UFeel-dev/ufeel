@@ -380,6 +380,29 @@ TEST_F(
     EXPECT_TRUE(microphones.at(0).isDefault);
 }
 
+#ifdef _WIN32
+TEST_F(
+    AudioCaptureTest, ListsWasapiMicrophonesWithoutLoopbackDevices
+)
+{
+    using speech_to_text_test::PortAudioFake;
+
+    PortAudioFake::setHostApiType(paWASAPI);
+    PortAudioFake::setDevices(
+        {{.name = "Microphone (Logitech PRO X Gaming Headset)"},
+         {.name = "Speakers (Logitech PRO X Gaming Headset) [Loopback]", .loopback = true}}
+    );
+    PortAudioFake::setDefaultInputDevice(1);
+    AudioCapture capture;
+
+    const auto microphones = capture.microphones();
+
+    ASSERT_EQ(microphones.size(), 1U);
+    EXPECT_EQ(microphones.at(0).name, "Microphone (Logitech PRO X Gaming Headset)");
+    EXPECT_TRUE(microphones.at(0).isDefault);
+}
+#endif
+
 TEST_F(
     AudioCaptureTest, QueriesTheSoundServerOnlyThroughItsHostApi
 )
