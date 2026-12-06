@@ -136,8 +136,23 @@ source_state()
     fi
 }
 
+check_compiler()
+{
+    local compiler="$1"
+    local hint="install Clang 22 so that clang-22 and clang++-22 are on PATH, see Requirements in README.md"
+    [[ "$PLATFORM" == windows ]] &&
+        hint="install LLVM 22 and add C:\\Program Files\\LLVM\\bin to PATH, see the Windows quick start in README.md"
+    command -v "$compiler" >/dev/null 2>&1 || error "$compiler not found: $hint"
+    local version major
+    version="$("$compiler" --version | head -n 1)"
+    major="$(sed -nE 's/.*clang version ([0-9]+).*/\1/p' <<<"$version")"
+    [[ -n "$major" ]] && ((major >= 22)) || error "$compiler is '$version', the build needs Clang 22 or later: $hint"
+}
+
 dependencies_prefix()
 {
+    check_compiler "$C_COMPILER"
+    check_compiler "$CXX_COMPILER"
     local key
     key="$(
         {
