@@ -208,6 +208,7 @@ The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, 
 
 - `./build.sh all --speech-language fr` packages only the French speech model (repeatable, e.g. `en-us`). All languages are packaged by default.
 - On Linux, `libufeel_wrapper.so` ships without debug info: it is in `.debug/libufeel_wrapper.so.debug`, which gdb loads automatically. Releases publish it as a separate `-debug` archive. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` keeps it in the library.
+- On Windows, the symbols of `ufeel_wrapper.dll` are in `.debug/ufeel_wrapper.pdb`, also published in the `-debug` archive. Copy it next to the DLL, or add `.debug` to the debugger symbol path. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` builds no PDB.
 
 ### Adapters
 

@@ -23,6 +23,7 @@ jobs:
       linux-archive: ${{ steps.version.outputs.linux-archive }}
       linux-debug-archive: ${{ steps.version.outputs.linux-debug-archive }}
       windows-archive: ${{ steps.version.outputs.windows-archive }}
+      windows-debug-archive: ${{ steps.version.outputs.windows-debug-archive }}
 
     steps:
       - name: Checkout
@@ -65,6 +66,7 @@ jobs:
             echo "linux-archive=ufeel-$tag-linux-x86_64.tar.gz"
             echo "linux-debug-archive=ufeel-$tag-linux-x86_64-debug.tar.gz"
             echo "windows-archive=ufeel-$tag-windows-x86_64.zip"
+            echo "windows-debug-archive=ufeel-$tag-windows-x86_64-debug.zip"
           } >> "$GITHUB_OUTPUT"
 
   linux:
@@ -169,9 +171,11 @@ jobs:
         env:
           TAG: ${{ needs.version.outputs.tag }}
           ARCHIVE: ${{ needs.version.outputs.windows-archive }}
+          DEBUG_ARCHIVE: ${{ needs.version.outputs.windows-debug-archive }}
         run: |
           mv package/release "package/ufeel-$TAG-windows-x86_64"
-          (cd package && 7z a -tzip -bso0 "../$ARCHIVE" "ufeel-$TAG-windows-x86_64")
+          (cd package && 7z a -tzip -bso0 '-xr!.debug' "../$ARCHIVE" "ufeel-$TAG-windows-x86_64")
+          (cd package && 7z a -tzip -bso0 "../$DEBUG_ARCHIVE" "ufeel-$TAG-windows-x86_64/.debug")
 
       - name: Test the archived package
         env:
@@ -190,7 +194,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: windows-package
-          path: ${{ needs.version.outputs.windows-archive }}
+          path: |
+            ${{ needs.version.outputs.windows-archive }}
+            ${{ needs.version.outputs.windows-debug-archive }}
           if-no-files-found: error
 
   release:

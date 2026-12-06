@@ -59,4 +59,4 @@ Each domain (emotions, eye tracking, speech to text, heart rate) is toggled by a
 
 ## Output
 
-`./build.sh all` builds in `build/` and installs the package to `package/release` (or `package/debug`). The package holds `libufeel_wrapper.so`, its debug info in `.debug/`, `include/ufeel.h`, `models/`, `dependencies/` and, when requested, `adapters/<name>/`. On Windows, `ufeel_wrapper.dll` sits next to the DLLs it loads, with its import library in `lib/`.
+`./build.sh all` builds in `build/` and installs the package to `package/release` (or `package/debug`). The package holds `libufeel_wrapper.so`, its debug info in `.debug/`, `include/ufeel.h`, `models/`, `dependencies/` and, when requested, `adapters/<name>/`. On Windows, `ufeel_wrapper.dll` sits next to the DLLs it loads, with its import library in `lib/` and its symbols in `.debug/ufeel_wrapper.pdb`.

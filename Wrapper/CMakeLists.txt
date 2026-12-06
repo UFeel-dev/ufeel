@@ -55,6 +55,11 @@ if(UNIX AND NOT APPLE)
     )
 endif()
 
+if(WIN32 AND UFEEL_SPLIT_DEBUG_INFO)
+    target_link_options(ufeel_wrapper PRIVATE /DEBUG /OPT:REF /OPT:ICF)
+    install(FILES "$<TARGET_PDB_FILE:ufeel_wrapper>" DESTINATION .debug)
+endif()
+
 install(
     TARGETS ufeel_wrapper
     LIBRARY DESTINATION .
