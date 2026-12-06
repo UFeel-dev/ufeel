@@ -26,9 +26,14 @@ auto open(
     {
         return capture.open(path, cv::CAP_IMAGES);
     }
+    if (capture.open(path, cv::CAP_OPENCV_MJPEG))
+    {
+        return true;
+    }
     for (const cv::VideoCaptureAPIs backend : cv::videoio_registry::getStreamBackends())
     {
-        if (backend != cv::CAP_IMAGES && capture.open(path, backend))
+        if (backend != cv::CAP_IMAGES && backend != cv::CAP_OPENCV_MJPEG &&
+            capture.open(path, backend))
         {
             return true;
         }
