@@ -222,6 +222,7 @@ if(UFEEL_ENABLE_SPEECH_TO_TEXT)
         $<$<PLATFORM_ID:Linux>:${LIBRARY_DIR}/src/SpeechToText/PulseSources.cpp>
         ${LIBRARY_DIR}/src/SpeechToText/SpeechRecognizer.cpp
         ${LIBRARY_DIR}/src/SpeechToText/SpeechToTextDetector.cpp
+        $<$<PLATFORM_ID:Windows>:${LIBRARY_DIR}/src/SpeechToText/WasapiEndpoints.cpp>
     )
 endif()
 
@@ -335,7 +336,9 @@ if(UFEEL_ENABLE_SPEECH_TO_TEXT)
             "${VOSK_LIBRARY}"
             "${PORTAUDIO_LIBRARY}"
     )
-    if(NOT WIN32)
+    if(WIN32)
+        target_link_libraries(ufeel_feature_speech_to_text PRIVATE ole32)
+    else()
         target_link_libraries(ufeel_feature_speech_to_text PRIVATE "${PULSEAUDIO_LIBRARY}")
         target_include_directories(ufeel_feature_speech_to_text SYSTEM PRIVATE "${PULSEAUDIO_INCLUDE_DIR}")
     endif()

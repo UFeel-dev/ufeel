@@ -169,7 +169,9 @@ auto AudioCapture::scanDevices() const -> Devices
 
     if (wasapi >= 0)
     {
-        return hostApiDevices(wasapi);
+        Devices devices = hostApiDevices(wasapi);
+        devices.fromSoundServer = true;
+        return devices;
     }
 #endif
 

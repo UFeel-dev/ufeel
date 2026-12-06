@@ -393,13 +393,38 @@ TEST_F(
          {.name = "Speakers (Logitech PRO X Gaming Headset) [Loopback]", .loopback = true}}
     );
     PortAudioFake::setDefaultInputDevice(1);
-    AudioCapture capture;
+    AudioCapture capture({}, {});
 
     const auto microphones = capture.microphones();
 
     ASSERT_EQ(microphones.size(), 1U);
     EXPECT_EQ(microphones.at(0).name, "Microphone (Logitech PRO X Gaming Headset)");
     EXPECT_TRUE(microphones.at(0).isDefault);
+}
+
+TEST_F(
+    AudioCaptureTest, WatchesWindowsAudioEndpointsOnceMicrophonesAreListed
+)
+{
+    using speech_to_text_test::PortAudioFake;
+
+    PortAudioFake::setHostApiType(paWASAPI);
+    PortAudioFake::setDevices({{.name = "Microphone (Logitech PRO X Gaming Headset)"}});
+    int watchers = 0;
+    bool changed = false;
+    AudioCapture capture({}, [&watchers, &changed] -> std::function<bool()> {
+        ++watchers;
+        return [&changed] -> bool { return std::exchange(changed, false); };
+    });
+
+    changed = true;
+    EXPECT_FALSE(capture.microphonesChanged());
+
+    static_cast<void>(capture.microphones());
+    static_cast<void>(capture.microphones());
+    EXPECT_EQ(watchers, 1);
+    EXPECT_TRUE(capture.microphonesChanged());
+    EXPECT_FALSE(capture.microphonesChanged());
 }
 #endif
 
