@@ -8,6 +8,7 @@ add_executable(
     Utils/TestFrameFormat.cpp
     Utils/TestLog.cpp
     Utils/TestProfileFile.cpp
+    Utils/TestUtf8Path.cpp
 )
 
 if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)

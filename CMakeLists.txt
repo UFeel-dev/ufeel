@@ -179,6 +179,7 @@ endif()
 
 add_library(ufeel_log STATIC
     ${LIBRARY_DIR}/src/Utils/Log.cpp
+    ${LIBRARY_DIR}/src/Utils/Utf8Path.cpp
 )
 
 target_include_directories(ufeel_log

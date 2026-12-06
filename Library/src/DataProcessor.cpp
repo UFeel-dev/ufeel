@@ -8,6 +8,7 @@
 #include "Utils/CameraList.hpp"
 #include "Utils/CameraReader.hpp"
 #include "Utils/FrameSource.hpp"
+#include "Utils/Utf8Path.hpp"
 #if UFEEL_ENABLE_EMOTIONS || UFEEL_ENABLE_EYE_TRACKING
 #include "Utils/VideoFileReader.hpp"
 #endif
@@ -135,7 +136,7 @@ DataProcessor::DataProcessor(
     , supportedDetections_(kSupportedDetectionMask)
 {
 #if UFEEL_ENABLE_EMOTIONS
-    emotionDetector_ = std::make_unique<EmotionDetector>(modelDirectory);
+    emotionDetector_ = std::make_unique<EmotionDetector>(pathFromUtf8(modelDirectory));
 #endif
 #if UFEEL_ENABLE_EYE_TRACKING
     eyeTrackingDetector_ = std::make_unique<EyeTrackingDetector>(modelDirectory);

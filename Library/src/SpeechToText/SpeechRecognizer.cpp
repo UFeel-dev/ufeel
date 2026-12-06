@@ -1,5 +1,6 @@
 #include "SpeechToText/SpeechRecognizer.hpp"
 
+#include "Utils/Utf8Path.hpp"
 #include "vosk_api.h"
 
 #include <cctype>
@@ -22,7 +23,7 @@ SpeechRecognizer::SpeechRecognizer(
     const std::string& modelPath
 )
 {
-    model_ = vosk_model_new(modelPath.c_str());
+    model_ = vosk_model_new(narrowPath(pathFromUtf8(modelPath)).c_str());
 
     if (model_ == nullptr)
     {

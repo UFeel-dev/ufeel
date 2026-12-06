@@ -1,5 +1,6 @@
 #include "Utils/VideoFileReader.hpp"
 
+#include "Utils/Utf8Path.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/imgcodecs.hpp"
 #include "opencv2/videoio.hpp"
@@ -19,10 +20,11 @@ constexpr double kFallbackFramesPerSecond = 30.0;
 constexpr std::chrono::seconds kMaximumDelay{1};
 
 auto open(
-    cv::VideoCapture& capture, const std::string& path
+    cv::VideoCapture& capture, const std::string& utf8Path
 ) -> bool
 {
-    if (path.contains('%') || cv::haveImageReader(path))
+    const std::string path = narrowPath(pathFromUtf8(utf8Path));
+    if (utf8Path.contains('%') || cv::haveImageReader(path))
     {
         return capture.open(path, cv::CAP_IMAGES);
     }
