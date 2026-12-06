@@ -5,7 +5,8 @@
 - `simulate_heartbeat_server.py`: Runs a web server to simulate the heartbeat when you cannot use a working sensor. It answers every `GET` on `localhost:8000` with a random `{"bpm": N}` between 50 and 200.
 
   ```bash
-  python3 Tools/simulate_heartbeat_server.py
+  python3 Tools/simulate_heartbeat_server.py   # Linux
+  python Tools/simulate_heartbeat_server.py    # Windows
   ```
 
 ## Test CI

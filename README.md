@@ -142,6 +142,19 @@ The native package still relies on some operating-system libraries, including gl
 - Git for Windows (Git Bash)
 - .NET SDK 10.0
 
+With winget, at the versions the CI uses:
+
+```powershell
+winget install --exact --id Git.Git
+winget install --exact --id Kitware.CMake --version 3.31.6
+winget install --exact --id LLVM.LLVM --version 22.1.8
+winget install --exact --id Ninja-build.Ninja --version 1.13.2
+winget install --exact --id Microsoft.DotNet.SDK.10
+winget install --exact --id Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+
+Then check that Git Bash finds `clang-cl`, `cmake`, `ninja` and `dotnet`. The LLVM installer does not add `C:\Program Files\LLVM\bin` to the `PATH`.
+
 ## Project Structure
 
 ```text
