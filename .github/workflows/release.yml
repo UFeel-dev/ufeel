@@ -80,9 +80,9 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build the CI image
-        id: image
-        uses: ./.github/actions/ci-image
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -90,7 +90,7 @@ jobs:
       - name: Build and package
         uses: ./.github/actions/ci-run
         with:
-          image: ${{ steps.image.outputs.image }}
+          image: ${{ steps.toolchain.outputs.image }}
           command: all
 
       - name: Archive package
@@ -150,9 +150,9 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build the CI image
-        id: image
-        uses: ./.github/actions/ci-image
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -160,13 +160,8 @@ jobs:
       - name: Build and package
         uses: ./.github/actions/ci-run
         with:
-          image: ${{ steps.image.outputs.image }}
+          image: ${{ steps.toolchain.outputs.image }}
           command: all
-
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
 
       - name: Archive package
         env:

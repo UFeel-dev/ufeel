@@ -35,9 +35,9 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build the CI image
-        id: image
-        uses: ./.github/actions/ci-image
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
         with:
           target: ci-dotnet
           write-cache: "true"
@@ -50,17 +50,17 @@ jobs:
       - name: Build and package
         uses: ./.github/actions/ci-run
         with:
-          image: ${{ steps.image.outputs.image }}
+          image: ${{ steps.toolchain.outputs.image }}
           command: all
 
       - name: Run the C++ tests
         uses: ./.github/actions/ci-run
         with:
-          image: ${{ steps.image.outputs.image }}
+          image: ${{ steps.toolchain.outputs.image }}
           command: test
 
       - name: Run the C# adapter tests
         uses: ./.github/actions/ci-run
         with:
-          image: ${{ steps.image.outputs.image }}
+          image: ${{ steps.toolchain.outputs.image }}
           command: test-csharp

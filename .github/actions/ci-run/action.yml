@@ -1,15 +1,16 @@
-name: Run in the CI image
-description: Runs a build.sh command in the CI Docker image, with the repository mounted and ccache on Linux.
+name: Run build.sh
+description: Runs a build.sh command with the toolchain of the platform, in the Linux image with ccache or on the Windows runner.
 
 inputs:
   image:
-    description: Image from the ci-image action.
-    required: true
+    description: Linux image from the toolchain action.
+    required: false
+    default: ""
   command:
     description: Arguments of build.sh.
     required: true
   docker-options:
-    description: Extra docker run options.
+    description: Extra docker run options on Linux.
     required: false
     default: ""
   ccache-size:
@@ -20,7 +21,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Run build.sh in Docker
+    - name: Run build.sh
       shell: bash
       env:
         IMAGE: ${{ inputs.image }}
@@ -28,19 +29,17 @@ runs:
         DOCKER_OPTIONS: ${{ inputs.docker-options }}
         CCACHE_SIZE: ${{ inputs.ccache-size }}
       run: |
-        read -ra options <<<"$DOCKER_OPTIONS"
+        read -ra arguments <<<"$COMMAND"
         if [[ "$RUNNER_OS" == Windows ]]; then
-          export MSYS_NO_PATHCONV=1
-          options+=(-v "$GITHUB_WORKSPACE:C:\ufeel" -w 'C:\ufeel')
-          shell=(bash -c)
+          bash .github/scripts/run-logged.sh "build.sh $COMMAND failed" ./build.sh "${arguments[@]}"
         else
-          options+=(
-            -v "$GITHUB_WORKSPACE:/mnt"
-            -e CCACHE_DIR=/mnt/build/cache/ccache
-            -e CCACHE_MAXSIZE="$CCACHE_SIZE"
-            -w /mnt
-          )
-          shell=(bash -lc)
+          read -ra options <<<"$DOCKER_OPTIONS"
+          bash .github/scripts/run-logged.sh "build.sh $COMMAND failed" \
+            docker run --rm "${options[@]}" \
+              -v "$GITHUB_WORKSPACE:/mnt" \
+              -e CCACHE_DIR=/mnt/build/cache/ccache \
+              -e CCACHE_MAXSIZE="$CCACHE_SIZE" \
+              -w /mnt \
+              "$IMAGE" \
+              bash -lc "./build.sh $COMMAND"
         fi
-        bash .github/scripts/run-logged.sh "build.sh $COMMAND failed" \
-          docker run --rm "${options[@]}" "$IMAGE" "${shell[@]}" "./build.sh $COMMAND"

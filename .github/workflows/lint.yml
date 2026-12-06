@@ -48,9 +48,9 @@ jobs:
             models/EyeTracking
             tests
 
-      - name: Build the CI image
-        id: image
-        uses: ./.github/actions/ci-image
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
         with:
           write-cache: "true"
 
@@ -60,7 +60,7 @@ jobs:
       - name: Compute clang-tidy cache key
         id: ctcache
         env:
-          IMAGE: ${{ steps.image.outputs.image }}
+          IMAGE: ${{ steps.toolchain.outputs.image }}
         run: |
           version="$(docker run --rm "$IMAGE" clang-tidy --version | sha256sum | cut -c1-16)"
           echo "key=ctcache-$version" >> "$GITHUB_OUTPUT"
@@ -75,6 +75,6 @@ jobs:
       - name: Run clang-tidy and clang-format
         uses: ./.github/actions/ci-run
         with:
-          image: ${{ steps.image.outputs.image }}
+          image: ${{ steps.toolchain.outputs.image }}
           command: lint --tests
           docker-options: -e UFEEL_CLANG_TIDY=/usr/local/bin/clang-tidy-cache -e CTCACHE_DIR=/mnt/build/cache/ctcache -e CTCACHE_KEEP_COMMENTS=1

@@ -33,9 +33,9 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build the CI image
-        id: image
-        uses: ./.github/actions/ci-image
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -45,7 +45,7 @@ jobs:
       - name: Build and test every feature configuration
         uses: ./.github/actions/ci-run
         with:
-          image: ${{ steps.image.outputs.image }}
+          image: ${{ steps.toolchain.outputs.image }}
           command: test-feature-matrix
           ccache-size: 2G
 
@@ -60,9 +60,9 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build the CI image
-        id: image
-        uses: ./.github/actions/ci-image
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -72,7 +72,7 @@ jobs:
       - name: Run the tests with AddressSanitizer and UBSan
         uses: ./.github/actions/ci-run
         with:
-          image: ${{ steps.image.outputs.image }}
+          image: ${{ steps.toolchain.outputs.image }}
           command: test-sanitizers
           docker-options: --cap-add SYS_PTRACE
           ccache-size: 1G
