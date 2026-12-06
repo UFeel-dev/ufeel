@@ -80,11 +80,8 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build CI Docker image with .NET
+      - name: Build CI Docker image
         uses: ./.github/actions/ci-image
-        with:
-          target: ci-dotnet
-          tag: ufeeldocker:ci-dotnet
 
       - name: Restore submodule dependencies
         uses: ./.github/actions/deps-cache
@@ -94,7 +91,7 @@ jobs:
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/mnt" \
             -w /mnt \
-            ufeeldocker:ci-dotnet \
+            ufeeldocker:ci \
             bash -lc './build.sh all'
 
       - name: Archive package
@@ -108,7 +105,7 @@ jobs:
           tar -czf "$DEBUG_ARCHIVE" -C package \
             --transform "s|^release|ufeel-$TAG-linux-x86_64|" release/.debug
 
-      - name: Test the archived package in Docker
+      - name: Test the archived package on a clean Ubuntu
         env:
           TAG: ${{ needs.version.outputs.tag }}
           ARCHIVE: ${{ needs.version.outputs.linux-archive }}
@@ -124,9 +121,10 @@ jobs:
             -v "$GITHUB_WORKSPACE:/mnt" \
             -v "$extracted:/package" \
             -e UFEEL_PACKAGE_DIR="/package/ufeel-$TAG-linux-x86_64" \
+            -e DEBIAN_FRONTEND=noninteractive \
             -w /mnt \
-            ufeeldocker:ci-dotnet \
-            bash -lc 'dotnet test tests/unit/csharp/UFeel.Core.Tests --configuration Release'
+            mcr.microsoft.com/dotnet/sdk@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff \
+            bash -c 'apt-get update -qq && apt-get install -y -qq libasound2t64 libpulse0 && dotnet test tests/unit/csharp/UFeel.Core.Tests --configuration Release'
 
       - name: Upload package
         if: ${{ !env.ACT }}
