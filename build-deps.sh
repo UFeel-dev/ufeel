@@ -141,7 +141,7 @@ check_compiler()
     local compiler="$1"
     local hint="install Clang 22 so that clang-22 and clang++-22 are on PATH, see Requirements in README.md"
     [[ "$PLATFORM" == windows ]] &&
-        hint="install LLVM 22 and add C:\\Program Files\\LLVM\\bin to PATH, see the Windows quick start in README.md"
+        hint="run setup-windows.ps1 from PowerShell, see the Windows quick start in README.md"
     command -v "$compiler" >/dev/null 2>&1 || error "$compiler not found: $hint"
     local version major
     version="$("$compiler" --version | head -n 1)"
@@ -162,7 +162,7 @@ check_windows_toolchain()
     printf '%s\n' "$output" >&2
     local component="the MSVC C++ libraries"
     grep -qE "'stdio.h' file not found|kernel32\.lib" <<<"$output" && component="the Windows SDK"
-    error "$CXX_COMPILER cannot build a program (missing: $component): run step 2 of the Windows quick start in README.md"
+    error "$CXX_COMPILER cannot build a program (missing: $component): run setup-windows.ps1 from PowerShell, see the Windows quick start in README.md"
 }
 
 dependencies_prefix()

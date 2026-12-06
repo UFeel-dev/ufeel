@@ -26,12 +26,12 @@ The **UFeel native library** provides emotion recognition, eye tracking, speech 
 - .NET SDK 10.0, for `./build.sh test-csharp` and the C# test harness
 - X11 and OpenGL development libraries, for the C++ test harness
 
-**Windows**:
+**Windows**, installed by `setup-windows.ps1` (see the [Windows quick start](#windows)):
 
 - Windows 10 or 11 x64
 - Visual Studio 2022 Build Tools with the MSVC v143 and Windows 11 SDK components
 - LLVM >= 22.0 (`clang-cl`)
-- CMake >= 3.24 and Ninja >= 1.13.2
+- CMake >= 3.24 and Ninja >= 1.10
 - Git for Windows (Git Bash)
 - .NET SDK 10.0
 
@@ -124,46 +124,21 @@ sudo bash llvm.sh 22
 
 Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windows builds natively from Git Bash, with the same `build.sh` commands. There is no Docker image for Windows, the [Docker notes](docker/windows/README.md) explain why.
 
-1. Install the build tools from PowerShell, at the versions the CI uses:
+1. Install Git from PowerShell:
 
    ```powershell
    winget install --exact --id Git.Git
-   winget install --exact --id Kitware.CMake --version 3.31.6
-   winget install --exact --id LLVM.LLVM --version 22.1.8
-   winget install --exact --id Ninja-build.Ninja --version 1.13.2
-   winget install --exact --id Microsoft.DotNet.SDK.10
-   winget install --exact --id Microsoft.VisualStudio.2022.BuildTools
    ```
 
-2. Add the C++ compiler libraries and the Windows SDK to the Build Tools, still from PowerShell. This also completes Build Tools that were installed before, which winget leaves as they are. It asks for administrator rights and takes several minutes:
+2. Open a new PowerShell, [clone the repository](#clone), then run the setup script from the `ufeel` folder:
 
    ```powershell
-   $vs = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
-   $buildTools = & "$vs\vswhere.exe" -products Microsoft.VisualStudio.Product.BuildTools -property installationPath
-   Start-Process "$vs\setup.exe" -Verb RunAs -Wait -ArgumentList 'modify', '--installPath', "`"$buildTools`"", '--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended', '--quiet', '--norestart'
+   powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1
    ```
 
-3. Add LLVM and CMake to your `PATH` (the LLVM installer does not), still from PowerShell:
+   It installs CMake 3.31.6, LLVM 22.1.8, Ninja 1.13.2, the .NET SDK 10 and Visual Studio 2022 Build Tools with the C++ workload and the Windows SDK, keeps the tools that are already installed, adds LLVM and CMake to your `PATH`, then checks that `clang-cl` builds a program. Accept the administrator prompts. It takes 10 to 20 minutes the first time and can be run again at any time.
 
-   ```powershell
-   $path = [Environment]::GetEnvironmentVariable('Path', 'User')
-   foreach ($directory in 'C:\Program Files\LLVM\bin', 'C:\Program Files\CMake\bin') {
-       if (($path -split ';') -notcontains $directory) { $path = "$path;$directory" }
-   }
-   [Environment]::SetEnvironmentVariable('Path', $path, 'User')
-   ```
-
-4. Open a new Git Bash from the Start menu, so that it reads the new `PATH`, and check that every tool answers with the expected version:
-
-   ```bash
-   clang-cl --version   # clang version 22.1.8
-   cmake --version      # cmake version 3.31.6
-   ninja --version      # 1.13.2
-   dotnet --version     # 10.0.x
-   ```
-
-5. [Clone the repository](#clone) from this Git Bash.
-6. Build and try the library:
+3. Open a new Git Bash from the Start menu, go to the `ufeel` folder, then build and try the library:
 
    ```bash
    ./build.sh all            # builds the library into package/release
@@ -257,6 +232,7 @@ The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, 
 ```text
 .
 ├── build.sh
+├── setup-windows.ps1 # Installs the Windows build tools
 ├── Tools/            # Development tools
 ├── Library/          # Native sources
 ├── Wrapper/          # C++ wrapper
