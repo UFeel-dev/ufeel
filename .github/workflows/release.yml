@@ -3,6 +3,7 @@ name: Release
 on:
   push:
     branches: [release]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,16 +13,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Release
+  version:
+    name: Version
     runs-on: ubuntu-22.04
+
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      linux-archive: ${{ steps.version.outputs.linux-archive }}
+      linux-debug-archive: ${{ steps.version.outputs.linux-debug-archive }}
+      windows-archive: ${{ steps.version.outputs.windows-archive }}
+      windows-debug-archive: ${{ steps.version.outputs.windows-debug-archive }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          lfs: false
-          submodules: recursive
 
       - name: Read version
         id: version
@@ -31,13 +37,20 @@ jobs:
             echo "::error file=VERSION::'$version' is not a MAJOR.MINOR.PATCH[-PRERELEASE] version"
             exit 1
           fi
+          if ! grep -qF "## [$version]" CHANGELOG.md; then
+            echo "::error file=CHANGELOG.md::CHANGELOG.md has no '## [$version]' section"
+            exit 1
+          fi
           tag="v$version"
           status=0
           git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || status=$?
           case "$status" in
             0)
-              echo "::error file=VERSION::tag $tag already exists, bump VERSION"
-              exit 1
+              if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+                echo "::error file=VERSION::tag $tag already exists, bump VERSION"
+                exit 1
+              fi
+              echo "::notice file=VERSION::tag $tag already exists, the dry run builds the packages anyway"
               ;;
             2) ;;
             *)
@@ -50,55 +63,169 @@ jobs:
           {
             echo "tag=$tag"
             echo "prerelease=$prerelease"
-            echo "archive=ufeel-$tag-linux-x86_64.tar.gz"
-            echo "debug-archive=ufeel-$tag-linux-x86_64-debug.tar.gz"
+            echo "linux-archive=ufeel-$tag-linux-x86_64.tar.gz"
+            echo "linux-debug-archive=ufeel-$tag-linux-x86_64-debug.tar.gz"
+            echo "windows-archive=ufeel-$tag-windows-x86_64.zip"
+            echo "windows-debug-archive=ufeel-$tag-windows-x86_64-debug.zip"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Fetch third-party Git LFS files
-        uses: ./.github/actions/lfs-3rdparty
+  linux:
+    name: Linux package
+    needs: version
+    runs-on: ubuntu-22.04
 
-      - name: Build CI Docker image
-        uses: ./.github/actions/ci-image
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
 
-      - name: Restore submodule dependencies
-        uses: ./.github/actions/deps-cache
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
 
-      - name: Build and package in Docker
-        run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/mnt" \
-            -w /mnt \
-            ufeeldocker:ci \
-            bash -lc './build.sh all'
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
+
+      - name: Build and package
+        uses: ./.github/actions/ci-run
+        with:
+          image: ${{ steps.toolchain.outputs.image }}
+          command: all
 
       - name: Archive package
         env:
-          TAG: ${{ steps.version.outputs.tag }}
-          ARCHIVE: ${{ steps.version.outputs.archive }}
-          DEBUG_ARCHIVE: ${{ steps.version.outputs.debug-archive }}
+          TAG: ${{ needs.version.outputs.tag }}
+          ARCHIVE: ${{ needs.version.outputs.linux-archive }}
+          DEBUG_ARCHIVE: ${{ needs.version.outputs.linux-debug-archive }}
         run: |
           tar -czf "$ARCHIVE" -C package --exclude=release/.debug \
             --transform "s|^release|ufeel-$TAG-linux-x86_64|" release
           tar -czf "$DEBUG_ARCHIVE" -C package \
             --transform "s|^release|ufeel-$TAG-linux-x86_64|" release/.debug
 
-      - name: Publish release
+      - name: Test the archived package on a clean Ubuntu
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          ARCHIVE: ${{ needs.version.outputs.linux-archive }}
+        run: |
+          extracted="$RUNNER_TEMP/package-check"
+          mkdir -p "$extracted"
+          tar -xzf "$ARCHIVE" -C "$extracted"
+          package="$extracted/ufeel-$TAG-linux-x86_64"
+          for path in libufeel_wrapper.so include/ufeel.h models dependencies LICENSE THIRD_PARTY_NOTICES.md licenses; do
+            [[ -e "$package/$path" ]] || { echo "::error::$ARCHIVE has no $path"; exit 1; }
+          done
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/mnt" \
+            -v "$extracted:/package" \
+            -e UFEEL_PACKAGE_DIR="/package/ufeel-$TAG-linux-x86_64" \
+            -e DEBIAN_FRONTEND=noninteractive \
+            -w /mnt \
+            mcr.microsoft.com/dotnet/sdk@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff \
+            bash -c 'apt-get update -qq && apt-get install -y -qq libasound2t64 libpulse0 && dotnet test tests/unit/csharp/UFeel.Core.Tests --configuration Release'
+
+      - name: Upload package
         if: ${{ !env.ACT }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-package
+          path: |
+            ${{ needs.version.outputs.linux-archive }}
+            ${{ needs.version.outputs.linux-debug-archive }}
+          if-no-files-found: error
+
+  windows:
+    name: Windows package
+    needs: version
+    runs-on: windows-2022
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
+
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
+
+      - name: Build and package
+        uses: ./.github/actions/ci-run
+        with:
+          image: ${{ steps.toolchain.outputs.image }}
+          command: all
+
+      - name: Archive package
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          ARCHIVE: ${{ needs.version.outputs.windows-archive }}
+          DEBUG_ARCHIVE: ${{ needs.version.outputs.windows-debug-archive }}
+        run: |
+          mv package/release "package/ufeel-$TAG-windows-x86_64"
+          (cd package && 7z a -tzip -bso0 '-xr!.debug' "../$ARCHIVE" "ufeel-$TAG-windows-x86_64")
+          (cd package && 7z a -tzip -bso0 "../$DEBUG_ARCHIVE" "ufeel-$TAG-windows-x86_64/.debug")
+
+      - name: Test the archived package
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          ARCHIVE: ${{ needs.version.outputs.windows-archive }}
+        run: |
+          extracted="$(cygpath -u "$RUNNER_TEMP")/package-check"
+          7z x -bso0 "$ARCHIVE" -o"$(cygpath -w "$extracted")"
+          package="$extracted/ufeel-$TAG-windows-x86_64"
+          for path in ufeel_wrapper.dll lib/ufeel_wrapper.lib include/ufeel.h models LICENSE THIRD_PARTY_NOTICES.md licenses; do
+            [[ -e "$package/$path" ]] || { echo "::error::$ARCHIVE has no $path"; exit 1; }
+          done
+          UFEEL_PACKAGE_DIR="$(cygpath -w "$package")" dotnet test tests/unit/csharp/UFeel.Core.Tests --configuration Release
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-package
+          path: |
+            ${{ needs.version.outputs.windows-archive }}
+            ${{ needs.version.outputs.windows-debug-archive }}
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: [version, linux, windows]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.version.outputs.tag }}
-          ARCHIVE: ${{ steps.version.outputs.archive }}
-          DEBUG_ARCHIVE: ${{ steps.version.outputs.debug-archive }}
-          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          TAG: ${{ needs.version.outputs.tag }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
+          (cd dist && sha256sum -- * > SHA256SUMS)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag --annotate "$TAG" --message "UFeel $TAG"
           git push origin "refs/tags/$TAG"
           options=(--verify-tag --title "$TAG" --generate-notes)
           [[ "$PRERELEASE" == true ]] && options+=(--prerelease)
-          if ! gh release create "$TAG" "$ARCHIVE" "$DEBUG_ARCHIVE" "${options[@]}"; then
+          if ! gh release create "$TAG" dist/* "${options[@]}"; then
             git push --delete origin "refs/tags/$TAG"
             exit 1
           fi

@@ -14,6 +14,7 @@ struct FakeInputDevice
     std::string name = "Fake input device";
     int inputChannels = 2;
     std::vector<double> sampleRates;
+    bool loopback = false;
 };
 
 class PortAudioFake final

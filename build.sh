@@ -2,7 +2,30 @@
 
 set -euo pipefail
 
-readonly ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+case "$OSTYPE" in
+    msys* | cygwin*)
+        readonly PLATFORM=windows
+        readonly ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -W)"
+        readonly C_COMPILER="clang-cl"
+        readonly CXX_COMPILER="clang-cl"
+        readonly WRAPPER_LIBRARY="ufeel_wrapper.dll"
+        readonly WRAPPER_BUILD_DIR="bin"
+        readonly DETECTION_LIBRARY="ufeel_detection_library.lib"
+        readonly PACKAGE_LIBRARY_DIR="."
+        readonly LIBRARY_PATH_VARIABLE="PATH"
+        ;;
+    *)
+        readonly PLATFORM=linux
+        readonly ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+        readonly C_COMPILER="clang-22"
+        readonly CXX_COMPILER="clang++-22"
+        readonly WRAPPER_LIBRARY="libufeel_wrapper.so"
+        readonly WRAPPER_BUILD_DIR="Wrapper"
+        readonly DETECTION_LIBRARY="libufeel_detection_library.a"
+        readonly PACKAGE_LIBRARY_DIR="dependencies"
+        readonly LIBRARY_PATH_VARIABLE="LD_LIBRARY_PATH"
+        ;;
+esac
 readonly BUILD_ROOT="${ROOT_DIR}/build"
 readonly PACKAGE_ROOT="${ROOT_DIR}/package"
 readonly CACHE_ROOT="${ROOT_DIR}/.cache"
@@ -11,8 +34,6 @@ readonly CSHARP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/csharp/UF
 readonly CPP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/cpp"
 readonly CSHARP_TESTS_PROJECT="${ROOT_DIR}/tests/unit/csharp/UFeel.Core.Tests"
 readonly GENERATOR="Ninja"
-readonly C_COMPILER="clang-22"
-readonly CXX_COMPILER="clang++-22"
 readonly FEATURES=(emotions eye-tracking speech-to-text heart-rate)
 
 configuration="Release"
@@ -49,17 +70,19 @@ Commands:
   test-unit               Run C++ unit tests
   test-integration        Run C++ integration tests
   test-e2e                Run C++ end-to-end tests (hardware: camera, microphone, ports)
-  test-csharp             Build and package the library, then run the C# adapter tests against it
-  test-harness            Build and run the interactive test harness (C#, or --adapter cpp)
+  test-csharp             Build and package the library, then run the C# adapter tests against it.
+                          A package built at another path, such as in Docker, is used as is
+  test-harness            Build and run the interactive test harness (C#, or --adapter cpp).
+                          A package built at another path, such as in Docker, is used as is
   test-feature-matrix     Build, package and test every feature configuration
-  test-sanitizers         Run the native tests of "test" with AddressSanitizer and UBSan
-  coverage                Run all native tests and generate coverage
+  test-sanitizers         Run the native tests of "test" with AddressSanitizer and UBSan (Linux only)
+  coverage                Run the native tests of "test" and report their coverage
   format                  Format C++ files
   check-format            Report unformatted C++ files without changing them
   lint                    Run clang-tidy and check-format (lint --fix applies both fixes)
   fix                     Same as lint --fix
   include-fix             Run include-what-you-use fixes
-  deps                    Run build-deps.sh: build the 3rdparty submodules into .cache/deps (done automatically)
+  deps                    Run build-deps.sh: build the dependencies into .cache/deps (done automatically)
   clean                   Remove build and package directories (keeps .cache)
 
 Options:
@@ -275,25 +298,50 @@ package_dir()
     printf '%s/%s' "$PACKAGE_ROOT" "${1,,}"
 }
 
+configured_elsewhere()
+{
+    local directory="$1"
+    local cache="$directory/CMakeCache.txt"
+    [[ -f "$cache" ]] || return 1
+    local cache_directory
+    cache_directory="$(sed -n 's/^CMAKE_CACHEFILE_DIR:INTERNAL=//p' "$cache")"
+    [[ ! "$cache_directory" -ef "$directory" ]]
+}
+
+is_configured()
+{
+    local directory="$1"
+    [[ -f "$directory/build.ninja" ]] && ! configured_elsewhere "$directory"
+}
+
+discard_foreign_build()
+{
+    local directory="$1"
+    configured_elsewhere "$directory" || return 0
+    printf '%s was configured at another path, such as in the Docker container, reconfiguring it\n' "$directory" >&2
+    rm -rf "$directory" 2>/dev/null ||
+        error "cannot remove $directory, run './build.sh clean' where it was built (in the container for a Docker build)"
+}
+
 require_configured()
 {
     local directory="$1"
-    [[ -f "$directory/build.ninja" ]] ||
-        error "$directory is not configured, run './build.sh configure --config ${2:-$configuration}'"
+    is_configured "$directory" ||
+        error "$directory is not configured here, run './build.sh configure --config ${2:-$configuration}'"
 }
 
 require_built()
 {
     local directory="$1"
     require_configured "$directory"
-    [[ -f "$directory/Wrapper/libufeel_wrapper.so" ]] ||
+    [[ -f "$directory/$WRAPPER_BUILD_DIR/$WRAPPER_LIBRARY" ]] ||
         error "$directory is not built, run './build.sh build --config ${2:-$configuration}'"
 }
 
 require_package()
 {
     local directory="$1"
-    [[ -f "$directory/libufeel_wrapper.so" ]] ||
+    [[ -f "$directory/$WRAPPER_LIBRARY" ]] ||
         error "$directory is not packaged, run './build.sh all --config ${2:-$configuration}'"
 }
 
@@ -305,25 +353,29 @@ feature_options()
     done
 }
 
+library_path()
+{
+    local path
+    local -a existing=()
+    for path in "$@"; do
+        [[ -d "$path" ]] || continue
+        [[ "$PLATFORM" == windows ]] && path="$(cygpath -u "$path")"
+        existing+=("$path")
+    done
+    [[ -n "${!LIBRARY_PATH_VARIABLE:-}" ]] && existing+=("${!LIBRARY_PATH_VARIABLE}")
+    (IFS=:; printf '%s' "${existing[*]}")
+}
+
 runtime_path()
 {
     local package_directory="${1:-}"
-    local -a paths=()
     if [[ -n "$package_directory" ]]; then
-        paths+=("$package_directory/dependencies")
+        library_path "$package_directory/$PACKAGE_LIBRARY_DIR"
+    elif [[ "$PLATFORM" == windows ]]; then
+        library_path "$(dependencies_prefix)/bin"
     else
-        paths+=(
-            "$ROOT_DIR/3rdparty/opencv/lib"
-            "$(dependencies_prefix)/lib"
-        )
+        library_path "$(dependencies_prefix)/lib"
     fi
-    local path
-    local -a existing=()
-    for path in "${paths[@]}"; do
-        [[ -d "$path" ]] && existing+=("$path")
-    done
-    [[ -n "${LD_LIBRARY_PATH:-}" ]] && existing+=("$LD_LIBRARY_PATH")
-    (IFS=:; printf '%s' "${existing[*]}")
 }
 
 run()
@@ -368,6 +420,7 @@ configure_project()
 {
     local directory="$1"
     shift
+    discard_foreign_build "$directory"
     local prefix
     prefix="$(deps_script)"
     local -a launcher=()
@@ -419,6 +472,21 @@ package()
     run cmake --install "$directory" --prefix "$destination"
 }
 
+update_package()
+{
+    local directory package_directory
+    directory="$(build_dir "$configuration")"
+    package_directory="$(package_dir "$configuration")"
+    if configured_elsewhere "$directory" && [[ -f "$package_directory/$WRAPPER_LIBRARY" ]]; then
+        printf 'Using %s as is: it was built at another path, such as in the Docker container, rebuild it there\n' \
+            "$package_directory" >&2
+        return
+    fi
+    is_configured "$directory" || configure
+    build
+    package
+}
+
 test_harness()
 {
     ((${#adapters[@]} <= 1)) || error "test-harness runs the harness of one --adapter"
@@ -436,11 +504,10 @@ test_harness()
     if [[ -n "$video_path" ]]; then
         [[ -e "$video_path" || "$video_path" == *%* ]] || error "video file not found: $video_path"
         video_path="$(realpath -m "$video_path")"
+        [[ "$PLATFORM" == windows ]] && video_path="$(cygpath -m "$video_path")"
     fi
 
-    [[ -f "$(build_dir "$configuration")/build.ninja" ]] || configure
-    build
-    package
+    update_package
 
     case "$adapter" in
         csharp) csharp_test_harness "$package_directory" ;;
@@ -455,8 +522,8 @@ csharp_test_harness()
     run dotnet build "$CSHARP_TEST_HARNESS_PROJECT" \
         --configuration "$configuration"
 
-    run_with_environment UFEEL_PACKAGE_PATH "$package_directory/libufeel_wrapper.so" \
-        env LD_LIBRARY_PATH="$(runtime_path "$package_directory")" UFEEL_VIDEO_PATH="$video_path" \
+    run_with_environment UFEEL_PACKAGE_PATH "$package_directory/$WRAPPER_LIBRARY" \
+        env "$LIBRARY_PATH_VARIABLE=$(runtime_path "$package_directory")" UFEEL_VIDEO_PATH="$video_path" \
         dotnet run \
             --project "$CSHARP_TEST_HARNESS_PROJECT" \
             --configuration "$configuration" \
@@ -468,12 +535,9 @@ test_csharp()
     local package_directory
     package_directory="$(package_dir "$configuration")"
 
-    [[ -f "$(build_dir "$configuration")/build.ninja" ]] || configure
-    build
-    package
+    update_package
 
     run_with_environment UFEEL_PACKAGE_DIR "$package_directory" \
-        env LD_LIBRARY_PATH="$package_directory:$(runtime_path "$package_directory")" \
         dotnet test "$CSHARP_TESTS_PROJECT" --configuration "$configuration"
 }
 
@@ -483,7 +547,7 @@ cpp_test_harness()
     local directory="$BUILD_ROOT/test-harness/cpp/${configuration,,}"
     local -a launcher=()
     mapfile -t launcher < <(compiler_launcher_options)
-
+    discard_foreign_build "$directory"
     run cmake -S "$CPP_TEST_HARNESS_PROJECT" -B "$directory" -G "$GENERATOR" \
         "-DCMAKE_C_COMPILER=$C_COMPILER" \
         "-DCMAKE_CXX_COMPILER=$CXX_COMPILER" \
@@ -491,7 +555,8 @@ cpp_test_harness()
         "-DUFEEL_PACKAGE_DIR=$package_directory" \
         "${launcher[@]}"
     run cmake --build "$directory" --parallel
-    run_with_environment UFEEL_VIDEO_PATH "$video_path" "$directory/ufeel_test_harness"
+    run_with_environment UFEEL_VIDEO_PATH "$video_path" \
+        env "$LIBRARY_PATH_VARIABLE=$(runtime_path "$package_directory")" "$directory/ufeel_test_harness"
 }
 
 configure_test_build()
@@ -511,7 +576,7 @@ run_native_tests()
     local directory="$BUILD_ROOT/tests"
     configure_test_build "$directory"
     build "$directory"
-    run_with_environment LD_LIBRARY_PATH "$(runtime_path)" \
+    run_with_environment "$LIBRARY_PATH_VARIABLE" "$(runtime_path)" \
         ctest --test-dir "$directory" --output-on-failure "$@" \
         --parallel "$(nproc --ignore=1)"
 }
@@ -533,7 +598,18 @@ test_integration()
 
 test_e2e()
 {
-    run_native_tests --label-regex '^e2e$'
+    run_native_tests --label-regex '^hardware$'
+}
+
+coverage_binary()
+{
+    local directory="$1"
+    local path="$2"
+    if [[ "$PLATFORM" == windows ]]; then
+        printf '%s/bin/%s.exe' "$directory" "${path##*/}"
+    else
+        printf '%s/%s' "$directory" "$path"
+    fi
 }
 
 run_native_tests_with_coverage()
@@ -548,8 +624,8 @@ run_native_tests_with_coverage()
     build "$directory"
     rm -f "$directory"/coverage-*.profraw
     run_with_environment LLVM_PROFILE_FILE "$directory/coverage-%p.profraw" \
-        env LD_LIBRARY_PATH="$(runtime_path)" \
-        ctest --test-dir "$directory" --output-on-failure \
+        env "$LIBRARY_PATH_VARIABLE=$(runtime_path)" \
+        ctest --test-dir "$directory" --label-exclude '^hardware$' --output-on-failure \
         --parallel "$(nproc --ignore=1)"
     local profdata
     local cov
@@ -557,18 +633,24 @@ run_native_tests_with_coverage()
         error "llvm-profdata is required for coverage"
     cov="$(command -v llvm-cov-22 || command -v llvm-cov)" ||
         error "llvm-cov is required for coverage"
-    local -a profiles=("$directory"/coverage-*.profraw)
-    run "$profdata" merge -sparse "${profiles[@]}" -o "$directory/coverage.profdata"
-    run "$cov" report "$directory/tests/unit/cpp/Library/run_library_unit_tests" \
-        -object="$directory/tests/unit/cpp/Wrapper/run_wrapper_unit_tests" \
-        -object="$directory/tests/integration/cpp/run_library_integration_tests" \
-        -object="$directory/tests/integration/cpp/run_wrapper_integration_tests" \
-        -object="$directory/tests/e2e/cpp/run_wrapper_e2e_tests" \
-        -object="$directory/tests/unit/cpp/Adapters/cpp/run_cpp_adapter_unit_tests" \
-        -object="$directory/libufeel_detection_library.a" \
-        -object="$directory/Wrapper/libufeel_wrapper.so" \
+    printf '%s\n' "$directory"/coverage-*.profraw >"$directory/profiles.txt"
+    run "$profdata" merge -sparse --input-files="$directory/profiles.txt" -o "$directory/coverage.profdata"
+    local -a objects=()
+    local test
+    for test in \
+        tests/unit/cpp/Wrapper/run_wrapper_unit_tests \
+        tests/integration/cpp/run_library_integration_tests \
+        tests/integration/cpp/run_wrapper_integration_tests \
+        tests/e2e/cpp/run_wrapper_e2e_tests \
+        tests/unit/cpp/Adapters/cpp/run_cpp_adapter_unit_tests; do
+        objects+=("-object=$(coverage_binary "$directory" "$test")")
+    done
+    run "$cov" report "$(coverage_binary "$directory" tests/unit/cpp/Library/run_library_unit_tests)" \
+        "${objects[@]}" \
+        -object="$directory/$DETECTION_LIBRARY" \
+        -object="$directory/$WRAPPER_BUILD_DIR/$WRAPPER_LIBRARY" \
         -instr-profile="$directory/coverage.profdata" \
-        -ignore-filename-regex='(/tests/|googletest|/usr/|3rdparty/|_deps/|/\.cache/)'
+        -ignore-filename-regex='([/\\](tests|_deps|\.cache|usr)[/\\]|googletest|3rdparty[/\\]|Microsoft Visual Studio|Windows Kits)'
     configuration="$old_configuration"
 }
 
@@ -593,7 +675,7 @@ test_feature_matrix()
             "${options[@]}"
         run cmake --build "$directory" --parallel
         run cmake --install "$directory" --prefix "$destination"
-        run_with_environment LD_LIBRARY_PATH "$(runtime_path "$destination")" \
+        run_with_environment "$LIBRARY_PATH_VARIABLE" "$(runtime_path "$destination")" \
             ctest --test-dir "$directory" --label-exclude '^hardware$' --output-on-failure \
             --parallel "$(nproc --ignore=1)"
     done
@@ -611,7 +693,7 @@ test_sanitizers()
         -DUFEEL_ENABLE_SANITIZERS=ON \
         "${options[@]}"
     build "$directory"
-    run_with_environment LD_LIBRARY_PATH "$(runtime_path)" \
+    run_with_environment "$LIBRARY_PATH_VARIABLE" "$(runtime_path)" \
         env ASAN_OPTIONS=detect_leaks=1:strict_string_checks=1 \
         UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
         "LSAN_OPTIONS=suppressions=$ROOT_DIR/tests/sanitizers/lsan.supp" \
@@ -666,7 +748,7 @@ static_analysis()
     local directory
     if "$include_tests"; then
         directory="$BUILD_ROOT/tests"
-        [[ -f "$directory/build.ninja" ]] || configure_test_build "$directory"
+        is_configured "$directory" || configure_test_build "$directory"
     else
         directory="$(build_dir Release)"
     fi
@@ -763,6 +845,9 @@ dispatch()
 
 parse_args "$@"
 export CCACHE_DIR="${CCACHE_DIR:-$CACHE_ROOT/ccache}"
+if [[ "$PLATFORM" == windows && "$command" == test-sanitizers ]]; then
+    error "$command is Linux only"
+fi
 case "$command" in
     clean) ;;
     format|check-format) require_commands clang-format ;;

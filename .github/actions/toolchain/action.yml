@@ -1,0 +1,76 @@
+name: Toolchain
+description: Sets up the build toolchain of the runner platform. Linux builds a target of docker/linux/Dockerfile and loads it, Windows installs LLVM, Ninja and .NET on the runner.
+
+inputs:
+  target:
+    description: Target of docker/linux/Dockerfile.
+    required: false
+    default: ci
+  write-cache:
+    description: Export the Linux layer cache in addition to reading it.
+    required: false
+    default: "false"
+
+outputs:
+  image:
+    description: Tag of the Linux image, empty on Windows.
+    value: ${{ steps.image.outputs.image }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Docker Buildx
+      if: runner.os == 'Linux'
+      uses: docker/setup-buildx-action@v4
+
+    - name: Build the Linux image
+      if: runner.os == 'Linux'
+      uses: docker/build-push-action@v7
+      with:
+        context: ./docker/linux
+        target: ${{ inputs.target }}
+        load: true
+        tags: ufeeldocker:linux-${{ inputs.target }}
+        cache-from: type=gha,scope=ufeeldocker-${{ inputs.target }}
+        cache-to: ${{ inputs.write-cache == 'true' && format('type=gha,scope=ufeeldocker-{0},mode=max', inputs.target) || '' }}
+
+    - name: Install LLVM and Ninja
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        LLVM_VERSION: "22.1.8"
+        LLVM_SHA256: "16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c"
+        NINJA_VERSION: "1.13.2"
+        NINJA_SHA256: "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65"
+      run: |
+        $ProgressPreference = 'SilentlyContinue'
+        function Get-Verified($Url, $Sha256, $Path) {
+          Invoke-WebRequest -OutFile $Path $Url
+          if ((Get-FileHash -Algorithm SHA256 $Path).Hash -ne $Sha256) { throw "SHA-256 mismatch for $Url" }
+        }
+        $installer = Join-Path $env:RUNNER_TEMP "LLVM-$env:LLVM_VERSION-win64.exe"
+        $directory = Join-Path $env:RUNNER_TEMP 'llvm'
+        Get-Verified "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe" $env:LLVM_SHA256 $installer
+        $process = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$directory" -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw "LLVM installer exit code $($process.ExitCode)" }
+        Join-Path $directory 'bin' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+        $ninja = Join-Path $env:RUNNER_TEMP 'ninja'
+        Get-Verified "https://github.com/ninja-build/ninja/releases/download/v$env:NINJA_VERSION/ninja-win.zip" $env:NINJA_SHA256 "$ninja.zip"
+        Expand-Archive "$ninja.zip" -DestinationPath $ninja
+        $ninja | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+    - name: Set up .NET
+      if: runner.os == 'Windows'
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Name the image
+      id: image
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          echo "image=ufeeldocker:linux-$TARGET" >> "$GITHUB_OUTPUT"
+        fi

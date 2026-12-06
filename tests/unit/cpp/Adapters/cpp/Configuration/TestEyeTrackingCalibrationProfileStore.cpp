@@ -9,23 +9,35 @@
 #include <gtest/gtest.h>
 #include <optional>
 #include <stdexcept>
-#include <stdlib.h> // NOLINT(modernize-deprecated-headers): setenv and unsetenv are POSIX
+#include <stdlib.h> // NOLINT(modernize-deprecated-headers): setenv, unsetenv and _wputenv_s are not in <cstdlib>
+
+#ifdef _WIN32
+#include <cstddef>
+#include <cstring>
+#include <memory>
 #include <string>
+#endif
 
 namespace
 {
+
+#ifdef _WIN32
+constexpr const char* kUserDataVariable = "LOCALAPPDATA";
+#else
+constexpr const char* kUserDataVariable = "XDG_DATA_HOME";
+#endif
 
 class ScopedEnvironment
 {
 public:
 
     ScopedEnvironment(
-        const char* name, const std::string& value
+        const char* name, const std::filesystem::path& value
     )
         : name_(name)
         , previous_(read(name))
     {
-        setenv(name, value.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+        write(name, value);
     }
 
     ScopedEnvironment(const ScopedEnvironment&) = delete;
@@ -37,26 +49,77 @@ public:
     {
         if (previous_)
         {
-            setenv(name_, previous_->c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+            write(name_, *previous_);
         }
         else
         {
-            unsetenv(name_); // NOLINT(concurrency-mt-unsafe)
+            erase(name_);
         }
     }
 
 private:
 
-    static auto read(
+#ifdef _WIN32
+    static auto wide(
         const char* name
-    ) -> std::optional<std::string>
+    ) -> std::wstring
     {
-        const char* value = std::getenv(name); // NOLINT(concurrency-mt-unsafe)
-        return value == nullptr ? std::nullopt : std::optional<std::string>(value);
+        return {name, name + std::strlen(name)};
     }
 
+    static auto read(
+        const char* name
+    ) -> std::optional<std::filesystem::path>
+    {
+        wchar_t* value = nullptr;
+        std::size_t length = 0;
+        if (_wdupenv_s(&value, &length, wide(name).c_str()) != 0 || value == nullptr)
+        {
+            return std::nullopt;
+        }
+        const std::unique_ptr<wchar_t, decltype(&std::free)> owned(value, &std::free);
+        return std::filesystem::path(value);
+    }
+
+    static void write(
+        const char* name, const std::filesystem::path& value
+    )
+    {
+        static_cast<void>(_wputenv_s(wide(name).c_str(), value.c_str()));
+    }
+
+    static void erase(
+        const char* name
+    )
+    {
+        static_cast<void>(_wputenv_s(wide(name).c_str(), L""));
+    }
+#else
+    static auto read(
+        const char* name
+    ) -> std::optional<std::filesystem::path>
+    {
+        const char* value = std::getenv(name); // NOLINT(concurrency-mt-unsafe)
+        return value == nullptr ? std::nullopt : std::optional<std::filesystem::path>(value);
+    }
+
+    static void write(
+        const char* name, const std::filesystem::path& value
+    )
+    {
+        setenv(name, value.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+    }
+
+    static void erase(
+        const char* name
+    )
+    {
+        unsetenv(name); // NOLINT(concurrency-mt-unsafe)
+    }
+#endif
+
     const char* name_;
-    std::optional<std::string> previous_;
+    std::optional<std::filesystem::path> previous_;
 };
 
 } // namespace
@@ -135,7 +198,7 @@ TEST(
 )
 {
     const TemporaryDirectory directory;
-    const ScopedEnvironment dataHome("XDG_DATA_HOME", directory.path().string());
+    const ScopedEnvironment dataHome(kUserDataVariable, directory.path());
 
     EXPECT_EQ(
         ufeel::EyeTrackingCalibrationProfileStore::createDefault().path(),
@@ -143,19 +206,37 @@ TEST(
     );
 }
 
+#ifndef _WIN32
 TEST(
     EyeTrackingCalibrationProfileStoreTest, FallsBackToTheHomeDirectory
 )
 {
     const TemporaryDirectory directory;
     const ScopedEnvironment dataHome("XDG_DATA_HOME", "relative");
-    const ScopedEnvironment home("HOME", directory.path().string());
+    const ScopedEnvironment home("HOME", directory.path());
 
     EXPECT_EQ(
         ufeel::EyeTrackingCalibrationProfileStore::createDefault().path(),
         directory.path() / ".local" / "share" / "UFeel" / "eyeTracking-profile-v4.txt"
     );
 }
+#endif
+
+#ifdef _WIN32
+TEST(
+    EyeTrackingCalibrationProfileStoreTest, ReadsAUserDataDirectoryOutsideTheAnsiCodePage
+)
+{
+    const TemporaryDirectory directory;
+    const auto userData = directory.path() / L"\u65E5\u672C";
+    const ScopedEnvironment localAppData("LOCALAPPDATA", userData);
+
+    EXPECT_EQ(
+        ufeel::EyeTrackingCalibrationProfileStore::createDefault().path(),
+        userData / "UFeel" / "eyeTracking-profile-v4.txt"
+    );
+}
+#endif
 
 TEST(
     EyeTrackingCalibrationProfileStoreTest, LoadsTheLeftoversOfAnInterruptedSave

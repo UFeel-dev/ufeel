@@ -1,8 +1,6 @@
 #include "HeartRate/HeartRateDetector.hpp"
 
-#if UFEEL_HAS_BLUEZ
 #include "HeartRate/BleHeartRateSource.hpp"
-#endif
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/SensorHeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
@@ -30,12 +28,10 @@ HeartRateSensorDetector::HeartRateSensorDetector(
         sources_.push_back(std::make_unique<WatchHeartRateSource>(watchPort));
     }
 
-#if UFEEL_HAS_BLUEZ
     if (source == HeartRateSourceType::Auto || source == HeartRateSourceType::Bluetooth)
     {
         sources_.push_back(std::make_unique<BleHeartRateSource>());
     }
-#endif
 }
 
 HeartRateSensorDetector::HeartRateSensorDetector(

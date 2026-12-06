@@ -11,7 +11,7 @@ add_subdirectory(path/to/package/adapters/cpp/UFeel ufeel)
 target_link_libraries(my_app PRIVATE ufeel::ufeel)
 ```
 
-`ufeel::ufeel` brings the headers and `libufeel_wrapper`. Outside the package, set `UFEEL_PACKAGE_DIR` to the package root. At runtime, `libufeel_wrapper.so` must be loadable, with `dependencies/` next to it.
+`ufeel::ufeel` brings the headers and `libufeel_wrapper`. Outside the package, set `UFEEL_PACKAGE_DIR` to the package root. At runtime, `libufeel_wrapper.so` must be loadable, with `dependencies/` next to it. On Windows, `ufeel_wrapper.dll` and the DLLs next to it must be in the executable directory or on `PATH`.
 
 ## Use
 

@@ -143,7 +143,7 @@ TEST(
     devices.frameReader = nullptr;
     devices.frameSource.cameraIndex = 999999;
     devices.cameraLister = [] -> std::vector<CameraInfo> {
-        return {{.id = "usb-cam", .name = "Webcam", .path = "/dev/video999999"}};
+        return {{.id = "usb-cam", .name = "Webcam", .path = cameraIndexPath(999999)}};
     };
     auto processor = createProcessor(std::move(devices));
 

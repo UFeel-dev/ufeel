@@ -4,17 +4,21 @@
 #include "HeartRate/HeartRateDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
+#include "Library/HeartRate/TestSupport/TestSocket.hpp"
 
-#include <arpa/inet.h>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <thread>
+#include <utility>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#else
+#include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
-#include <sys/types.h>
-#include <thread>
-#include <unistd.h>
-#include <utility>
+#endif
 
 inline auto waitForHeartRate(
     const HeartRateSource& source, HeartRateStatus status, std::uint32_t bpm = 0
@@ -56,8 +60,8 @@ inline auto waitForHeartRate(
 
 inline auto reserveUdpPort() -> std::uint16_t
 {
-    const int socket = ::socket(AF_INET, SOCK_DGRAM, 0);
-    if (socket < 0)
+    const TestSocket socket = openTestSocket(SOCK_DGRAM);
+    if (socket == kNoTestSocket)
     {
         return 0;
     }
@@ -69,19 +73,19 @@ inline auto reserveUdpPort() -> std::uint16_t
 
     if (::bind(socket, reinterpret_cast<sockaddr*>(&address), sizeof(address)) < 0)
     {
-        static_cast<void>(::close(socket));
+        closeTestSocket(socket);
         return 0;
     }
 
-    socklen_t addressLength = sizeof(address);
+    TestSocketLength addressLength = sizeof(address);
     if (::getsockname(socket, reinterpret_cast<sockaddr*>(&address), &addressLength) < 0)
     {
-        static_cast<void>(::close(socket));
+        closeTestSocket(socket);
         return 0;
     }
 
     const auto port = ntohs(address.sin_port);
-    static_cast<void>(::close(socket));
+    closeTestSocket(socket);
     return port;
 }
 
@@ -89,8 +93,8 @@ inline auto sendHeartRatePacket(
     std::uint16_t port, const char* data, std::size_t size, std::uint32_t sourceAddress = INADDR_ANY
 ) -> bool
 {
-    const int socket = ::socket(AF_INET, SOCK_DGRAM, 0);
-    if (socket < 0)
+    const TestSocket socket = openTestSocket(SOCK_DGRAM);
+    if (socket == kNoTestSocket)
     {
         return false;
     }
@@ -100,7 +104,7 @@ inline auto sendHeartRatePacket(
     source.sin_addr.s_addr = htonl(sourceAddress);
     if (::bind(socket, reinterpret_cast<sockaddr*>(&source), sizeof(source)) < 0)
     {
-        static_cast<void>(::close(socket));
+        closeTestSocket(socket);
         return false;
     }
 
@@ -109,9 +113,15 @@ inline auto sendHeartRatePacket(
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     address.sin_port = htons(port);
 
-    const ssize_t sent =
-        ::sendto(socket, data, size, 0, reinterpret_cast<sockaddr*>(&address), sizeof(address));
-    static_cast<void>(::close(socket));
+    const auto sent = ::sendto(
+        socket,
+        data,
+        static_cast<TestBufferLength>(size),
+        0,
+        reinterpret_cast<sockaddr*>(&address),
+        sizeof(address)
+    );
+    closeTestSocket(socket);
     return std::cmp_equal(sent, size);
 }
 

@@ -147,7 +147,7 @@ TEST(
     FaceDetectorTest, LoadsModelAndReturnsNoDetectionForBlankImage
 )
 {
-    FaceDetector detector(emotionFaceDetectorModelPath());
+    FaceDetector detector(emotionFaceDetectorModelPath().string());
     const cv::Mat image(240, 320, CV_8UC3, cv::Scalar::all(0));
 
     EXPECT_FALSE(detector.detect(image).has_value());

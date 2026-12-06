@@ -1,12 +1,14 @@
 add_executable(
     run_library_unit_tests
 
-    Utils/TestCameraList.cpp
+    $<$<PLATFORM_ID:Linux>:Utils/TestCameraList.cpp>
+    $<$<PLATFORM_ID:Windows>:Utils/TestCameraListWindows.cpp>
     Utils/TestCameraReader.cpp
     Utils/TestFrameChecker.cpp
     Utils/TestFrameFormat.cpp
     Utils/TestLog.cpp
     Utils/TestProfileFile.cpp
+    Utils/TestUtf8Path.cpp
 )
 
 if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
@@ -82,7 +84,7 @@ if(UFEEL_ENABLE_EYE_TRACKING)
     target_link_libraries(
         run_library_unit_tests
         PRIVATE
-            "$<LINK_GROUP:RESCAN,ufeel_feature_eye_tracking,${TFLITE_STATIC_LIBRARIES}>"
+            ${EYE_TRACKING_LINK_LIBRARIES}
     )
 endif()
 
@@ -114,7 +116,5 @@ if(UFEEL_ENABLE_COVERAGE)
         -fcoverage-mapping
     )
 
-    target_link_options(run_library_unit_tests PRIVATE
-        -fprofile-instr-generate
-    )
+    target_link_options(run_library_unit_tests PRIVATE ${COVERAGE_LINK_OPTIONS})
 endif()
