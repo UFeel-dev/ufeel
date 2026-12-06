@@ -8,7 +8,7 @@ RUN Invoke-WebRequest -OutFile C:\vs_buildtools.exe https://aka.ms/vs/17/release
     $process = Start-Process -FilePath C:\vs_buildtools.exe -Wait -PassThru -ArgumentList `
         '--quiet', '--wait', '--norestart', '--nocache', '--installPath', 'C:\BuildTools', `
         '--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended'; `
-    if ($process.ExitCode -notin 0, 3010) { throw "Build Tools installer exit code $($process.ExitCode)" }; `
+    if ($process.ExitCode -notin 0, 3010) { throw ('Build Tools installer exit code {0}' -f $process.ExitCode) }; `
     Remove-Item C:\vs_buildtools.exe
 
 ARG LLVM_VERSION=22.1.8
@@ -22,22 +22,22 @@ ARG GIT_SHA256=c330c72e10b408cc39994bfefdb63542b0d93d21699325c3e0bd874af8a5a559
 
 RUN function Get-Verified($Url, $Sha256, $Path) { `
         Invoke-WebRequest -OutFile $Path $Url; `
-        if ((Get-FileHash -Algorithm SHA256 $Path).Hash -ne $Sha256) { throw "SHA-256 mismatch for $Url" } `
+        if ((Get-FileHash -Algorithm SHA256 $Path).Hash -ne $Sha256) { throw ('SHA-256 mismatch for {0}' -f $Url) } `
     }; `
     function Install($Path, $Arguments) { `
         $process = Start-Process -FilePath $Path -ArgumentList $Arguments -Wait -PassThru; `
-        if ($process.ExitCode -ne 0) { throw "$Path exit code $($process.ExitCode)" }; `
+        if ($process.ExitCode -ne 0) { throw ('{0} exit code {1}' -f $Path, $process.ExitCode) }; `
         Remove-Item $Path `
     }; `
-    Get-Verified "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM_VERSION/LLVM-$env:LLVM_VERSION-win64.exe" $env:LLVM_SHA256 C:\llvm.exe; `
+    Get-Verified ('https://github.com/llvm/llvm-project/releases/download/llvmorg-{0}/LLVM-{0}-win64.exe' -f $env:LLVM_VERSION) $env:LLVM_SHA256 C:\llvm.exe; `
     Install C:\llvm.exe '/S', '/D=C:\LLVM'; `
-    Get-Verified "https://github.com/git-for-windows/git/releases/download/v$env:GIT_VERSION.windows.1/Git-$env:GIT_VERSION-64-bit.exe" $env:GIT_SHA256 C:\git.exe; `
+    Get-Verified ('https://github.com/git-for-windows/git/releases/download/v{0}.windows.1/Git-{0}-64-bit.exe' -f $env:GIT_VERSION) $env:GIT_SHA256 C:\git.exe; `
     Install C:\git.exe '/VERYSILENT', '/NORESTART', '/NOCANCEL', '/SP-', '/DIR=C:\Git'; `
-    Get-Verified "https://github.com/Kitware/CMake/releases/download/v$env:CMAKE_VERSION/cmake-$env:CMAKE_VERSION-windows-x86_64.zip" $env:CMAKE_SHA256 C:\cmake.zip; `
+    Get-Verified ('https://github.com/Kitware/CMake/releases/download/v{0}/cmake-{0}-windows-x86_64.zip' -f $env:CMAKE_VERSION) $env:CMAKE_SHA256 C:\cmake.zip; `
     Expand-Archive C:\cmake.zip -DestinationPath C:\; `
-    Rename-Item "C:\cmake-$env:CMAKE_VERSION-windows-x86_64" C:\CMake; `
+    Rename-Item ('C:\cmake-{0}-windows-x86_64' -f $env:CMAKE_VERSION) C:\CMake; `
     Remove-Item C:\cmake.zip; `
-    Get-Verified "https://github.com/ninja-build/ninja/releases/download/v$env:NINJA_VERSION/ninja-win.zip" $env:NINJA_SHA256 C:\ninja.zip; `
+    Get-Verified ('https://github.com/ninja-build/ninja/releases/download/v{0}/ninja-win.zip' -f $env:NINJA_VERSION) $env:NINJA_SHA256 C:\ninja.zip; `
     Expand-Archive C:\ninja.zip -DestinationPath C:\Ninja; `
     Remove-Item C:\ninja.zip
 
