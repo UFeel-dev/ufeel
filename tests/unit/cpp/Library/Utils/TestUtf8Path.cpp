@@ -1,11 +1,9 @@
 #include "Adapters/cpp/TestSupport/TemporaryDirectory.hpp"
 #include "Utils/Utf8Path.hpp"
 
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
-#include <memory>
 #include <string>
 
 namespace
@@ -37,9 +35,7 @@ TEST(
     const auto file = accented / "model.bin";
     std::ofstream(file) << "model";
 
-    const std::unique_ptr<std::FILE, decltype(&std::fclose)> opened(
-        std::fopen(narrowPath(file).c_str(), "rb"), &std::fclose
-    );
+    const std::ifstream opened(narrowPath(file));
 
-    EXPECT_NE(opened, nullptr);
+    EXPECT_TRUE(opened.is_open());
 }
