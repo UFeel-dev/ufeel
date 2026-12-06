@@ -90,20 +90,20 @@ private:
 };
 
 auto toUtf8(
-    const wchar_t* text, UINT32 length
+    const std::wstring& text
 ) -> std::string
 {
-    const int wideLength = static_cast<int>(length);
+    const int wideLength = static_cast<int>(text.size());
     const int size =
-        ::WideCharToMultiByte(CP_UTF8, 0, text, wideLength, nullptr, 0, nullptr, nullptr);
+        ::WideCharToMultiByte(CP_UTF8, 0, text.data(), wideLength, nullptr, 0, nullptr, nullptr);
     std::string utf8(static_cast<std::size_t>(size), '\0');
-    ::WideCharToMultiByte(CP_UTF8, 0, text, wideLength, utf8.data(), size, nullptr, nullptr);
+    ::WideCharToMultiByte(CP_UTF8, 0, text.data(), wideLength, utf8.data(), size, nullptr, nullptr);
     return utf8;
 }
 
 auto stringAttribute(
     IMFActivate* device, const GUID& key
-) -> std::string
+) -> std::wstring
 {
     wchar_t* value = nullptr;
     UINT32 length = 0;
@@ -111,7 +111,7 @@ auto stringAttribute(
     {
         return {};
     }
-    std::string text = toUtf8(value, length);
+    std::wstring text(value, length);
     ::CoTaskMemFree(value);
     return text;
 }
@@ -125,7 +125,7 @@ auto cameraIndexPath(
     return std::to_string(index);
 }
 
-auto listCameras() -> std::vector<CameraInfo>
+auto enumerateMediaFoundationCameras() -> std::vector<MediaFoundationCamera>
 {
     const ComApartment apartment;
 
@@ -145,15 +145,32 @@ auto listCameras() -> std::vector<CameraInfo>
         return {};
     }
 
-    std::vector<CameraInfo> cameras;
+    std::vector<MediaFoundationCamera> cameras;
     for (UINT32 index = 0; index < devices.count(); ++index)
     {
+        cameras.push_back({
+            .symbolicLink = stringAttribute(
+                devices.at(index), MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK
+            ),
+            .friendlyName =
+                stringAttribute(devices.at(index), MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME),
+        });
+    }
+    return cameras;
+}
+
+auto listCameras(
+    const CameraEnumerator& enumerate
+) -> std::vector<CameraInfo>
+{
+    const auto devices = enumerate();
+    std::vector<CameraInfo> cameras;
+    cameras.reserve(devices.size());
+    for (std::size_t index = 0; index < devices.size(); ++index)
+    {
         const std::string path = cameraIndexPath(static_cast<int>(index));
-        const std::string link = stringAttribute(
-            devices.at(index), MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK
-        );
-        const std::string name =
-            stringAttribute(devices.at(index), MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME);
+        const std::string link = toUtf8(devices[index].symbolicLink);
+        const std::string name = toUtf8(devices[index].friendlyName);
         cameras.push_back({
             .id = link.empty() ? path : link,
             .name = name.empty() ? path : name,

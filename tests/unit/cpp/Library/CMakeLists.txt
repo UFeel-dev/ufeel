@@ -2,6 +2,7 @@ add_executable(
     run_library_unit_tests
 
     $<$<PLATFORM_ID:Linux>:Utils/TestCameraList.cpp>
+    $<$<PLATFORM_ID:Windows>:Utils/TestCameraListWindows.cpp>
     Utils/TestCameraReader.cpp
     Utils/TestFrameChecker.cpp
     Utils/TestFrameFormat.cpp

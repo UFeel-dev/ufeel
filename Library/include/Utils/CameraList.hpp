@@ -43,7 +43,18 @@ struct CameraProbe
 [[nodiscard]] auto cameraIndexPath(int index) -> std::string;
 
 #ifdef _WIN32
-[[nodiscard]] auto listCameras() -> std::vector<CameraInfo>;
+struct MediaFoundationCamera
+{
+    std::wstring symbolicLink;
+    std::wstring friendlyName;
+};
+
+using CameraEnumerator = std::function<std::vector<MediaFoundationCamera>()>;
+
+[[nodiscard]] auto enumerateMediaFoundationCameras() -> std::vector<MediaFoundationCamera>;
+
+[[nodiscard]] auto listCameras(const CameraEnumerator& enumerate = enumerateMediaFoundationCameras)
+    -> std::vector<CameraInfo>;
 #else
 using CameraProber = std::function<std::optional<CameraProbe>(const std::string& path)>;
 
