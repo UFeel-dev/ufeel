@@ -598,7 +598,7 @@ test_integration()
 
 test_e2e()
 {
-    run_native_tests --label-regex '^e2e$'
+    run_native_tests --label-regex '^hardware$'
 }
 
 coverage_binary()
