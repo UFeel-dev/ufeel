@@ -1,19 +1,25 @@
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "HeartRate/WatchHeartRateSource.hpp"
 #include "Library/HeartRate/TestSupport/HeartRateTestHelpers.hpp"
+#include "Library/HeartRate/TestSupport/TestSocket.hpp"
 
 #include <chrono>
 #include <cstdint>
 #include <gtest/gtest.h>
+#include <thread>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#else
 #include <netinet/in.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
-#include <thread>
-#include <unistd.h>
+#endif
 
 namespace
 {
 
+#ifndef _WIN32
 class ScopedNoFileLimit
 {
 public:
@@ -68,6 +74,7 @@ private:
     rlimit original_{};
     bool active_{false};
 };
+#endif
 
 } // namespace
 
@@ -189,14 +196,14 @@ TEST(
     WatchHeartRateSourceTest, RemainsAvailableWhenPortCannotBeBound
 )
 {
-    const int reservedSocket = ::socket(AF_INET, SOCK_DGRAM, 0);
-    ASSERT_GE(reservedSocket, 0);
+    const TestSocket reservedSocket = openTestSocket(SOCK_DGRAM);
+    ASSERT_NE(reservedSocket, kNoTestSocket);
 
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_ANY);
     address.sin_port = 0;
-    socklen_t addressLength = sizeof(address);
+    TestSocketLength addressLength = sizeof(address);
     ASSERT_EQ(::bind(reservedSocket, reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
     ASSERT_EQ(
         ::getsockname(reservedSocket, reinterpret_cast<sockaddr*>(&address), &addressLength), 0
@@ -206,9 +213,10 @@ TEST(
 
     EXPECT_EQ(source.read().bpm, 0U);
     EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
-    static_cast<void>(::close(reservedSocket));
+    closeTestSocket(reservedSocket);
 }
 
+#ifndef _WIN32
 TEST(
     WatchHeartRateSourceTest, ReturnsNoDataWhenSocketCannotBeCreated
 )
@@ -222,3 +230,4 @@ TEST(
     EXPECT_EQ(source.read().bpm, 0U);
     EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
 }
+#endif

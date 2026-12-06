@@ -29,7 +29,7 @@ target_link_libraries(
     PRIVATE
         GTest::gtest_main
         ufeel_wrapper
-        "${OPENCV_DIR}/lib/libopencv_core.so"
+        opencv_core
 )
 
 include(GoogleTest)
@@ -38,7 +38,7 @@ gtest_discover_tests(
     run_wrapper_e2e_tests
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
     PROPERTIES
-        LABELS "e2e\;hardware"
+        LABELS hardware
         RUN_SERIAL TRUE
     DISCOVERY_MODE PRE_TEST
 )

@@ -43,7 +43,14 @@ private:
     [[nodiscard]] auto accept(std::string_view packet, std::uint32_t sender)
         -> std::optional<std::uint32_t>;
 
-    int socket_{-1};
+#ifdef _WIN32
+    using NativeSocket = std::uintptr_t;
+#else
+    using NativeSocket = int;
+#endif
+    static constexpr NativeSocket kNoSocket = static_cast<NativeSocket>(-1);
+
+    NativeSocket socket_{kNoSocket};
     std::uint16_t port_{0};
     LatestReading latest_;
     std::mutex pairingMutex_;

@@ -13,7 +13,7 @@ flowchart TD
     Emotions["ufeel_feature_emotions<br/>(OpenCV DNN)"]
     EyeTracking["ufeel_feature_eye_tracking<br/>(TFLite)"]
     SpeechToText["ufeel_feature_speech_to_text<br/>(Vosk, PortAudio, PulseAudio)"]
-    HeartRate["ufeel_feature_heart_rate<br/>(libcurl, libdbus, UDP/HTTP/Bluetooth sources)"]
+    HeartRate["ufeel_feature_heart_rate<br/>(libcurl, libdbus or WinRT, UDP/HTTP/Bluetooth sources)"]
 
     Host -->|"ufeel.h (C ABI)"| Wrapper
     Host -.-> Adapters
@@ -33,7 +33,7 @@ flowchart TD
 | Wrapper | [Wrapper/](../Wrapper) | C ABI over `DataProcessor`. Public header: [ufeel.h](../Wrapper/include/ufeel.h). Exports are restricted by [ufeel.map](../Wrapper/ufeel.map). Internals in `Wrapper/src/include/internal`. |
 | Adapters | [Adapters/](../Adapters) | Language adapters over the C ABI: [C#](../Adapters/csharp/UFeel.Core/README.md), [C++](../Adapters/cpp/UFeel/README.md). |
 | Models | [models/](../models) | Model files per domain, each with its license. Installed into the package. |
-| 3rdparty | [3rdparty/](../3rdparty) | Prebuilt dependencies and submodules. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). |
+| 3rdparty | [3rdparty/](../3rdparty) | Submodules, header-only libraries and licenses of downloaded binaries. `build-deps.sh` builds or downloads the native dependencies into `.cache/deps`. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). |
 
 ## Feature flags
 
@@ -59,4 +59,4 @@ Each domain (emotions, eye tracking, speech to text, heart rate) is toggled by a
 
 ## Output
 
-`./build.sh all` builds in `build/` and installs the package to `package/release` (or `package/debug`). The package holds `libufeel_wrapper.so`, its debug info in `.debug/`, `include/ufeel.h`, `models/`, `dependencies/` and, when requested, `adapters/<name>/`.
+`./build.sh all` builds in `build/` and installs the package to `package/release` (or `package/debug`). The package holds `libufeel_wrapper.so`, its debug info in `.debug/`, `include/ufeel.h`, `models/`, `dependencies/` and, when requested, `adapters/<name>/`. On Windows, `ufeel_wrapper.dll` sits next to the DLLs it loads, with its import library in `lib/` and its symbols in `.debug/ufeel_wrapper.pdb`.

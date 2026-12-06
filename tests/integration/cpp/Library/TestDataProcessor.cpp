@@ -491,20 +491,23 @@ TEST(
 )
 {
     const auto path = smallFaceVideo("ufeel-test-video-rate.avi");
-    auto processor = createProcessor(
-        FrameSource{.kind = FrameSourceKind::VideoFile, .videoPath = path.string(), .loop = false}
-    );
-
-    const auto start = std::chrono::steady_clock::now();
-    for (int frame = 0; frame < 3; ++frame)
     {
-        ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
-    }
-    const auto elapsed = std::chrono::steady_clock::now() - start;
+        auto processor = createProcessor(
+            FrameSource{
+                .kind = FrameSourceKind::VideoFile, .videoPath = path.string(), .loop = false}
+        );
 
-    EXPECT_GE(elapsed, std::chrono::milliseconds(90));
-    EXPECT_EQ(processor.getFrame().size(), cv::Size(128, 128));
-    EXPECT_EQ(processor.updateFrame(), DataProcessorStatus::FrameUnavailable);
+        const auto start = std::chrono::steady_clock::now();
+        for (int frame = 0; frame < 3; ++frame)
+        {
+            ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+        }
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+
+        EXPECT_GE(elapsed, std::chrono::milliseconds(90));
+        EXPECT_EQ(processor.getFrame().size(), cv::Size(128, 128));
+        EXPECT_EQ(processor.updateFrame(), DataProcessorStatus::FrameUnavailable);
+    }
     std::filesystem::remove(path);
 }
 
@@ -513,13 +516,16 @@ TEST(
 )
 {
     const auto path = smallFaceVideo("ufeel-test-video-loop.avi");
-    auto processor = createProcessor(
-        FrameSource{.kind = FrameSourceKind::VideoFile, .videoPath = path.string(), .loop = true}
-    );
-
-    for (int frame = 0; frame < 7; ++frame)
     {
-        ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+        auto processor = createProcessor(
+            FrameSource{
+                .kind = FrameSourceKind::VideoFile, .videoPath = path.string(), .loop = true}
+        );
+
+        for (int frame = 0; frame < 7; ++frame)
+        {
+            ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+        }
     }
     std::filesystem::remove(path);
 }

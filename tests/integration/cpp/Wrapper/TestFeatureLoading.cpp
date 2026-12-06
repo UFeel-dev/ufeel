@@ -3,9 +3,17 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <dlfcn.h>
 #include <gtest/gtest.h>
 #include <memory>
+#include <string>
+
+#ifdef _WIN32
+#include <filesystem>
+#include <type_traits>
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 #ifndef UFEEL_TEST_WRAPPER_PATH
 #define UFEEL_TEST_WRAPPER_PATH ""
@@ -122,6 +130,44 @@ constexpr std::array<Feature, 4> kFeatures{
     },
 };
 
+#ifdef _WIN32
+struct LibraryCloser
+{
+    void operator()(
+        HMODULE handle
+    ) const
+    {
+        FreeLibrary(handle);
+    }
+};
+
+using Library = std::unique_ptr<std::remove_pointer_t<HMODULE>, LibraryCloser>;
+
+auto openLibrary() -> Library
+{
+    const auto path = std::filesystem::path(UFEEL_TEST_WRAPPER_PATH).make_preferred();
+    Library library(LoadLibraryW(path.c_str()));
+    HMODULE pinned = nullptr;
+    if (library != nullptr &&
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, path.c_str(), &pinned) == 0)
+    {
+        return nullptr;
+    }
+    return library;
+}
+
+auto loadError() -> std::string
+{
+    return "Windows error " + std::to_string(GetLastError());
+}
+
+auto symbol(
+    const Library& library, const char* name
+) -> void*
+{
+    return reinterpret_cast<void*>(GetProcAddress(library.get(), name));
+}
+#else
 struct LibraryCloser
 {
     void operator()(
@@ -140,17 +186,27 @@ auto openLibrary() -> Library
     return Library(dlopen(UFEEL_TEST_WRAPPER_PATH, RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE));
 }
 
-auto loadError() -> const char*
+auto loadError() -> std::string
 {
-    return dlerror(); // NOLINT(concurrency-mt-unsafe): tests load the library on one thread.
+    // NOLINTNEXTLINE(concurrency-mt-unsafe): tests load the library on one thread.
+    const char* error = dlerror();
+    return error == nullptr ? std::string() : std::string(error);
 }
+
+auto symbol(
+    const Library& library, const char* name
+) -> void*
+{
+    return dlsym(library.get(), name);
+}
+#endif
 
 template <typename Function>
 auto resolve(
     const Library& library, const char* name
 ) -> Function
 {
-    return reinterpret_cast<Function>(dlsym(library.get(), name));
+    return reinterpret_cast<Function>(symbol(library, name));
 }
 
 } // namespace
@@ -164,7 +220,7 @@ TEST(
 
     for (const auto* name : kExportedFunctions)
     {
-        EXPECT_NE(dlsym(library.get(), name), nullptr) << name;
+        EXPECT_NE(symbol(library, name), nullptr) << name;
     }
 }
 

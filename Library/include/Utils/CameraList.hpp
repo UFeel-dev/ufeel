@@ -40,6 +40,22 @@ struct CameraProbe
     bool infrared = false;
 };
 
+[[nodiscard]] auto cameraIndexPath(int index) -> std::string;
+
+#ifdef _WIN32
+struct MediaFoundationCamera
+{
+    std::wstring symbolicLink;
+    std::wstring friendlyName;
+};
+
+using CameraEnumerator = std::function<std::vector<MediaFoundationCamera>()>;
+
+[[nodiscard]] auto enumerateMediaFoundationCameras() -> std::vector<MediaFoundationCamera>;
+
+[[nodiscard]] auto listCameras(const CameraEnumerator& enumerate = enumerateMediaFoundationCameras)
+    -> std::vector<CameraInfo>;
+#else
 using CameraProber = std::function<std::optional<CameraProbe>(const std::string& path)>;
 
 [[nodiscard]] auto probeV4l2Camera(const std::string& path) -> std::optional<CameraProbe>;
@@ -48,5 +64,6 @@ using CameraProber = std::function<std::optional<CameraProbe>(const std::string&
 [[nodiscard]] auto listCameras(
     const std::filesystem::path& devices = "/dev", const CameraProber& probe = probeV4l2Camera
 ) -> std::vector<CameraInfo>;
+#endif
 
 #endif // UTILS_CAMERALIST_HPP

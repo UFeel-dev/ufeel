@@ -8,6 +8,7 @@
 #include "Emotions/Inference/FaceDetector.hpp"
 #include "Emotions/Inference/InferencePipeline.hpp"
 #include "Utils/FrameFormat.hpp"
+#include "Utils/Utf8Path.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/dnn/dnn.hpp"
 
@@ -45,7 +46,7 @@ auto createPipeline(
 {
     FaceCrop faceCrop(
         FaceDetector(
-            spec.faceDetector.modelPath.string(),
+            narrowPath(spec.faceDetector.modelPath),
             spec.faceDetector.scoreThreshold,
             spec.faceDetector.maxSide
         ),
@@ -53,7 +54,7 @@ auto createPipeline(
         spec.faceCrop
     );
     return std::make_unique<InferencePipeline>(
-        cv::dnn::readNetFromONNX(spec.modelPath.string()),
+        cv::dnn::readNetFromONNX(narrowPath(spec.modelPath)),
         std::move(faceCrop),
         spec.inputSize,
         spec.classes.size(),

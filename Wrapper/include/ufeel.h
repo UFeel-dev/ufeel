@@ -670,7 +670,7 @@ ufeel_get_microphones_result(UFeelProcessor* processor, UFeelMicrophonesResult* 
 UFEEL_API int32_t ufeel_set_microphone(UFeelProcessor* processor, const char* utf8Id);
 
 /** Sets changed to 1 once after a microphone was added or removed, or the system default changed,
- * else 0. Always 0 without a PulseAudio or PipeWire server. */
+ * else 0. On Linux, always 0 without a PulseAudio or PipeWire server. */
 UFEEL_API int32_t ufeel_get_microphones_changed(UFeelProcessor* processor, int32_t* changed);
 
 /** Create microphones results. */

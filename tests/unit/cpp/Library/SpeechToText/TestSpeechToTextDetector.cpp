@@ -15,6 +15,10 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#include <pa_win_wasapi.h>
+#endif
+
 namespace
 {
 
@@ -435,6 +439,17 @@ auto Pa_GetErrorText(
     (void)errorCode;
     return "Fake PortAudio error";
 }
+
+#ifdef _WIN32
+auto PaWasapi_IsLoopback(
+    PaDeviceIndex device
+) -> int
+{
+    const auto* fake = fakeDevice(device);
+
+    return fake != nullptr && fake->loopback ? 1 : 0;
+}
+#endif
 
 namespace
 {

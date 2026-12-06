@@ -1,6 +1,7 @@
 #include "EyeTracking/IrisDetection/ModelLoader.hpp"
 
 #include "Utils/Log.hpp"
+#include "Utils/Utf8Path.hpp"
 #include "opencv2/imgproc.hpp"
 #include "tensorflow/lite/core/c/c_api_types.h"
 #include "tensorflow/lite/interpreter_builder.h"
@@ -201,7 +202,7 @@ void my::ModelLoader::loadModel(
     const char* modelPath
 )
 {
-    model_ = tflite::FlatBufferModel::BuildFromFile(modelPath);
+    model_ = tflite::FlatBufferModel::BuildFromFile(narrowPath(pathFromUtf8(modelPath)).c_str());
     if (model_ == nullptr)
     {
         throw std::runtime_error(std::string("Failed to load TensorFlow Lite model: ") + modelPath);
