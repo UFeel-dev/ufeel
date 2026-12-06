@@ -124,7 +124,7 @@ sudo bash llvm.sh 22
 
 Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windows builds natively from Git Bash, with the same `build.sh` commands. There is no Docker image for Windows, the [Docker notes](docker/windows/README.md) explain why.
 
-1. Install the build tools from PowerShell, at the versions the CI uses. The Build Tools installer asks for administrator rights and takes several minutes:
+1. Install the build tools from PowerShell, at the versions the CI uses:
 
    ```powershell
    winget install --exact --id Git.Git
@@ -132,12 +132,18 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
    winget install --exact --id LLVM.LLVM --version 22.1.8
    winget install --exact --id Ninja-build.Ninja --version 1.13.2
    winget install --exact --id Microsoft.DotNet.SDK.10
-   winget install --exact --id Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+   winget install --exact --id Microsoft.VisualStudio.2022.BuildTools
    ```
 
-   If Visual Studio 2022 or its Build Tools are already installed, winget leaves them as they are. Open Visual Studio Installer, choose **Modify**, and check **Desktop development with C++** with the **MSVC v143** and **Windows 11 SDK** components.
+2. Add the C++ compiler libraries and the Windows SDK to the Build Tools, still from PowerShell. This also completes Build Tools that were installed before, which winget leaves as they are. It asks for administrator rights and takes several minutes:
 
-2. Add LLVM and CMake to your `PATH`, which their installers do not do, still from PowerShell:
+   ```powershell
+   $vs = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+   $buildTools = & "$vs\vswhere.exe" -products Microsoft.VisualStudio.Product.BuildTools -property installationPath
+   Start-Process "$vs\setup.exe" -Verb RunAs -Wait -ArgumentList 'modify', '--installPath', "`"$buildTools`"", '--add', 'Microsoft.VisualStudio.Workload.VCTools', '--includeRecommended', '--quiet', '--norestart'
+   ```
+
+3. Add LLVM and CMake to your `PATH` (the LLVM installer does not), still from PowerShell:
 
    ```powershell
    $path = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -147,7 +153,7 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
    [Environment]::SetEnvironmentVariable('Path', $path, 'User')
    ```
 
-3. Open a new Git Bash from the Start menu, so that it reads the new `PATH`, and check that every tool answers with the expected version:
+4. Open a new Git Bash from the Start menu, so that it reads the new `PATH`, and check that every tool answers with the expected version:
 
    ```bash
    clang-cl --version   # clang version 22.1.8
@@ -156,8 +162,8 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
    dotnet --version     # 10.0.x
    ```
 
-4. [Clone the repository](#clone) from this Git Bash.
-5. Build and try the library:
+5. [Clone the repository](#clone) from this Git Bash.
+6. Build and try the library:
 
    ```bash
    ./build.sh all            # builds the library into package/release

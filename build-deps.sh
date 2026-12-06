@@ -160,9 +160,9 @@ check_windows_toolchain()
     }
     rm -rf "$directory"
     printf '%s\n' "$output" >&2
-    local component="the Desktop development with C++ workload"
-    grep -qE "'stdio.h' file not found|kernel32\.lib" <<<"$output" && component="the Windows 11 SDK"
-    error "$CXX_COMPILER cannot build a program: add $component to Visual Studio 2022 Build Tools in Visual Studio Installer, see the Windows quick start in README.md"
+    local component="the MSVC C++ libraries"
+    grep -qE "'stdio.h' file not found|kernel32\.lib" <<<"$output" && component="the Windows SDK"
+    error "$CXX_COMPILER cannot build a program (missing: $component): run step 2 of the Windows quick start in README.md"
 }
 
 dependencies_prefix()
