@@ -1,0 +1,46 @@
+name: Run in the CI image
+description: Runs a build.sh command in the CI Docker image, with the repository mounted and ccache on Linux.
+
+inputs:
+  image:
+    description: Image from the ci-image action.
+    required: true
+  command:
+    description: Arguments of build.sh.
+    required: true
+  docker-options:
+    description: Extra docker run options.
+    required: false
+    default: ""
+  ccache-size:
+    description: ccache size limit on Linux.
+    required: false
+    default: 500M
+
+runs:
+  using: composite
+  steps:
+    - name: Run build.sh in Docker
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        COMMAND: ${{ inputs.command }}
+        DOCKER_OPTIONS: ${{ inputs.docker-options }}
+        CCACHE_SIZE: ${{ inputs.ccache-size }}
+      run: |
+        read -ra options <<<"$DOCKER_OPTIONS"
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          MSYS_NO_PATHCONV=1 docker run --rm "${options[@]}" \
+            -v "$GITHUB_WORKSPACE:C:\ufeel" \
+            -w 'C:\ufeel' \
+            "$IMAGE" \
+            bash -c "./build.sh $COMMAND"
+        else
+          docker run --rm "${options[@]}" \
+            -v "$GITHUB_WORKSPACE:/mnt" \
+            -e CCACHE_DIR=/mnt/build/cache/ccache \
+            -e CCACHE_MAXSIZE="$CCACHE_SIZE" \
+            -w /mnt \
+            "$IMAGE" \
+            bash -lc "./build.sh $COMMAND"
+        fi

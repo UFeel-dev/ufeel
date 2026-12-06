@@ -95,6 +95,7 @@ printf '{ "ref": "refs/heads/release" }\n' >"$push_event"
 
 status=0
 for job in "${jobs[@]}"; do
+    act_options=()
     case "$job" in
         release)
             act_job=linux
@@ -104,7 +105,7 @@ for job in "${jobs[@]}"; do
             ;;
         *)
             act_job="$job"
-            [[ "$job" == build ]] && act_job=linux
+            [[ "$job" == build ]] && act_options=(--matrix name:Linux)
             event=pull_request
             event_file="$pull_request_event"
             step "Running the CI job '$job' with act (pull_request to main)"
@@ -116,6 +117,7 @@ for job in "${jobs[@]}"; do
         act "$event" \
             --workflows .github/workflows \
             --job "$act_job" \
+            "${act_options[@]}" \
             --eventpath "$event_file" \
             --bind \
             --platform "ubuntu-22.04=$RUNNER_IMAGE" \

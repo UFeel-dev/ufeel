@@ -80,19 +80,18 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build CI Docker image
+      - name: Build the CI image
+        id: image
         uses: ./.github/actions/ci-image
 
-      - name: Restore submodule dependencies
-        uses: ./.github/actions/deps-cache
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
 
-      - name: Build and package in Docker
-        run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/mnt" \
-            -w /mnt \
-            ufeeldocker:ci \
-            bash -lc './build.sh all'
+      - name: Build and package
+        uses: ./.github/actions/ci-run
+        with:
+          image: ${{ steps.image.outputs.image }}
+          command: all
 
       - name: Archive package
         env:
@@ -151,19 +150,23 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install LLVM and Ninja
-        uses: ./.github/actions/windows-tools
+      - name: Build the CI image
+        id: image
+        uses: ./.github/actions/ci-image
+
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
+
+      - name: Build and package
+        uses: ./.github/actions/ci-run
+        with:
+          image: ${{ steps.image.outputs.image }}
+          command: all
 
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-
-      - name: Restore submodule dependencies
-        uses: ./.github/actions/deps-cache
-
-      - name: Build and package
-        run: ./build.sh all
 
       - name: Archive package
         env:

@@ -15,9 +15,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  linux:
-    name: Linux
-    runs-on: ubuntu-22.04
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            runner: ubuntu-22.04
+          - name: Windows
+            runner: windows-2022
 
     steps:
       - name: Checkout
@@ -25,81 +35,32 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build CI Docker image with .NET
+      - name: Build the CI image
+        id: image
         uses: ./.github/actions/ci-image
         with:
           target: ci-dotnet
-          tag: ufeeldocker:ci-dotnet
           write-cache: "true"
 
-      - name: Restore submodule dependencies
-        uses: ./.github/actions/deps-cache
-
-      - name: Restore ccache
-        uses: actions/cache@v6
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
         with:
-          path: build/cache/ccache
-          key: ccache-${{ github.sha }}
-          restore-keys: ccache-
-
-      - name: Build and package in Docker
-        run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/mnt" \
-            -e CCACHE_DIR=/mnt/build/cache/ccache \
-            -e CCACHE_MAXSIZE=500M \
-            -w /mnt \
-            ufeeldocker:ci-dotnet \
-            bash -lc './build.sh all'
-
-      - name: Run the C++ tests in Docker
-        run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/mnt" \
-            -e CCACHE_DIR=/mnt/build/cache/ccache \
-            -e CCACHE_MAXSIZE=500M \
-            -w /mnt \
-            ufeeldocker:ci-dotnet \
-            bash -lc './build.sh test'
-
-      - name: Run the C# adapter tests in Docker
-        run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/mnt" \
-            -w /mnt \
-            ufeeldocker:ci-dotnet \
-            bash -lc './build.sh test-csharp'
-
-  windows:
-    name: Windows
-    runs-on: windows-2022
-
-    defaults:
-      run:
-        shell: bash
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      - name: Install LLVM and Ninja
-        uses: ./.github/actions/windows-tools
-
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Restore submodule dependencies
-        uses: ./.github/actions/deps-cache
+          ccache-key: ccache
 
       - name: Build and package
-        run: ./build.sh all
+        uses: ./.github/actions/ci-run
+        with:
+          image: ${{ steps.image.outputs.image }}
+          command: all
 
       - name: Run the C++ tests
-        run: ./build.sh test
+        uses: ./.github/actions/ci-run
+        with:
+          image: ${{ steps.image.outputs.image }}
+          command: test
 
       - name: Run the C# adapter tests
-        run: ./build.sh test-csharp
+        uses: ./.github/actions/ci-run
+        with:
+          image: ${{ steps.image.outputs.image }}
+          command: test-csharp
