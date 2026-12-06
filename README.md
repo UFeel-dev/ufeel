@@ -135,6 +135,8 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
    winget install --exact --id Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
    ```
 
+   If Visual Studio 2022 or its Build Tools are already installed, winget leaves them as they are. Open Visual Studio Installer, choose **Modify**, and check **Desktop development with C++** with the **MSVC v143** and **Windows 11 SDK** components.
+
 2. Add LLVM and CMake to your `PATH`, which their installers do not do, still from PowerShell:
 
    ```powershell

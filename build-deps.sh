@@ -149,6 +149,22 @@ check_compiler()
     [[ -n "$major" ]] && ((major >= 22)) || error "$compiler is '$version', the build needs Clang 22 or later: $hint"
 }
 
+check_windows_toolchain()
+{
+    local directory output
+    directory="$(mktemp -d)"
+    printf '#include <cstdio>\nint main() { std::puts("ok"); }\n' >"$directory/check.cpp"
+    output="$(cd "$directory" && "$CXX_COMPILER" -nologo -EHsc check.cpp 2>&1)" && {
+        rm -rf "$directory"
+        return
+    }
+    rm -rf "$directory"
+    printf '%s\n' "$output" >&2
+    local component="the Desktop development with C++ workload"
+    grep -qE "'stdio.h' file not found|kernel32\.lib" <<<"$output" && component="the Windows 11 SDK"
+    error "$CXX_COMPILER cannot build a program: add $component to Visual Studio 2022 Build Tools in Visual Studio Installer, see the Windows quick start in README.md"
+}
+
 dependencies_prefix()
 {
     check_compiler "$C_COMPILER"
@@ -412,6 +428,7 @@ build_dependencies()
     for tool in "${tools[@]}"; do
         command -v "$tool" >/dev/null 2>&1 || error "required command '$tool' is not installed"
     done
+    [[ "$PLATFORM" == windows ]] && check_windows_toolchain
     local build_directory="$prefix.build"
     rm -rf "$prefix" "$build_directory" ||
         error "cannot remove $prefix, check its ownership and permissions"
