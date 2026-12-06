@@ -136,7 +136,7 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
    powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1
    ```
 
-   It installs CMake 3.31.6, LLVM 22.1.8, Ninja 1.13.2, the .NET SDK 10 and Visual Studio 2022 Build Tools with the C++ workload and the Windows SDK, keeps the tools that are already installed, adds LLVM and CMake to your `PATH`, then checks that `clang-cl` builds a program. Accept the administrator prompts. It takes 10 to 20 minutes the first time and can be run again at any time.
+   It installs CMake 3.31.6, LLVM 22.1.8, Ninja 1.13.2, the .NET SDK 10 and Visual Studio 2022 Build Tools with the C++ workload and the Windows SDK, keeps the tools that are already installed, adds LLVM and CMake to your `PATH`, then checks that `clang-cl` builds a program. Accept the administrator prompts. It takes 10 to 20 minutes the first time and can be run again at any time. If it ends by asking to restart Windows, restart before the next step.
 
 3. Open a new Git Bash from the Start menu, go to the `ufeel` folder, then build and try the library:
 

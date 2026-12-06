@@ -131,4 +131,9 @@ foreach ($tool in $tools) {
 }
 Test-Compiler
 
-Write-Host "`nThe build tools are ready. Open a new Git Bash, go to $PSScriptRoot and run ./build.sh all"
+if ($installer.ExitCode -eq 3010) {
+    Write-Host "`nThe build tools are installed. Restart Windows, then open Git Bash, go to $PSScriptRoot and run ./build.sh all"
+}
+else {
+    Write-Host "`nThe build tools are ready. Open a new Git Bash, go to $PSScriptRoot and run ./build.sh all"
+}
