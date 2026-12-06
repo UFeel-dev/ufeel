@@ -61,7 +61,5 @@ if(UFEEL_ENABLE_COVERAGE)
         -fcoverage-mapping
     )
 
-    target_link_options(run_wrapper_unit_tests PRIVATE
-        -fprofile-instr-generate
-    )
+    target_link_options(run_wrapper_unit_tests PRIVATE ${COVERAGE_LINK_OPTIONS})
 endif()

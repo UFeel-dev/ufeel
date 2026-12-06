@@ -353,6 +353,7 @@ if(UFEEL_ENABLE_HEART_RATE)
 endif()
 
 option(UFEEL_ENABLE_COVERAGE "Enable LLVM source-based coverage" OFF)
+set(COVERAGE_LINK_OPTIONS $<$<NOT:$<PLATFORM_ID:Windows>>:-fprofile-instr-generate>)
 
 if(UFEEL_ENABLE_COVERAGE)
     target_compile_options(ufeel_detection_library PRIVATE
@@ -365,9 +366,7 @@ if(UFEEL_ENABLE_COVERAGE)
         -fcoverage-mapping
     )
 
-    target_link_options(ufeel_detection_library INTERFACE
-        -fprofile-instr-generate
-    )
+    target_link_options(ufeel_detection_library INTERFACE ${COVERAGE_LINK_OPTIONS})
 
     foreach(FEATURE_TARGET IN LISTS UFEEL_FEATURE_TARGETS)
         target_compile_options(${FEATURE_TARGET} PRIVATE
@@ -386,9 +385,7 @@ if(UFEEL_ENABLE_COVERAGE)
         -fcoverage-mapping
     )
 
-    target_link_options(ufeel_wrapper PRIVATE
-        -fprofile-instr-generate
-    )
+    target_link_options(ufeel_wrapper PRIVATE ${COVERAGE_LINK_OPTIONS})
 endif()
 
 if(CLANG_TIDY_COMMAND)

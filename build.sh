@@ -10,6 +10,7 @@ case "$OSTYPE" in
         readonly CXX_COMPILER="clang-cl"
         readonly WRAPPER_LIBRARY="ufeel_wrapper.dll"
         readonly WRAPPER_BUILD_DIR="bin"
+        readonly DETECTION_LIBRARY="ufeel_detection_library.lib"
         readonly PACKAGE_LIBRARY_DIR="."
         readonly LIBRARY_PATH_VARIABLE="PATH"
         ;;
@@ -20,6 +21,7 @@ case "$OSTYPE" in
         readonly CXX_COMPILER="clang++-22"
         readonly WRAPPER_LIBRARY="libufeel_wrapper.so"
         readonly WRAPPER_BUILD_DIR="Wrapper"
+        readonly DETECTION_LIBRARY="libufeel_detection_library.a"
         readonly PACKAGE_LIBRARY_DIR="dependencies"
         readonly LIBRARY_PATH_VARIABLE="LD_LIBRARY_PATH"
         ;;
@@ -74,7 +76,7 @@ Commands:
                           A package built at another path, such as in Docker, is used as is
   test-feature-matrix     Build, package and test every feature configuration
   test-sanitizers         Run the native tests of "test" with AddressSanitizer and UBSan (Linux only)
-  coverage                Run all native tests and generate coverage (Linux only)
+  coverage                Run the native tests of "test" and report their coverage
   format                  Format C++ files
   check-format            Report unformatted C++ files without changing them
   lint                    Run clang-tidy and check-format (lint --fix applies both fixes)
@@ -599,6 +601,17 @@ test_e2e()
     run_native_tests --label-regex '^e2e$'
 }
 
+coverage_binary()
+{
+    local directory="$1"
+    local path="$2"
+    if [[ "$PLATFORM" == windows ]]; then
+        printf '%s/bin/%s.exe' "$directory" "${path##*/}"
+    else
+        printf '%s/%s' "$directory" "$path"
+    fi
+}
+
 run_native_tests_with_coverage()
 {
     require_commands cmake ctest
@@ -612,7 +625,7 @@ run_native_tests_with_coverage()
     rm -f "$directory"/coverage-*.profraw
     run_with_environment LLVM_PROFILE_FILE "$directory/coverage-%p.profraw" \
         env "$LIBRARY_PATH_VARIABLE=$(runtime_path)" \
-        ctest --test-dir "$directory" --output-on-failure \
+        ctest --test-dir "$directory" --label-exclude '^hardware$' --output-on-failure \
         --parallel "$(nproc --ignore=1)"
     local profdata
     local cov
@@ -620,18 +633,24 @@ run_native_tests_with_coverage()
         error "llvm-profdata is required for coverage"
     cov="$(command -v llvm-cov-22 || command -v llvm-cov)" ||
         error "llvm-cov is required for coverage"
-    local -a profiles=("$directory"/coverage-*.profraw)
-    run "$profdata" merge -sparse "${profiles[@]}" -o "$directory/coverage.profdata"
-    run "$cov" report "$directory/tests/unit/cpp/Library/run_library_unit_tests" \
-        -object="$directory/tests/unit/cpp/Wrapper/run_wrapper_unit_tests" \
-        -object="$directory/tests/integration/cpp/run_library_integration_tests" \
-        -object="$directory/tests/integration/cpp/run_wrapper_integration_tests" \
-        -object="$directory/tests/e2e/cpp/run_wrapper_e2e_tests" \
-        -object="$directory/tests/unit/cpp/Adapters/cpp/run_cpp_adapter_unit_tests" \
-        -object="$directory/libufeel_detection_library.a" \
-        -object="$directory/Wrapper/libufeel_wrapper.so" \
+    printf '%s\n' "$directory"/coverage-*.profraw >"$directory/profiles.txt"
+    run "$profdata" merge -sparse --input-files="$directory/profiles.txt" -o "$directory/coverage.profdata"
+    local -a objects=()
+    local test
+    for test in \
+        tests/unit/cpp/Wrapper/run_wrapper_unit_tests \
+        tests/integration/cpp/run_library_integration_tests \
+        tests/integration/cpp/run_wrapper_integration_tests \
+        tests/e2e/cpp/run_wrapper_e2e_tests \
+        tests/unit/cpp/Adapters/cpp/run_cpp_adapter_unit_tests; do
+        objects+=("-object=$(coverage_binary "$directory" "$test")")
+    done
+    run "$cov" report "$(coverage_binary "$directory" tests/unit/cpp/Library/run_library_unit_tests)" \
+        "${objects[@]}" \
+        -object="$directory/$DETECTION_LIBRARY" \
+        -object="$directory/$WRAPPER_BUILD_DIR/$WRAPPER_LIBRARY" \
         -instr-profile="$directory/coverage.profdata" \
-        -ignore-filename-regex='(/tests/|googletest|/usr/|3rdparty/|_deps/|/\.cache/)'
+        -ignore-filename-regex='([/\\](tests|_deps|\.cache|usr)[/\\]|googletest|3rdparty[/\\]|Microsoft Visual Studio|Windows Kits)'
     configuration="$old_configuration"
 }
 
@@ -826,7 +845,7 @@ dispatch()
 
 parse_args "$@"
 export CCACHE_DIR="${CCACHE_DIR:-$CACHE_ROOT/ccache}"
-if [[ "$PLATFORM" == windows && ("$command" == test-sanitizers || "$command" == coverage) ]]; then
+if [[ "$PLATFORM" == windows && "$command" == test-sanitizers ]]; then
     error "$command is Linux only"
 fi
 case "$command" in

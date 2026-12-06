@@ -95,7 +95,7 @@ Needs Windows 10 or 11 x64 and about 4 GB of free disk, plus the build tools. Wi
 
 `package/release` then holds `ufeel_wrapper.dll` next to the DLLs it needs, `lib/ufeel_wrapper.lib`, `include/ufeel.h`, `models/` and the licenses. The package needs the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 2015-2022 (x64) at runtime.
 
-Sanitizers and coverage are Linux only.
+Sanitizers are Linux only.
 
 ## Requirements
 
@@ -173,13 +173,13 @@ Linux and Windows:
 ./build.sh test-harness --adapter cpp  # Build the interactive C++ test harness
 ./build.sh test-harness --video a.avi  # Play a video file instead of the camera
 ./build.sh test-csharp                 # Run the C# adapter tests on a packaged build
+./build.sh coverage                    # Run native tests and generate coverage
 ```
 
 Linux only:
 
 ```bash
 ./build.sh test-sanitizers             # Run the tests with AddressSanitizer and UBSan
-./build.sh coverage                    # Run native tests and generate coverage
 ```
 
 The complete command list is available with:

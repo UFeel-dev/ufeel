@@ -2,7 +2,7 @@
 
 > [<- Back to README](../README.md)
 
-Automated tests use GoogleTest, and xUnit for the C# adapter. On Linux, run them inside the [Docker environment](../docker/linux/README.md). On Windows, run them from Git Bash. Sanitizers and coverage are Linux only.
+Automated tests use GoogleTest, and xUnit for the C# adapter. On Linux, run them inside the [Docker environment](../docker/linux/README.md). On Windows, run them from Git Bash. Sanitizers are Linux only.
 
 | Level | Command | Location | Scope |
 | --- | --- | --- | --- |
@@ -13,7 +13,7 @@ Automated tests use GoogleTest, and xUnit for the C# adapter. On Linux, run them
 | Feature matrix | `./build.sh test-feature-matrix` | `package/matrix` | Builds, packages and runs the hardware-free tests for every feature combination. Runs nightly. |
 | Sanitizers | `./build.sh test-sanitizers` | `build/sanitizers` | The tests of `test` in a Debug build with AddressSanitizer, LeakSanitizer and UBSan. Leaks inside third-party libraries go in [lsan.supp](../tests/sanitizers/lsan.supp). Runs nightly. |
 | All | `./build.sh test` | | Every test except the `hardware` group. Runs in CI on Linux and Windows. |
-| Coverage | `./build.sh coverage` | | Native tests with coverage report. |
+| Coverage | `./build.sh coverage` | `build/coverage` | The tests of `test` in a Debug build with a coverage report. |
 
 ## Hardware
 
