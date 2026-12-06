@@ -31,6 +31,7 @@ internal sealed partial class MainWindow
         UpdateEyeTrackingMarker();
 
         SpeechToTextText.Text = UFeelText.SpeechToText(snapshot.SpeechToText);
+        ShowUtterances();
         HeartRateText.Text = $"BPM: {UFeelText.HeartRate(snapshot.HeartRate)}";
         HeartRateVariabilityText.Text = HeartRateVariability(snapshot.HeartRate);
 

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -22,11 +23,14 @@ namespace UFeel
         private static readonly TimeSpan ErrorRetryWait = TimeSpan.FromMilliseconds(500);
         private static readonly TimeSpan MicrophoneCheckInterval = TimeSpan.FromSeconds(1);
 
+        private const int MaxQueuedUtterances = 64;
+
         private readonly UFeelProcessor processor;
         private readonly IFrameObserver? frameObserver;
         private readonly LatestFrameCapture capture = new();
         private readonly EyeTrackingSmoother smoother = new();
         private readonly ConcurrentQueue<IPendingCommand> commands = new();
+        private readonly ConcurrentQueue<SpeechUtterance> utterances = new();
         private readonly AutoResetEvent wake = new(false);
         private readonly Thread thread;
 
@@ -172,10 +176,38 @@ namespace UFeel
                 else
                 {
                     Demand.Unpin(DetectionType.SpeechToText);
+                    DiscardSpeechUtterances(p);
                     speechToText = SpeechToTextResult.Unavailable(SpeechToTextStatus.Disabled);
                     Publish(Latest.Message);
                 }
             });
+        }
+
+        /// <summary>
+        /// Takes the oldest utterance event heard while speech-to-text is enabled. The queue keeps the
+        /// latest 64 events.
+        /// </summary>
+        public bool TryDequeueSpeechUtterance([NotNullWhen(true)] out SpeechUtterance? utterance)
+        {
+            return utterances.TryDequeue(out utterance);
+        }
+
+        public void ClearSpeechUtterances()
+        {
+            while (utterances.TryDequeue(out _))
+            {
+            }
+        }
+
+        /// <summary>False without speech-to-text support.</summary>
+        public Task<bool> SetSpeechEndpointerAsync(SpeechEndpointer endpointer)
+        {
+            return ExecuteAsync(p => p.SetSpeechEndpointer(endpointer));
+        }
+
+        public Task<bool> IsSpeechWordKnownAsync(string word)
+        {
+            return ExecuteAsync(p => p.IsSpeechWordKnown(word));
         }
 
         /// <summary>The model loads on the session thread, which holds every result for a few seconds.</summary>
@@ -186,6 +218,7 @@ namespace UFeel
                 if (!p.SetSpeechModel(modelPath))
                     return false;
 
+                ClearSpeechUtterances();
                 speechToText = SpeechToTextResult.Unavailable(
                     speechEnabled ? SpeechToTextStatus.NoSpeech : SpeechToTextStatus.Disabled);
                 Publish(Latest.Message);
@@ -269,6 +302,7 @@ namespace UFeel
                 try
                 {
                     RunCommands();
+                    DrainSpeechUtterances();
                     CheckMicrophones();
                     Step();
                 }
@@ -286,6 +320,28 @@ namespace UFeel
         {
             while (!stopping && commands.TryDequeue(out IPendingCommand pending))
                 pending.Run(processor);
+        }
+
+        private void DrainSpeechUtterances()
+        {
+            if (!speechEnabled)
+                return;
+
+            while (processor.PollSpeechUtterance() is { } utterance)
+            {
+                utterances.Enqueue(utterance);
+                while (utterances.Count > MaxQueuedUtterances)
+                    utterances.TryDequeue(out _);
+            }
+        }
+
+        private void DiscardSpeechUtterances(UFeelProcessor p)
+        {
+            while (p.PollSpeechUtterance() != null)
+            {
+            }
+
+            ClearSpeechUtterances();
         }
 
         private void CheckMicrophones()

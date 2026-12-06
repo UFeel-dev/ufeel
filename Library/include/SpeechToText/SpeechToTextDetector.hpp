@@ -3,12 +3,16 @@
 
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/SpeechRecognizer.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -20,6 +24,7 @@ public:
     using Clock = std::chrono::steady_clock;
 
     static constexpr std::chrono::milliseconds kDefaultTextLifetime{3000};
+    static constexpr std::size_t kMaxQueuedUtterances = 32;
 
     explicit SpeechToTextDetector(const std::string& modelPath);
     SpeechToTextDetector(const std::string& modelPath, std::unique_ptr<AudioSource> audioSource);
@@ -39,9 +44,12 @@ public:
     auto selectMicrophone(const std::string& id) -> bool;
     [[nodiscard]] auto microphonesChanged() -> bool;
 
-    /** Restarts a running capture. False, keeping the previous vocabulary, when no phrase can be
-     * recognized. */
+    /** False, keeping the previous vocabulary, when no phrase can be recognized. */
     [[nodiscard]] auto setVocabulary(const std::vector<std::string>& phrases) -> bool;
+    void setEndpointer(const SpeechEndpointer& endpointer);
+    [[nodiscard]] auto knowsWord(const std::string& word) const -> bool;
+    /** Oldest queued utterance event first. The queue keeps the latest kMaxQueuedUtterances. */
+    [[nodiscard]] auto pollUtterance() -> std::optional<SpeechUtterance>;
     /** False, keeping the current model, when it cannot be loaded. Clears the vocabulary and the
      * text. */
     [[nodiscard]] auto setModel(const std::string& modelPath) -> bool;
@@ -53,7 +61,9 @@ public:
 private:
 
     std::unique_ptr<AudioSource> audioSource_;
+    mutable std::mutex recognizerMutex_;
     std::unique_ptr<SpeechRecognizer> recognizer_;
+    std::optional<SpeechEndpointer> endpointer_;
 
     std::thread worker_;
     std::atomic<bool> running_{false};
@@ -62,12 +72,20 @@ private:
     std::string currentText_;
     Clock::time_point textUpdatedAt_;
     std::chrono::milliseconds textLifetime_ = kDefaultTextLifetime;
+    std::deque<SpeechUtterance> utterances_;
+    std::int64_t utteranceId_ = 1;
+    std::string lastPartial_;
+    float utterancePeak_ = 0.0F;
+    double utteranceLevelSum_ = 0.0;
+    std::size_t utteranceBuffers_ = 0;
 
     void start();
     void stop();
     void run();
 
     void processAudio(const std::vector<int16_t>& buffer);
+    void handleResult(RecognitionResult result);
+    void trackLevel(const std::vector<int16_t>& buffer);
 
     template <typename Function>
     auto whileStopped(

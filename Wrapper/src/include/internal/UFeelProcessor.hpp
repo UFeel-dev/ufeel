@@ -8,6 +8,7 @@
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
 #include "Utils/CameraList.hpp"
 #include "Utils/FrameSource.hpp"
 #include "WrapperAllocator.hpp"
@@ -68,6 +69,11 @@ public:
         -> DataProcessorStatus = 0;
     virtual auto setSpeechClearDelay(std::chrono::milliseconds delay) -> DataProcessorStatus = 0;
     virtual auto setSpeechModel(const std::string& modelPath) -> DataProcessorStatus = 0;
+    virtual auto setSpeechEndpointer(const SpeechEndpointer& endpointer) -> DataProcessorStatus = 0;
+    virtual auto pollSpeechUtterance(std::optional<SpeechUtterance>& utterance)
+        -> DataProcessorStatus = 0;
+    virtual auto isSpeechWordKnown(const std::string& word, bool& known) const
+        -> DataProcessorStatus = 0;
     virtual auto updateMicrophones() -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getMicrophones() const -> const std::vector<Microphone>& = 0;
     virtual auto selectMicrophone(const std::string& id) -> DataProcessorStatus = 0;

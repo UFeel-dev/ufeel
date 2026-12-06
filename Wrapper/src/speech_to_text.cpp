@@ -1,4 +1,5 @@
 #include "DataProcessor.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
 #include "internal/ErrorHandling.hpp"
 #include "internal/UFeelProcessor.hpp" // IWYU pragma: keep
 #include "ufeel.h"
@@ -8,6 +9,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -44,6 +46,70 @@ void clearSpeechPayload(
 {
     std::free(result.speech);
     result = {};
+}
+
+void clearUtterancePayload(
+    UFeelSpeechUtterance& utterance
+)
+{
+    if (utterance.words != nullptr)
+    {
+        for (auto& word : std::span(utterance.words, static_cast<std::size_t>(utterance.wordCount)))
+        {
+            std::free(word.word);
+        }
+        delete[] utterance.words;
+    }
+    std::free(utterance.text);
+    utterance = {};
+}
+
+auto fillUtterance(
+    UFeelProcessor& processor, const SpeechUtterance& source, UFeelSpeechUtterance& output
+) -> int32_t
+{
+    if (source.words.size() > static_cast<std::size_t>(std::numeric_limits<int32_t>::max()))
+    {
+        return UFEEL_STATUS_INTERNAL_ERROR;
+    }
+
+    output.utteranceId = source.id;
+    output.isFinal = source.isFinal ? 1 : 0;
+    output.peakLevel = source.peakLevel;
+    output.meanLevel = source.meanLevel;
+    output.timestampMilliseconds = source.timestampMilliseconds;
+    output.text = processor.allocator->duplicateString(source.text);
+    if (output.text == nullptr)
+    {
+        return UFEEL_STATUS_INTERNAL_ERROR;
+    }
+    if (source.words.empty())
+    {
+        return UFEEL_STATUS_OK;
+    }
+
+    output.words = processor.allocator->allocateSpeechWords(source.words.size());
+    if (output.words == nullptr)
+    {
+        return UFEEL_STATUS_INTERNAL_ERROR;
+    }
+    output.wordCount = static_cast<int32_t>(source.words.size());
+
+    auto word = source.words.begin();
+    for (auto& target : std::span(output.words, source.words.size()))
+    {
+        target.word = processor.allocator->duplicateString(word->text);
+        if (target.word == nullptr)
+        {
+            return UFEEL_STATUS_INTERNAL_ERROR;
+        }
+        target.confidence = word->confidence;
+        target.start = word->startSeconds;
+        target.end = word->endSeconds;
+        ++word;
+    }
+
+    return UFEEL_STATUS_OK;
 }
 
 void clearMicrophonesPayload(
@@ -236,6 +302,110 @@ void ufeel_free_speech_to_text_result(
         clearSpeechPayload(*speech);
         delete speech;
     });
+}
+
+auto ufeel_poll_speech_utterance(
+    UFeelProcessor* processor, UFeelSpeechUtterance* utterance
+) -> int32_t
+{
+    return guarded(
+        "ufeel_poll_speech_utterance",
+        int32_t{UFEEL_STATUS_INTERNAL_ERROR},
+        [processor, utterance] -> int32_t {
+            if (utterance == nullptr)
+            {
+                return UFEEL_STATUS_INVALID_ARGUMENT;
+            }
+            clearUtterancePayload(*utterance);
+            if (processor == nullptr)
+            {
+                return UFEEL_STATUS_INVALID_PROCESSOR;
+            }
+
+            std::optional<SpeechUtterance> event;
+            const auto status = processor->processor->pollSpeechUtterance(event);
+            if (status != DataProcessorStatus::Ok)
+            {
+                return toUFeelStatus(status);
+            }
+            if (!event)
+            {
+                return UFEEL_STATUS_NO_SPEECH;
+            }
+
+            const auto filled = fillUtterance(*processor, *event, *utterance);
+            if (filled != UFEEL_STATUS_OK)
+            {
+                clearUtterancePayload(*utterance);
+            }
+            return filled;
+        }
+    );
+}
+
+auto ufeel_create_speech_utterance() -> UFeelSpeechUtterance*
+{
+    return guarded(
+        "ufeel_create_speech_utterance",
+        static_cast<UFeelSpeechUtterance*>(nullptr),
+        [] -> UFeelSpeechUtterance* { return new UFeelSpeechUtterance{}; }
+    );
+}
+
+void ufeel_free_speech_utterance(
+    UFeelSpeechUtterance* utterance
+)
+{
+    guardedVoid("ufeel_free_speech_utterance", [utterance] -> void {
+        if (utterance == nullptr)
+        {
+            return;
+        }
+        clearUtterancePayload(*utterance);
+        delete utterance;
+    });
+}
+
+auto ufeel_set_speech_endpointer(
+    UFeelProcessor* processor, const UFeelSpeechEndpointer* endpointer
+) -> int32_t
+{
+    return guardedFeature<Speech>(
+        "ufeel_set_speech_endpointer",
+        processor,
+        endpointer != nullptr,
+        [endpointer](ProcessorBackend& backend) -> int32_t {
+            return toUFeelStatus(backend.setSpeechEndpointer(
+                SpeechEndpointer{
+                    .mode = endpointer->mode,
+                    .startMaxSeconds = endpointer->startMaxSeconds,
+                    .endSilenceSeconds = endpointer->endSilenceSeconds,
+                    .maxSeconds = endpointer->maxSeconds,
+                }
+            ));
+        }
+    );
+}
+
+auto ufeel_is_speech_word_known(
+    UFeelProcessor* processor, const char* utf8Word, int32_t* known
+) -> int32_t
+{
+    if (known != nullptr)
+    {
+        *known = 0;
+    }
+    return guardedFeature<Speech>(
+        "ufeel_is_speech_word_known",
+        processor,
+        isNonEmpty(utf8Word) && known != nullptr,
+        [utf8Word, known](ProcessorBackend& backend) -> int32_t {
+            bool isKnown = false;
+            const auto status = backend.isSpeechWordKnown(utf8Word, isKnown);
+            *known = isKnown ? 1 : 0;
+            return toUFeelStatus(status);
+        }
+    );
 }
 
 auto ufeel_get_microphones_result(

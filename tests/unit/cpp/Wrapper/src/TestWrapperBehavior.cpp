@@ -2,6 +2,7 @@
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
 #include "Utils/CameraList.hpp"
 #include "Wrapper/support/ProcessorBackendFake.hpp"
 #include "internal/WrapperAllocator.hpp"
@@ -31,6 +32,7 @@ public:
     bool failFrameData = false;
     bool failEmotionPairs = false;
     bool failMicrophones = false;
+    bool failSpeechWords = false;
     int32_t failStringAt = -1;
     int32_t stringAllocations = 0;
 
@@ -65,6 +67,13 @@ public:
     ) noexcept -> UFeelCamera* override
     {
         return new (std::nothrow) UFeelCamera[count]{};
+    }
+
+    [[nodiscard]] auto allocateSpeechWords(
+        std::size_t count
+    ) noexcept -> UFeelSpeechWord* override
+    {
+        return failSpeechWords ? nullptr : new (std::nothrow) UFeelSpeechWord[count]{};
     }
 
     [[nodiscard]] auto duplicateString(
@@ -927,6 +936,125 @@ TEST(
     );
     EXPECT_EQ(speech->speech, nullptr);
     ufeel_free_speech_to_text_result(speech);
+}
+
+TEST(
+    WrapperBehaviorTest, SpeechUtterancesAreDequeuedWithTheirWords
+)
+{
+    TestProcessor test;
+    test.backend->speechUtterances.push_back({
+        .id = 7,
+        .isFinal = true,
+        .text = "boule de feu",
+        .words =
+            {{.text = "boule", .confidence = 0.8F, .startSeconds = 0.1F, .endSeconds = 0.4F},
+             {.text = "[unk]", .confidence = 0.3F, .startSeconds = 0.4F, .endSeconds = 0.6F}},
+        .peakLevel = 0.5F,
+        .meanLevel = 0.2F,
+        .timestampMilliseconds = 1234,
+    });
+    test.backend->speechUtterances.push_back({.id = 8, .text = "glace"});
+    auto* utterance = ufeel_create_speech_utterance();
+    ASSERT_NE(utterance, nullptr);
+
+    ASSERT_EQ(ufeel_poll_speech_utterance(&test.processor, utterance), UFEEL_STATUS_OK);
+    EXPECT_EQ(utterance->utteranceId, 7);
+    EXPECT_EQ(utterance->isFinal, 1);
+    EXPECT_STREQ(utterance->text, "boule de feu");
+    ASSERT_EQ(utterance->wordCount, 2);
+    EXPECT_STREQ(utterance->words[0].word, "boule");
+    EXPECT_FLOAT_EQ(utterance->words[0].confidence, 0.8F);
+    EXPECT_FLOAT_EQ(utterance->words[0].start, 0.1F);
+    EXPECT_FLOAT_EQ(utterance->words[0].end, 0.4F);
+    EXPECT_STREQ(utterance->words[1].word, "[unk]");
+    EXPECT_FLOAT_EQ(utterance->peakLevel, 0.5F);
+    EXPECT_FLOAT_EQ(utterance->meanLevel, 0.2F);
+    EXPECT_EQ(utterance->timestampMilliseconds, 1234);
+
+    ASSERT_EQ(ufeel_poll_speech_utterance(&test.processor, utterance), UFEEL_STATUS_OK);
+    EXPECT_EQ(utterance->isFinal, 0);
+    EXPECT_EQ(utterance->wordCount, 0);
+    EXPECT_EQ(utterance->words, nullptr);
+
+    EXPECT_EQ(ufeel_poll_speech_utterance(&test.processor, utterance), UFEEL_STATUS_NO_SPEECH);
+    EXPECT_EQ(utterance->text, nullptr);
+    test.backend->speechUtteranceStatus = DataProcessorStatus::UnsupportedFeature;
+    EXPECT_EQ(
+        ufeel_poll_speech_utterance(&test.processor, utterance), UFEEL_STATUS_UNSUPPORTED_FEATURE
+    );
+    ufeel_free_speech_utterance(utterance);
+    EXPECT_NO_THROW(ufeel_free_speech_utterance(nullptr));
+}
+
+TEST(
+    WrapperBehaviorTest, SpeechUtteranceReportsAllocationFailures
+)
+{
+    TestProcessor test;
+    const SpeechUtterance event{.text = "feu", .words = {{.text = "feu"}, {.text = "glace"}}};
+    auto* utterance = ufeel_create_speech_utterance();
+    ASSERT_NE(utterance, nullptr);
+
+    test.backend->speechUtterances = {event, event};
+    test.allocator.failSpeechWords = true;
+    EXPECT_EQ(ufeel_poll_speech_utterance(&test.processor, utterance), UFEEL_STATUS_INTERNAL_ERROR);
+    EXPECT_EQ(utterance->text, nullptr);
+    EXPECT_EQ(utterance->words, nullptr);
+
+    test.allocator.failSpeechWords = false;
+    test.allocator.failStringAt = test.allocator.stringAllocations + 2;
+    EXPECT_EQ(ufeel_poll_speech_utterance(&test.processor, utterance), UFEEL_STATUS_INTERNAL_ERROR);
+    EXPECT_EQ(utterance->words, nullptr);
+    EXPECT_EQ(utterance->wordCount, 0);
+    ufeel_free_speech_utterance(utterance);
+
+    EXPECT_EQ(ufeel_poll_speech_utterance(&test.processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(ufeel_poll_speech_utterance(nullptr, nullptr), UFEEL_STATUS_INVALID_ARGUMENT);
+}
+
+TEST(
+    WrapperBehaviorTest, SpeechEndpointerAndWordLookupReachTheBackend
+)
+{
+    TestProcessor test;
+    const UFeelSpeechEndpointer endpointer{
+        .mode = UFEEL_SPEECH_ENDPOINTER_SHORT,
+        .startMaxSeconds = 4.0F,
+        .endSilenceSeconds = 0.25F,
+        .maxSeconds = 10.0F,
+    };
+
+    EXPECT_EQ(ufeel_set_speech_endpointer(&test.processor, &endpointer), UFEEL_STATUS_OK);
+    ASSERT_TRUE(test.backend->speechEndpointer.has_value());
+    EXPECT_EQ(test.backend->speechEndpointer.value().mode, 1);
+    EXPECT_FLOAT_EQ(test.backend->speechEndpointer.value().endSilenceSeconds, 0.25F);
+    EXPECT_EQ(ufeel_set_speech_endpointer(&test.processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT);
+    test.backend->speechEndpointerStatus = DataProcessorStatus::InvalidArgument;
+    EXPECT_EQ(
+        ufeel_set_speech_endpointer(&test.processor, &endpointer), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+
+    test.backend->knownSpeechWords = {"feu"};
+    int32_t known = -1;
+    EXPECT_EQ(ufeel_is_speech_word_known(&test.processor, "feu", &known), UFEEL_STATUS_OK);
+    EXPECT_EQ(known, 1);
+    EXPECT_EQ(ufeel_is_speech_word_known(&test.processor, "glace", &known), UFEEL_STATUS_OK);
+    EXPECT_EQ(known, 0);
+    known = -1;
+    EXPECT_EQ(
+        ufeel_is_speech_word_known(&test.processor, "", &known), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_EQ(known, 0);
+    EXPECT_EQ(
+        ufeel_is_speech_word_known(&test.processor, "feu", nullptr), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_EQ(ufeel_is_speech_word_known(nullptr, "feu", &known), UFEEL_STATUS_INVALID_PROCESSOR);
+
+    test.backend->unsupportedFeatures = Speech;
+    EXPECT_EQ(
+        ufeel_set_speech_endpointer(&test.processor, &endpointer), UFEEL_STATUS_UNSUPPORTED_FEATURE
+    );
 }
 
 TEST(
