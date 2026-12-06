@@ -16,6 +16,10 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#include <pa_win_wasapi.h>
+#endif
+
 namespace
 {
 
@@ -33,6 +37,18 @@ auto isFormatSupported(
     parameters.suggestedLatency = info.defaultLowInputLatency;
 
     return Pa_IsFormatSupported(&parameters, nullptr, sampleRate) == paFormatIsSupported;
+}
+
+auto isLoopback(
+    PaDeviceIndex device
+) -> bool
+{
+#ifdef _WIN32
+    return PaWasapi_IsLoopback(device) == 1;
+#else
+    static_cast<void>(device);
+    return false;
+#endif
 }
 
 } // namespace
@@ -148,6 +164,15 @@ auto AudioCapture::scanDevices() const -> Devices
         }
     }
 
+#ifdef _WIN32
+    const PaHostApiIndex wasapi = Pa_HostApiTypeIdToHostApiIndex(paWASAPI);
+
+    if (wasapi >= 0)
+    {
+        return hostApiDevices(wasapi);
+    }
+#endif
+
     const PaHostApiIndex alsa = Pa_HostApiTypeIdToHostApiIndex(paALSA);
 
     return hostApiDevices(alsa >= 0 ? alsa : Pa_GetDefaultHostApi());
@@ -251,7 +276,7 @@ auto AudioCapture::hostApiDevices(
         const PaDeviceInfo* info = Pa_GetDeviceInfo(index);
         const auto format = findFormat(index);
 
-        if (info != nullptr && format.has_value())
+        if (info != nullptr && format.has_value() && !isLoopback(index))
         {
             devices.listed.push_back(
                 {.index = index,
