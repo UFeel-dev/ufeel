@@ -1,5 +1,6 @@
 #include "Emotions/EmotionModelSpec.hpp"
 
+#include "Utils/Utf8Path.hpp"
 #include "nlohmann/json.hpp"
 
 #include <cstddef>
@@ -100,7 +101,7 @@ auto loadEmotionModelSpec(
     std::ifstream file(path);
     if (!file)
     {
-        throw std::runtime_error("Unable to open emotion model spec: " + path.string());
+        throw std::runtime_error("Unable to open emotion model spec: " + utf8FromPath(path));
     }
 
     try
@@ -110,13 +111,13 @@ auto loadEmotionModelSpec(
     catch (const nlohmann::json::exception& error)
     {
         throw std::runtime_error(
-            "Invalid emotion model spec " + path.string() + ": " + error.what()
+            "Invalid emotion model spec " + utf8FromPath(path) + ": " + error.what()
         );
     }
     catch (const std::runtime_error& error)
     {
         throw std::runtime_error(
-            "Invalid emotion model spec " + path.string() + ": " + error.what()
+            "Invalid emotion model spec " + utf8FromPath(path) + ": " + error.what()
         );
     }
 }

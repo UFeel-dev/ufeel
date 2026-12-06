@@ -18,17 +18,20 @@
 - The package ships `LICENSE`, `THIRD_PARTY_NOTICES.md` and the third-party licenses in `licenses/`.
 - The test harnesses outline the detected face on the camera image.
 - The test harnesses are reorganized in tabs (keys `1` to `5`) and cover the camera choice and resolution, the speech language, the speech vocabulary, the eye-tracking drift reset and head weight, the heart-rate variability and pairing code, the library version and the processing times. `./build.sh test-harness --video PATH` plays a video file instead of the camera.
+- Windows x64: `./build.sh` runs from Git Bash and packages `ufeel_wrapper.dll` with its DLLs and its symbols in `.debug/`. `setup-windows.ps1` installs the build tools. Every feature works on Windows, including the microphone change notifications and Bluetooth heart rate. Sanitizers stay Linux only.
 
 ### Changed
 
 - The adapter sessions run each due feature separately, so one failing feature no longer drops the results of the others.
 - Eye-tracking drift correction is local: a confirmed target corrects the estimates around it and leaves the rest of the screen alone. The whole screen is corrected once the confirmed targets span 0.4 of it on both axes.
+- OpenCV and TensorFlow Lite are built from their release archives by `build-deps.sh`, and the official Vosk 0.3.45 binaries are downloaded, instead of prebuilt libraries stored in the repository. The Linux package now ships `libvosk.so` in `dependencies/`, and the licenses of the libraries TensorFlow Lite links in.
 
 ### Fixed
 
 - A looped image sequence no longer logs an OpenCV warning each time it restarts.
 - A video file no longer logs an OpenCV image-sequence error when it opens. A file that cannot be opened names the supported formats: MJPEG .avi videos and image sequences.
 - The adapters' text helpers describe the eye-tracking, speech and heart-rate `UnsupportedFeature` statuses.
+- `./build.sh test-harness` and `./build.sh test-csharp` run on the host again with a package built in Docker: they use it as is instead of failing on the build directory of the container. Other commands reconfigure a build directory created at another path.
 
 ## [2.1.0]
 

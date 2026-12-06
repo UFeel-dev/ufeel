@@ -20,6 +20,11 @@ if(NOT TARGET ufeel_wrapper)
         IMPORTED_LOCATION "${ufeel_package_dir}/${ufeel_wrapper_name}"
         INTERFACE_INCLUDE_DIRECTORIES "${ufeel_package_dir}/include"
     )
+    if(WIN32)
+        set_target_properties(ufeel_wrapper PROPERTIES
+            IMPORTED_IMPLIB "${ufeel_package_dir}/lib/ufeel_wrapper.lib"
+        )
+    endif()
 endif()
 
 find_package(Threads REQUIRED)

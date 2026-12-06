@@ -20,8 +20,13 @@ public:
         const CameraSettings& settings
     ) -> bool override
     {
+#ifdef _WIN32
+        const int index = settings.path.empty() ? settings.index : std::stoi(settings.path);
+        const bool opened = capture_.open(index, cv::CAP_MSMF);
+#else
         const bool opened = settings.path.empty() ? capture_.open(settings.index)
                                                   : capture_.open(settings.path, cv::CAP_V4L2);
+#endif
         if (!opened)
         {
             return false;

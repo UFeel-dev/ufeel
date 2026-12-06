@@ -8,6 +8,11 @@
 #include <stdexcept>
 #include <system_error>
 
+#ifdef _WIN32
+#include <cstddef>
+#include <memory>
+#endif
+
 namespace ufeel
 {
 
@@ -25,6 +30,25 @@ auto profileFile(
     return file;
 }
 
+#ifdef _WIN32
+auto environmentPath(
+    const wchar_t* name
+) -> std::optional<std::filesystem::path>
+{
+    wchar_t* value = nullptr;
+    std::size_t length = 0;
+    if (_wdupenv_s(&value, &length, name) != 0 || value == nullptr)
+    {
+        return std::nullopt;
+    }
+    const std::unique_ptr<wchar_t, decltype(&std::free)> owned(value, &std::free);
+    if (*value == L'\0')
+    {
+        return std::nullopt;
+    }
+    return std::filesystem::path(value);
+}
+#else
 auto environmentPath(
     const char* name
 ) -> std::optional<std::filesystem::path>
@@ -37,13 +61,14 @@ auto environmentPath(
     }
     return std::filesystem::path(value);
 }
+#endif
 
 } // namespace
 
 auto userDataDirectory() -> std::filesystem::path
 {
 #ifdef _WIN32
-    if (auto localAppData = environmentPath("LOCALAPPDATA"))
+    if (auto localAppData = environmentPath(L"LOCALAPPDATA"))
     {
         return *localAppData;
     }

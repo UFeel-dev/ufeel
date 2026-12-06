@@ -3,6 +3,7 @@
 #include "EyeTracking/EyeGazeDirection.hpp"
 #include "EyeTracking/EyeTrackingGeometry.hpp"
 #include "Utils/ProfileFile.hpp"
+#include "Utils/Utf8Path.hpp"
 #include "opencv2/core.hpp"
 #include "opencv2/core/base.hpp"
 #include "opencv2/core/hal/interface.h"
@@ -680,7 +681,7 @@ auto EyeTrackingCalibrationModel::save(
         return false;
     }
 
-    return writeProfileFile(path, [this](std::ostream& output) -> void {
+    return writeProfileFile(pathFromUtf8(path), [this](std::ostream& output) -> void {
         output.precision(17);
         output << PROFILE_SIGNATURE << ' ' << PROFILE_VERSION << ' ' << crossValidationError_
                << '\n';
@@ -774,7 +775,7 @@ auto EyeTrackingCalibrationModel::load(
         return true;
     };
 
-    return readProfileFile(path, [this, &readModel](std::istream& input) -> bool {
+    return readProfileFile(pathFromUtf8(path), [this, &readModel](std::istream& input) -> bool {
         EyeTrackingCalibrationModel loadedModel;
         if (!readModel(input, loadedModel))
         {

@@ -23,6 +23,12 @@ sudo ufw allow 9999/udp                                                         
 sudo firewall-cmd --permanent --add-port=9999/udp && sudo firewall-cmd --reload   # Fedora
 ```
 
+On Windows, in an administrator PowerShell:
+
+```powershell
+New-NetFirewallRule -DisplayName "UFeel watch" -Direction Inbound -Protocol UDP -LocalPort 9999 -Action Allow
+```
+
 4. Tap **Start** in the watch app and keep the watch on your wrist. The first reading usually takes 10-20 seconds.
 
 The watch sends the BPM as plain text in a UDP packet to port `9999`: `72`, or `4821:72` with a pairing code.

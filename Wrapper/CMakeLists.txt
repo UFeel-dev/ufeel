@@ -27,13 +27,10 @@ target_link_libraries(ufeel_wrapper
 )
 
 if(UFEEL_ENABLE_EYE_TRACKING)
-    target_link_libraries(ufeel_wrapper
-        PRIVATE
-            "$<LINK_GROUP:RESCAN,ufeel_feature_eye_tracking,${TFLITE_STATIC_LIBRARIES}>"
-    )
+    target_link_libraries(ufeel_wrapper PRIVATE ${EYE_TRACKING_LINK_LIBRARIES})
 endif()
 
-if(NOT UFEEL_ENABLE_SANITIZERS)
+if(NOT UFEEL_ENABLE_SANITIZERS AND NOT WIN32)
     target_link_options(ufeel_wrapper
         PRIVATE
             "-Wl,--no-undefined"
@@ -58,10 +55,16 @@ if(UNIX AND NOT APPLE)
     )
 endif()
 
+if(WIN32 AND UFEEL_SPLIT_DEBUG_INFO)
+    target_link_options(ufeel_wrapper PRIVATE /DEBUG /OPT:REF /OPT:ICF)
+    install(FILES "$<TARGET_PDB_FILE:ufeel_wrapper>" DESTINATION .debug)
+endif()
+
 install(
     TARGETS ufeel_wrapper
     LIBRARY DESTINATION .
     RUNTIME DESTINATION .
+    ARCHIVE DESTINATION lib
 )
 
 install(
