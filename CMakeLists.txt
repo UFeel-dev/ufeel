@@ -10,6 +10,7 @@ project(ufeel_detection_library VERSION "${CMAKE_MATCH_1}" LANGUAGES CXX)
 
 if(WIN32)
     set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 else()
     add_link_options("-Wl,--disable-new-dtags")
 endif()
@@ -152,6 +153,13 @@ set(TFLITE_STATIC_LIBRARIES
     "${TFLITE_LIBRARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}tensorflow-lite${CMAKE_STATIC_LIBRARY_SUFFIX}"
     ${TFLITE_DEPENDENCY_LIBRARIES}
 )
+if(WIN32)
+    set(EYE_TRACKING_LINK_LIBRARIES ufeel_feature_eye_tracking ${TFLITE_STATIC_LIBRARIES})
+else()
+    set(EYE_TRACKING_LINK_LIBRARIES
+        "$<LINK_GROUP:RESCAN,ufeel_feature_eye_tracking,${TFLITE_STATIC_LIBRARIES}>"
+    )
+endif()
 
 if(WIN32)
     set(VOSK_LIBRARY "${VOSK_DIR}/lib/libvosk.lib")

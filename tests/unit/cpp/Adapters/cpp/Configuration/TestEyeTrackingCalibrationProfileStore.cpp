@@ -9,11 +9,39 @@
 #include <gtest/gtest.h>
 #include <optional>
 #include <stdexcept>
-#include <stdlib.h> // NOLINT(modernize-deprecated-headers): setenv and unsetenv are POSIX
+#include <stdlib.h> // NOLINT(modernize-deprecated-headers): setenv, unsetenv and _putenv_s are not in <cstdlib>
 #include <string>
 
 namespace
 {
+
+#ifdef _WIN32
+constexpr const char* kUserDataVariable = "LOCALAPPDATA";
+#else
+constexpr const char* kUserDataVariable = "XDG_DATA_HOME";
+#endif
+
+void setEnvironment(
+    const char* name, const char* value
+)
+{
+#ifdef _WIN32
+    static_cast<void>(_putenv_s(name, value));
+#else
+    setenv(name, value, 1); // NOLINT(concurrency-mt-unsafe)
+#endif
+}
+
+void unsetEnvironment(
+    const char* name
+)
+{
+#ifdef _WIN32
+    static_cast<void>(_putenv_s(name, ""));
+#else
+    unsetenv(name); // NOLINT(concurrency-mt-unsafe)
+#endif
+}
 
 class ScopedEnvironment
 {
@@ -25,7 +53,7 @@ public:
         : name_(name)
         , previous_(read(name))
     {
-        setenv(name, value.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+        setEnvironment(name, value.c_str());
     }
 
     ScopedEnvironment(const ScopedEnvironment&) = delete;
@@ -37,11 +65,11 @@ public:
     {
         if (previous_)
         {
-            setenv(name_, previous_->c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+            setEnvironment(name_, previous_->c_str());
         }
         else
         {
-            unsetenv(name_); // NOLINT(concurrency-mt-unsafe)
+            unsetEnvironment(name_);
         }
     }
 
@@ -135,7 +163,7 @@ TEST(
 )
 {
     const TemporaryDirectory directory;
-    const ScopedEnvironment dataHome("XDG_DATA_HOME", directory.path().string());
+    const ScopedEnvironment dataHome(kUserDataVariable, directory.path().string());
 
     EXPECT_EQ(
         ufeel::EyeTrackingCalibrationProfileStore::createDefault().path(),
@@ -143,6 +171,7 @@ TEST(
     );
 }
 
+#ifndef _WIN32
 TEST(
     EyeTrackingCalibrationProfileStoreTest, FallsBackToTheHomeDirectory
 )
@@ -156,6 +185,7 @@ TEST(
         directory.path() / ".local" / "share" / "UFeel" / "eyeTracking-profile-v4.txt"
     );
 }
+#endif
 
 TEST(
     EyeTrackingCalibrationProfileStoreTest, LoadsTheLeftoversOfAnInterruptedSave

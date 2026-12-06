@@ -12,6 +12,14 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(googletest)
 
+if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+    foreach(target IN ITEMS gtest gtest_main gmock gmock_main)
+        target_compile_options(${target} PRIVATE -Wno-character-conversion)
+    endforeach()
+endif()
+
+add_compile_definitions($<$<PLATFORM_ID:Windows>:NOMINMAX>)
+
 add_subdirectory(unit)
 add_subdirectory(integration)
 add_subdirectory(e2e)

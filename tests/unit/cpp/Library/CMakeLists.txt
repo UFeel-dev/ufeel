@@ -1,7 +1,7 @@
 add_executable(
     run_library_unit_tests
 
-    Utils/TestCameraList.cpp
+    $<$<PLATFORM_ID:Linux>:Utils/TestCameraList.cpp>
     Utils/TestCameraReader.cpp
     Utils/TestFrameChecker.cpp
     Utils/TestFrameFormat.cpp
@@ -82,7 +82,7 @@ if(UFEEL_ENABLE_EYE_TRACKING)
     target_link_libraries(
         run_library_unit_tests
         PRIVATE
-            "$<LINK_GROUP:RESCAN,ufeel_feature_eye_tracking,${TFLITE_STATIC_LIBRARIES}>"
+            ${EYE_TRACKING_LINK_LIBRARIES}
     )
 endif()
 

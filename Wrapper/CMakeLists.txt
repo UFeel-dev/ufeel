@@ -27,14 +27,7 @@ target_link_libraries(ufeel_wrapper
 )
 
 if(UFEEL_ENABLE_EYE_TRACKING)
-    if(WIN32)
-        target_link_libraries(ufeel_wrapper PRIVATE ufeel_feature_eye_tracking ${TFLITE_STATIC_LIBRARIES})
-    else()
-        target_link_libraries(ufeel_wrapper
-            PRIVATE
-                "$<LINK_GROUP:RESCAN,ufeel_feature_eye_tracking,${TFLITE_STATIC_LIBRARIES}>"
-        )
-    endif()
+    target_link_libraries(ufeel_wrapper PRIVATE ${EYE_TRACKING_LINK_LIBRARIES})
 endif()
 
 if(NOT UFEEL_ENABLE_SANITIZERS AND NOT WIN32)

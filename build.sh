@@ -9,6 +9,7 @@ case "$OSTYPE" in
         readonly C_COMPILER="clang-cl"
         readonly CXX_COMPILER="clang-cl"
         readonly WRAPPER_LIBRARY="ufeel_wrapper.dll"
+        readonly WRAPPER_BUILD_DIR="bin"
         readonly PACKAGE_LIBRARY_DIR="."
         readonly LIBRARY_PATH_VARIABLE="PATH"
         ;;
@@ -18,6 +19,7 @@ case "$OSTYPE" in
         readonly C_COMPILER="clang-22"
         readonly CXX_COMPILER="clang++-22"
         readonly WRAPPER_LIBRARY="libufeel_wrapper.so"
+        readonly WRAPPER_BUILD_DIR="Wrapper"
         readonly PACKAGE_LIBRARY_DIR="dependencies"
         readonly LIBRARY_PATH_VARIABLE="LD_LIBRARY_PATH"
         ;;
@@ -71,8 +73,8 @@ Commands:
   test-harness            Build and run the interactive test harness (C#, or --adapter cpp).
                           A package built at another path, such as in Docker, is used as is
   test-feature-matrix     Build, package and test every feature configuration
-  test-sanitizers         Run the native tests of "test" with AddressSanitizer and UBSan
-  coverage                Run all native tests and generate coverage
+  test-sanitizers         Run the native tests of "test" with AddressSanitizer and UBSan (Linux only)
+  coverage                Run all native tests and generate coverage (Linux only)
   format                  Format C++ files
   check-format            Report unformatted C++ files without changing them
   lint                    Run clang-tidy and check-format (lint --fix applies both fixes)
@@ -330,7 +332,7 @@ require_built()
 {
     local directory="$1"
     require_configured "$directory"
-    [[ -f "$directory/Wrapper/$WRAPPER_LIBRARY" ]] ||
+    [[ -f "$directory/$WRAPPER_BUILD_DIR/$WRAPPER_LIBRARY" ]] ||
         error "$directory is not built, run './build.sh build --config ${2:-$configuration}'"
 }
 
@@ -824,6 +826,9 @@ dispatch()
 
 parse_args "$@"
 export CCACHE_DIR="${CCACHE_DIR:-$CACHE_ROOT/ccache}"
+if [[ "$PLATFORM" == windows && ("$command" == test-sanitizers || "$command" == coverage) ]]; then
+    error "$command is Linux only"
+fi
 case "$command" in
     clean) ;;
     format|check-format) require_commands clang-format ;;

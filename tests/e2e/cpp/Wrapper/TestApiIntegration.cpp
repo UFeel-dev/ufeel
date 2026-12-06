@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <gtest/gtest.h>
 #include <memory>
+#include <vector>
 
 #ifndef UFEEL_TEST_MODEL_DIR
 #define UFEEL_TEST_MODEL_DIR ""
@@ -126,7 +127,7 @@ TEST(
     constexpr int height = 480;
     constexpr int channels = 3;
     constexpr int stride = width * channels;
-    std::array<std::uint8_t, static_cast<std::size_t>(height * stride)> pixels{};
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(height * stride));
     const UFeelFrame input{
         .data = pixels.data(),
         .width = width,
@@ -191,7 +192,7 @@ TEST(
     EXPECT_EQ(frameInfo.dataSize, pixels.size());
     EXPECT_EQ(frameInfo.data, nullptr);
 
-    std::array<std::uint8_t, static_cast<std::size_t>(height * stride)> copiedPixels{};
+    std::vector<std::uint8_t> copiedPixels(static_cast<std::size_t>(height * stride));
     EXPECT_EQ(
         ufeel_copy_frame(processor.get(), copiedPixels.data(), copiedPixels.size()), UFEEL_STATUS_OK
     );
@@ -201,7 +202,7 @@ TEST(
         UFEEL_STATUS_INVALID_ARGUMENT
     );
 
-    std::array<std::uint8_t, static_cast<std::size_t>(height * width * 4)> bgra{};
+    std::vector<std::uint8_t> bgra(static_cast<std::size_t>(height * width * 4));
     EXPECT_EQ(
         ufeel_copy_frame_bgra(processor.get(), bgra.data(), width * 4, width, height),
         UFEEL_STATUS_OK
@@ -212,8 +213,7 @@ TEST(
         UFEEL_STATUS_INVALID_ARGUMENT
     );
 
-    std::array<std::uint8_t, static_cast<std::size_t>(height * width)> grayscale{};
-    grayscale.fill(64);
+    std::vector<std::uint8_t> grayscale(static_cast<std::size_t>(height * width), 64);
     const UFeelFrame grayFrame{
         .data = grayscale.data(),
         .width = width,
@@ -232,8 +232,7 @@ TEST(
     EXPECT_EQ(bgra.at(2), 64U);
     EXPECT_EQ(bgra.at(3), 255U);
 
-    std::array<std::uint8_t, static_cast<std::size_t>(height * width * 4)> fourChannel{};
-    fourChannel.fill(24);
+    std::vector<std::uint8_t> fourChannel(static_cast<std::size_t>(height * width * 4), 24);
     const UFeelFrame fourChannelFrame{
         .data = fourChannel.data(),
         .width = width,
@@ -250,7 +249,7 @@ TEST(
     EXPECT_EQ(bgra.at(0), 24U);
     EXPECT_EQ(bgra.at(3), 24U);
 
-    std::array<std::uint8_t, static_cast<std::size_t>(height * width * 2)> twoChannel{};
+    std::vector<std::uint8_t> twoChannel(static_cast<std::size_t>(height * width * 2));
     const UFeelFrame twoChannelFrame{
         .data = twoChannel.data(),
         .width = width,

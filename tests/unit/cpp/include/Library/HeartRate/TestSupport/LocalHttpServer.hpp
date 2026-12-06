@@ -1,21 +1,25 @@
 #ifndef LIBRARY_HEARTRATE_TESTSUPPORT_LOCALHTTPSERVER_HPP
 #define LIBRARY_HEARTRATE_TESTSUPPORT_LOCALHTTPSERVER_HPP
 
-#include <arpa/inet.h>
+#include "Library/HeartRate/TestSupport/TestSocket.hpp"
+
 #include <array>
-#include <asm-generic/socket.h>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <thread>
+#include <utility>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#else
+#include <arpa/inet.h>
+#include <asm-generic/socket.h>
 #include <netinet/in.h>
 #include <poll.h>
-#include <string>
-#include <sys/poll.h>
 #include <sys/socket.h>
-#include <sys/types.h>
-#include <thread>
-#include <unistd.h>
-#include <utility>
+#endif
 
 class LocalHttpServer
 {
@@ -29,16 +33,20 @@ public:
         : statusCode_(statusCode)
         , body_(std::move(body))
     {
-        socket_ = ::socket(AF_INET, SOCK_STREAM, 0);
-        if (socket_ < 0)
+        socket_ = openTestSocket(SOCK_STREAM);
+        if (socket_ == kNoTestSocket)
         {
             return;
         }
 
-        int reuseAddress = 1;
-        static_cast<void>(
-            ::setsockopt(socket_, SOL_SOCKET, SO_REUSEADDR, &reuseAddress, sizeof(reuseAddress))
-        );
+        const int reuseAddress = 1;
+        static_cast<void>(::setsockopt(
+            socket_,
+            SOL_SOCKET,
+            SO_REUSEADDR,
+            reinterpret_cast<const char*>(&reuseAddress),
+            sizeof(reuseAddress)
+        ));
 
         sockaddr_in address{};
         address.sin_family = AF_INET;
@@ -52,7 +60,7 @@ public:
             return;
         }
 
-        socklen_t addressLength = sizeof(address);
+        TestSocketLength addressLength = sizeof(address);
         if (::getsockname(socket_, reinterpret_cast<sockaddr*>(&address), &addressLength) < 0)
         {
             closeSocket();
@@ -66,9 +74,9 @@ public:
     ~LocalHttpServer()
     {
         running_ = false;
-        if (socket_ >= 0)
+        if (socket_ != kNoTestSocket)
         {
-            static_cast<void>(::shutdown(socket_, SHUT_RDWR));
+            static_cast<void>(::shutdown(socket_, kShutdownBoth));
         }
         if (worker_.joinable())
         {
@@ -82,7 +90,7 @@ public:
 
     [[nodiscard]] auto isReady() const -> bool
     {
-        return socket_ >= 0 && port_ != 0;
+        return socket_ != kNoTestSocket && port_ != 0;
     }
 
     [[nodiscard]] auto url() const -> std::string
@@ -102,19 +110,21 @@ private:
                 .revents = 0,
             };
 
-            if (::poll(&descriptor, 1, 50) <= 0 || !running_)
+            if (pollTestSocket(descriptor, 50) <= 0 || !running_)
             {
                 continue;
             }
 
-            const int client = ::accept(socket_, nullptr, nullptr);
-            if (client < 0)
+            const TestSocket client = ::accept(socket_, nullptr, nullptr);
+            if (client == kNoTestSocket)
             {
                 continue;
             }
 
             std::array<char, 4096> request{};
-            static_cast<void>(::recv(client, request.data(), request.size(), 0));
+            static_cast<void>(
+                ::recv(client, request.data(), static_cast<TestBufferLength>(request.size()), 0)
+            );
 
             const std::string response = "HTTP/1.1 " + std::to_string(statusCode_) +
                                          " Test\r\n"
@@ -128,8 +138,12 @@ private:
             std::size_t sent = 0;
             while (sent < response.size())
             {
-                const ssize_t count =
-                    ::send(client, response.data() + sent, response.size() - sent, MSG_NOSIGNAL);
+                const auto count = ::send(
+                    client,
+                    response.data() + sent,
+                    static_cast<TestBufferLength>(response.size() - sent),
+                    kSendFlags
+                );
                 if (count <= 0)
                 {
                     break;
@@ -137,22 +151,22 @@ private:
                 sent += static_cast<std::size_t>(count);
             }
 
-            static_cast<void>(::close(client));
+            closeTestSocket(client);
         }
     }
 
     void closeSocket()
     {
-        if (socket_ >= 0)
+        if (socket_ != kNoTestSocket)
         {
-            static_cast<void>(::close(socket_));
-            socket_ = -1;
+            closeTestSocket(socket_);
+            socket_ = kNoTestSocket;
         }
     }
 
     int statusCode_{};
     std::string body_;
-    int socket_{-1};
+    TestSocket socket_{kNoTestSocket};
     std::uint16_t port_{};
     std::atomic<bool> running_{true};
     std::thread worker_;

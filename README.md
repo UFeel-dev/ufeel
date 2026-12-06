@@ -89,13 +89,13 @@ Needs Windows 10 or 11 x64 and about 4 GB of free disk, plus the build tools. Wi
 
    ```bash
    ./build.sh all            # builds the library into package/release
-   ./build.sh test-csharp    # C# adapter tests
+   ./build.sh test           # every test that needs no camera or microphone
    ./build.sh test-harness   # C# harness, or --adapter cpp for the C++ one
    ```
 
 `package/release` then holds `ufeel_wrapper.dll` next to the DLLs it needs, `lib/ufeel_wrapper.lib`, `include/ufeel.h`, `models/` and the licenses. The package needs the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 2015-2022 (x64) at runtime.
 
-The C++ tests are not ported to Windows yet, so `test`, `test-unit`, `test-integration`, `test-e2e`, `test-feature-matrix`, `test-sanitizers` and `coverage` are Linux only. Bluetooth heart rate is Linux only.
+Bluetooth heart rate, sanitizers and coverage are Linux only.
 
 ## Requirements
 
@@ -164,20 +164,20 @@ Linux and Windows:
 
 ```bash
 ./build.sh all                         # Configure, build, and package (Release)
+./build.sh test                        # Run all automated tests
+./build.sh test-unit                   # Run C++ unit tests
+./build.sh test-integration            # Run C++ integration tests
+./build.sh test-e2e                    # Run C++ end-to-end tests
+./build.sh test-feature-matrix         # Test every feature configuration
 ./build.sh test-harness                # Build the interactive C# test harness
 ./build.sh test-harness --adapter cpp  # Build the interactive C++ test harness
 ./build.sh test-harness --video a.avi  # Play a video file instead of the camera
 ./build.sh test-csharp                 # Run the C# adapter tests on a packaged build
 ```
 
-Linux only, because the C++ tests are not ported to Windows yet:
+Linux only:
 
 ```bash
-./build.sh test                        # Run all automated tests
-./build.sh test-unit                   # Run C++ unit tests
-./build.sh test-integration            # Run C++ integration tests
-./build.sh test-e2e                    # Run C++ end-to-end tests
-./build.sh test-feature-matrix         # Test every feature configuration
 ./build.sh test-sanitizers             # Run the tests with AddressSanitizer and UBSan
 ./build.sh coverage                    # Run native tests and generate coverage
 ```
