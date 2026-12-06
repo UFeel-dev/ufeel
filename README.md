@@ -95,7 +95,7 @@ Needs Windows 10 or 11 x64 and about 4 GB of free disk, plus the build tools. Wi
 
 `package/release` then holds `ufeel_wrapper.dll` next to the DLLs it needs, `lib/ufeel_wrapper.lib`, `include/ufeel.h`, `models/` and the licenses. The package needs the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 2015-2022 (x64) at runtime.
 
-Bluetooth heart rate, sanitizers and coverage are Linux only.
+Sanitizers and coverage are Linux only.
 
 ## Requirements
 

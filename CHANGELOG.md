@@ -18,7 +18,7 @@
 - The package ships `LICENSE`, `THIRD_PARTY_NOTICES.md` and the third-party licenses in `licenses/`.
 - The test harnesses outline the detected face on the camera image.
 - The test harnesses are reorganized in tabs (keys `1` to `5`) and cover the camera choice and resolution, the speech language, the speech vocabulary, the eye-tracking drift reset and head weight, the heart-rate variability and pairing code, the library version and the processing times. `./build.sh test-harness --video PATH` plays a video file instead of the camera.
-- Windows x64 build: `./build.sh` runs from Git Bash with clang-cl and packages `ufeel_wrapper.dll` with its DLLs. Cameras are listed and opened through Media Foundation, microphones through PortAudio (WASAPI, WMME, DirectSound, WDM-KS), and the watch heart rate through Winsock. Bluetooth heart rate stays Linux only. The C++ tests and the feature matrix run on Windows too, sanitizers and coverage stay Linux only.
+- Windows x64 build: `./build.sh` runs from Git Bash with clang-cl and packages `ufeel_wrapper.dll` with its DLLs. Cameras are listed and opened through Media Foundation, microphones through PortAudio (WASAPI, WMME, DirectSound, WDM-KS), the watch heart rate through Winsock and Bluetooth heart rate through WinRT. The C++ tests and the feature matrix run on Windows too, sanitizers and coverage stay Linux only.
 
 ### Changed
 

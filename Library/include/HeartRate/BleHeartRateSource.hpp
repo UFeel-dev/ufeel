@@ -9,7 +9,8 @@
 #include <stop_token>
 #include <thread>
 
-/** Any Bluetooth LE strap or watch with the standard Heart Rate Service, through BlueZ. */
+/** Any Bluetooth LE strap or watch with the standard Heart Rate Service, through BlueZ on Linux and
+ * WinRT on Windows. */
 class BleHeartRateSource final : public HeartRateSource
 {
 public:

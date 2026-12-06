@@ -229,6 +229,7 @@ if(UFEEL_ENABLE_HEART_RATE)
         ${LIBRARY_DIR}/src/HeartRate/HeartRateDetector.cpp
         ${LIBRARY_DIR}/src/HeartRate/HeartRateMeasurement.cpp
         $<$<PLATFORM_ID:Linux>:${LIBRARY_DIR}/src/HeartRate/BleHeartRateSource.cpp>
+        $<$<PLATFORM_ID:Windows>:${LIBRARY_DIR}/src/HeartRate/BleHeartRateSourceWindows.cpp>
         ${LIBRARY_DIR}/src/HeartRate/HeartRateSource.cpp
         ${LIBRARY_DIR}/src/HeartRate/SensorHeartRateSource.cpp
         ${LIBRARY_DIR}/src/HeartRate/WatchHeartRateSource.cpp
@@ -344,10 +345,10 @@ if(UFEEL_ENABLE_HEART_RATE)
         PUBLIC
             cpr::cpr
     )
-    target_compile_definitions(ufeel_feature_heart_rate PUBLIC UFEEL_HAS_BLUEZ=$<PLATFORM_ID:Linux>)
     target_link_libraries(ufeel_feature_heart_rate PRIVATE
         $<$<PLATFORM_ID:Linux>:ufeel_dbus>
         $<$<PLATFORM_ID:Windows>:ws2_32>
+        $<$<PLATFORM_ID:Windows>:windowsapp>
     )
 endif()
 
