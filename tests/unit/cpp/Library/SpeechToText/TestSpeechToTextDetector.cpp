@@ -817,13 +817,14 @@ TEST_F(
 {
     speech_to_text_test::VoskFake::setWaveformResult(1);
     speech_to_text_test::VoskFake::setFinalResult(
-        R"({"result": [{"conf": 0.9, "end": 0.4, "start": 0.1, "word": "feu"}], "text": "feu"})"
+        R"({"result": [{"conf": 0.9, "end": 0.04, "start": 0.01, "word": "feu"}], "text": "feu"})"
     );
     speech_to_text_test::VoskFake::setFinalizedResult(R"({"text": ""})");
     auto audioSource =
         std::make_unique<WavAudioSource>(std::vector<int16_t>(AudioCapture::framesPerBuffer * 2));
     auto* audio = audioSource.get();
     SpeechToTextDetector detector(modelPath_, std::move(audioSource));
+    detector.setEndpointer({.endSilenceSeconds = 0.05F});
 
     detector.toggle(true);
     ASSERT_TRUE(audio->waitUntilDrained());
@@ -861,20 +862,31 @@ TEST_F(
     TestSpeechToTextDetector, ModelSwapClearsQueuedUtterancesAndKeepsTheEndpointer
 )
 {
-    SpeechToTextDetector detector(modelPath_);
-    detector.setEndpointer({.mode = 1, .endSilenceSeconds = 0.3F});
+    auto audioSource =
+        std::make_unique<WavAudioSource>(std::vector<int16_t>(AudioCapture::framesPerBuffer * 3));
+    auto* audio = audioSource.get();
+    SpeechToTextDetector detector(modelPath_, std::move(audioSource));
+    detector.setEndpointer({.endSilenceSeconds = 1.0F});
     detector.toggle(true);
+    ASSERT_TRUE(audio->waitUntilDrained());
     detector.toggle(false);
     ASSERT_TRUE(detector.pollUtterance().has_value());
+
+    EXPECT_TRUE(detector.setModel("other-model"));
+    EXPECT_FALSE(detector.pollUtterance().has_value());
+
+    speech_to_text_test::VoskFake::setWaveformResult(1);
+    speech_to_text_test::VoskFake::setFinalResult(
+        R"({"text": "feu", "result": [{"word": "feu", "start": 0.0, "end": 0.05}]})"
+    );
     detector.toggle(true);
+    ASSERT_TRUE(audio->waitUntilDrained());
+    const auto held = detector.pollUtterance();
     detector.toggle(false);
 
-    speech_to_text_test::VoskFake::reset();
-    EXPECT_TRUE(detector.setModel("other-model"));
-
-    EXPECT_FALSE(detector.pollUtterance().has_value());
-    EXPECT_EQ(speech_to_text_test::VoskFake::endpointerMode(), 1);
-    EXPECT_FLOAT_EQ(speech_to_text_test::VoskFake::endpointerEndSeconds(), 0.3F);
+    ASSERT_TRUE(held.has_value());
+    EXPECT_FALSE(held.value().isFinal);
+    EXPECT_EQ(held.value().text, "feu");
 }
 
 } // namespace

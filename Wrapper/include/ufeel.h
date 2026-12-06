@@ -350,9 +350,11 @@ typedef enum
     UFEEL_SPEECH_ENDPOINTER_VERY_LONG = 3
 } UFeelSpeechEndpointerMode;
 
-/** How the recognizer decides an utterance ended. mode is a UFeelSpeechEndpointerMode value.
- * endSilenceSeconds is the silence that closes an utterance, startMaxSeconds the silence allowed
- * before speech starts, maxSeconds the longest utterance. All delays must be positive. */
+/** How the recognizer decides an utterance ended. endSilenceSeconds is the silence after the last
+ * word that closes an utterance, 0.5 by default. It is never shorter than the end the speech model
+ * detects by itself, 0.2 s with the bundled models or up to 0.7 s when they are unsure of the last
+ * words. maxSeconds is the longest utterance. mode and startMaxSeconds are accepted but have no
+ * effect. All delays must be positive. */
 typedef struct
 {
     int32_t mode;

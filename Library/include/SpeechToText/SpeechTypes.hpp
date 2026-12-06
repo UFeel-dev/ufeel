@@ -21,7 +21,10 @@ struct RecognitionResult
     std::vector<RecognizedWord> words;
 };
 
-/** Vosk end-of-utterance detection. mode is a VoskEndpointerMode value. */
+/** Vosk 0.3.45 ends utterances by the endpoint rules in the model's conf/model.conf, which the
+ * bundled models set short. An utterance ends once one of those ends is followed by
+ * endSilenceSeconds without speech after its last word, or after maxSeconds of speech. mode and
+ * startMaxSeconds have no effect. */
 struct SpeechEndpointer
 {
     int mode = 0;

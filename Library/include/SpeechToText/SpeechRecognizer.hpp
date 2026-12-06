@@ -7,7 +7,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -52,7 +51,10 @@ private:
     VoskRecognizer* recognizer_ = nullptr;
     double sampleRate_ = AudioSource::defaultSampleRate;
     std::string grammar_;
-    std::optional<SpeechEndpointer> endpointer_;
+    SpeechEndpointer endpointer_;
+    RecognitionResult heard_;
+    std::size_t streamSamples_ = 0;
+    std::size_t utteranceStartSample_ = 0;
 
     [[nodiscard]] auto knownPhrases(const std::vector<std::string>& phrases) const
         -> std::vector<std::string>;
@@ -60,7 +62,12 @@ private:
     [[nodiscard]] auto createRecognizer(double sampleRate, const std::string& grammar) const
         -> VoskRecognizer*;
 
-    void configure(VoskRecognizer* recognizer) const;
+    static void configure(VoskRecognizer* recognizer);
+    void replaceRecognizer(VoskRecognizer* recognizer);
+    void startUtterance();
+    [[nodiscard]] auto takeUtterance(RecognitionResult last) -> RecognitionResult;
+
+    static void append(RecognitionResult& utterance, RecognitionResult part);
 
     static auto removeUnknownWords(const std::string& text) -> std::string;
 };

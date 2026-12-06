@@ -58,8 +58,6 @@ public:
     static auto modelFreed() -> bool;
     static auto grammar() -> std::string;
     static auto wordsEnabled() -> bool;
-    static auto endpointerMode() -> int;
-    static auto endpointerEndSeconds() -> float;
 };
 
 } // namespace speech_to_text_test

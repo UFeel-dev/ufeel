@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -73,13 +74,77 @@ auto SpeechRecognizer::recognize(
 
     const int accepted =
         vosk_recognizer_accept_waveform(recognizer_, reinterpret_cast<const char*>(samples), bytes);
+    streamSamples_ += sampleCount;
 
+    RecognitionResult hypothesis{.text = heard_.text};
+    bool speaking = false;
     if (accepted != 0)
     {
-        return parseResult(vosk_recognizer_result(recognizer_), true);
+        append(heard_, parseResult(vosk_recognizer_result(recognizer_), true));
+        hypothesis.text = heard_.text;
+    }
+    else
+    {
+        RecognitionResult partial = parseResult(vosk_recognizer_partial_result(recognizer_), false);
+        speaking = !partial.text.empty();
+        partial.words.clear();
+        append(hypothesis, std::move(partial));
     }
 
-    return parseResult(vosk_recognizer_partial_result(recognizer_), false);
+    if (!speaking && heard_.text.empty() && heard_.words.empty())
+    {
+        utteranceStartSample_ = streamSamples_;
+        return hypothesis;
+    }
+
+    const double now = static_cast<double>(streamSamples_) / sampleRate_;
+    const double elapsed = now - (static_cast<double>(utteranceStartSample_) / sampleRate_);
+    if (elapsed >= endpointer_.maxSeconds)
+    {
+        return takeUtterance(
+            speaking ? parseResult(vosk_recognizer_final_result(recognizer_), true)
+                     : RecognitionResult{}
+        );
+    }
+    if (!speaking && (heard_.words.empty() ||
+                      now - heard_.words.back().endSeconds >= endpointer_.endSilenceSeconds))
+    {
+        return takeUtterance({});
+    }
+    return hypothesis;
+}
+
+auto SpeechRecognizer::takeUtterance(
+    RecognitionResult last
+) -> RecognitionResult
+{
+    RecognitionResult utterance = std::move(heard_);
+    append(utterance, std::move(last));
+    utterance.isFinal = true;
+    startUtterance();
+    return utterance;
+}
+
+void SpeechRecognizer::startUtterance()
+{
+    heard_ = {};
+    utteranceStartSample_ = streamSamples_;
+}
+
+void SpeechRecognizer::append(
+    RecognitionResult& utterance, RecognitionResult part
+)
+{
+    if (!part.text.empty())
+    {
+        utterance.text =
+            utterance.text.empty() ? std::move(part.text) : utterance.text + ' ' + part.text;
+    }
+    utterance.words.insert(
+        utterance.words.end(),
+        std::make_move_iterator(part.words.begin()),
+        std::make_move_iterator(part.words.end())
+    );
 }
 
 auto SpeechRecognizer::finalize() -> std::string
@@ -89,7 +154,7 @@ auto SpeechRecognizer::finalize() -> std::string
 
 auto SpeechRecognizer::flush() -> RecognitionResult
 {
-    return parseResult(vosk_recognizer_final_result(recognizer_), true);
+    return takeUtterance(parseResult(vosk_recognizer_final_result(recognizer_), true));
 }
 
 void SpeechRecognizer::setEndpointer(
@@ -97,7 +162,6 @@ void SpeechRecognizer::setEndpointer(
 )
 {
     endpointer_ = endpointer;
-    configure(recognizer_);
 }
 
 auto SpeechRecognizer::knowsWord(
@@ -161,6 +225,7 @@ auto SpeechRecognizer::parseResult(
 void SpeechRecognizer::reset()
 {
     vosk_recognizer_reset(recognizer_);
+    startUtterance();
 }
 
 auto SpeechRecognizer::setSampleRate(
@@ -179,8 +244,7 @@ auto SpeechRecognizer::setSampleRate(
         return false;
     }
 
-    vosk_recognizer_free(recognizer_);
-    recognizer_ = recognizer;
+    replaceRecognizer(recognizer);
     sampleRate_ = sampleRate;
 
     return true;
@@ -208,8 +272,7 @@ auto SpeechRecognizer::setVocabulary(
         return false;
     }
 
-    vosk_recognizer_free(recognizer_);
-    recognizer_ = recognizer;
+    replaceRecognizer(recognizer);
     grammar_ = grammar;
 
     return true;
@@ -284,7 +347,7 @@ auto SpeechRecognizer::createRecognizer(
 
 void SpeechRecognizer::configure(
     VoskRecognizer* recognizer
-) const
+)
 {
     if (recognizer == nullptr)
     {
@@ -292,19 +355,16 @@ void SpeechRecognizer::configure(
     }
 
     vosk_recognizer_set_words(recognizer, 1);
-    vosk_recognizer_set_partial_words(recognizer, 1);
-    if (endpointer_)
-    {
-        vosk_recognizer_set_endpointer_mode(
-            recognizer, static_cast<VoskEndpointerMode>(endpointer_->mode)
-        );
-        vosk_recognizer_set_endpointer_delays(
-            recognizer,
-            endpointer_->startMaxSeconds,
-            endpointer_->endSilenceSeconds,
-            endpointer_->maxSeconds
-        );
-    }
+}
+
+void SpeechRecognizer::replaceRecognizer(
+    VoskRecognizer* recognizer
+)
+{
+    vosk_recognizer_free(recognizer_);
+    recognizer_ = recognizer;
+    streamSamples_ = 0;
+    startUtterance();
 }
 
 auto SpeechRecognizer::removeUnknownWords(

@@ -1,8 +1,10 @@
 #include "SpeechToText/SpeechRecognizer.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
 #include "TestDoubles.hpp"
 #include "vosk_api.h"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <gtest/gtest.h>
 #include <set>
@@ -39,11 +41,6 @@ struct FakeVoskState
     std::string grammar;
     std::set<std::string> missingWords;
     bool wordsEnabled = false;
-    bool partialWordsEnabled = false;
-    int endpointerMode = -1;
-    float endpointerStartMax = 0.0F;
-    float endpointerEnd = 0.0F;
-    float endpointerMax = 0.0F;
 };
 
 auto fakeVoskState() -> FakeVoskState&
@@ -87,11 +84,6 @@ void VoskFake::reset()
     state.grammar.clear();
     state.missingWords.clear();
     state.wordsEnabled = false;
-    state.partialWordsEnabled = false;
-    state.endpointerMode = -1;
-    state.endpointerStartMax = 0.0F;
-    state.endpointerEnd = 0.0F;
-    state.endpointerMax = 0.0F;
 }
 
 void VoskFake::setRecognizerCreationSucceeds(
@@ -125,17 +117,7 @@ auto VoskFake::grammar() -> std::string
 
 auto VoskFake::wordsEnabled() -> bool
 {
-    return fakeVoskState().wordsEnabled && fakeVoskState().partialWordsEnabled;
-}
-
-auto VoskFake::endpointerMode() -> int
-{
-    return fakeVoskState().endpointerMode;
-}
-
-auto VoskFake::endpointerEndSeconds() -> float
-{
-    return fakeVoskState().endpointerEnd;
+    return fakeVoskState().wordsEnabled;
 }
 
 void VoskFake::setFinalizedResult(
@@ -321,36 +303,6 @@ void vosk_recognizer_set_words(
     fakeVoskState().wordsEnabled = words != 0;
 }
 
-void vosk_recognizer_set_partial_words(
-    VoskRecognizer* recognizer,
-    int partial_words // NOLINT(readability-identifier-naming)
-)
-{
-    (void)recognizer;
-    fakeVoskState().partialWordsEnabled = partial_words != 0;
-}
-
-void vosk_recognizer_set_endpointer_mode(
-    VoskRecognizer* recognizer, VoskEndpointerMode mode
-)
-{
-    (void)recognizer;
-    fakeVoskState().endpointerMode = static_cast<int>(mode);
-}
-
-void vosk_recognizer_set_endpointer_delays(
-    VoskRecognizer* recognizer,
-    float t_start_max, // NOLINT(readability-identifier-naming)
-    float t_end,       // NOLINT(readability-identifier-naming)
-    float t_max        // NOLINT(readability-identifier-naming)
-)
-{
-    (void)recognizer;
-    fakeVoskState().endpointerStartMax = t_start_max;
-    fakeVoskState().endpointerEnd = t_end;
-    fakeVoskState().endpointerMax = t_max;
-}
-
 namespace
 {
 
@@ -361,6 +313,14 @@ protected:
     void SetUp() override
     {
         speech_to_text_test::VoskFake::reset();
+    }
+
+    static auto feed(
+        SpeechRecognizer& recognizer, double seconds, double sampleRate = 16000.0
+    ) -> RecognitionResult
+    {
+        const std::vector<int16_t> samples(static_cast<std::size_t>(seconds * sampleRate));
+        return recognizer.recognize(samples.data(), samples.size());
     }
 };
 
@@ -643,18 +603,169 @@ TEST_F(
 }
 
 TEST_F(
-    TestSpeechRecognizer, EndpointerAppliesNowAndToNewRecognizers
+    TestSpeechRecognizer, EndpointerHoldsAnUtteranceVoskEndsBeforeTheEndSilence
 )
 {
     SpeechRecognizer recognizer("fake-model-path");
+    recognizer.setEndpointer({.endSilenceSeconds = 1.0F});
+    fakeVoskState().waveformResult = 1;
+    fakeVoskState().finalResult =
+        R"({"text": "allume", "result": [{"word": "allume", "start": 0.0, "end": 0.5}]})";
 
-    recognizer.setEndpointer({.mode = 1, .endSilenceSeconds = 0.25F});
-    EXPECT_EQ(speech_to_text_test::VoskFake::endpointerMode(), 1);
-    EXPECT_FLOAT_EQ(speech_to_text_test::VoskFake::endpointerEndSeconds(), 0.25F);
+    const auto held = feed(recognizer, 0.6);
+    EXPECT_FALSE(held.isFinal);
+    EXPECT_EQ(held.text, "allume");
 
-    speech_to_text_test::VoskFake::reset();
+    fakeVoskState().waveformResult = 0;
+    fakeVoskState().partialResult = R"({"partial": ""})";
+    EXPECT_FALSE(feed(recognizer, 0.6).isFinal);
+
+    const auto ended = feed(recognizer, 0.6);
+    EXPECT_TRUE(ended.isFinal);
+    EXPECT_EQ(ended.text, "allume");
+    EXPECT_EQ(ended.words.size(), 1U);
+}
+
+TEST_F(
+    TestSpeechRecognizer, EndpointerJoinsSpeechResumedWithinTheEndSilence
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    recognizer.setEndpointer({.endSilenceSeconds = 1.0F});
+    fakeVoskState().waveformResult = 1;
+    fakeVoskState().finalResult =
+        R"({"text": "allume", "result": [{"word": "allume", "start": 0.0, "end": 0.5}]})";
+    ASSERT_FALSE(feed(recognizer, 0.6).isFinal);
+
+    fakeVoskState().waveformResult = 0;
+    fakeVoskState().partialResult = R"({"partial": "le feu"})";
+    const auto speaking = feed(recognizer, 1.0);
+    EXPECT_FALSE(speaking.isFinal);
+    EXPECT_EQ(speaking.text, "allume le feu");
+
+    fakeVoskState().waveformResult = 1;
+    fakeVoskState().finalResult =
+        R"({"text": "le feu", "result": [{"word": "le", "start": 1.2, "end": 1.3}, {"word": "feu", "start": 1.3, "end": 1.5}]})";
+    EXPECT_FALSE(feed(recognizer, 0.6).isFinal);
+
+    fakeVoskState().waveformResult = 0;
+    fakeVoskState().partialResult = R"({"partial": ""})";
+    const auto ended = feed(recognizer, 1.0);
+    EXPECT_TRUE(ended.isFinal);
+    EXPECT_EQ(ended.text, "allume le feu");
+    EXPECT_EQ(ended.words.size(), 3U);
+}
+
+TEST_F(
+    TestSpeechRecognizer, EndpointerEndsAtOnceWhenVoskEndsAfterTheEndSilence
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    recognizer.setEndpointer({.endSilenceSeconds = 0.25F});
+    fakeVoskState().waveformResult = 1;
+    fakeVoskState().finalResult =
+        R"({"text": "allume", "result": [{"word": "allume", "start": 0.0, "end": 0.5}]})";
+
+    const auto ended = feed(recognizer, 0.8);
+    EXPECT_TRUE(ended.isFinal);
+    EXPECT_EQ(ended.text, "allume");
+}
+
+TEST_F(
+    TestSpeechRecognizer, EndpointerCapsTheSpeechLength
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    recognizer.setEndpointer({.endSilenceSeconds = 5.0F, .maxSeconds = 1.0F});
+    fakeVoskState().partialResult = R"({"partial": ""})";
+    EXPECT_FALSE(feed(recognizer, 2.0).isFinal);
+
+    fakeVoskState().partialResult = R"({"partial": "feu"})";
+    EXPECT_FALSE(feed(recognizer, 0.6).isFinal);
+    const auto capped = feed(recognizer, 0.6);
+    EXPECT_TRUE(capped.isFinal);
+    EXPECT_EQ(capped.text, "final sentence");
+}
+
+TEST_F(
+    TestSpeechRecognizer, EndpointerSurvivesANewRecognizer
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    recognizer.setEndpointer({.endSilenceSeconds = 1.0F});
     ASSERT_TRUE(recognizer.setSampleRate(48000.0));
-    EXPECT_EQ(speech_to_text_test::VoskFake::endpointerMode(), 1);
+    fakeVoskState().waveformResult = 1;
+    fakeVoskState().finalResult =
+        R"({"text": "allume", "result": [{"word": "allume", "start": 0.0, "end": 0.5}]})";
+
+    EXPECT_FALSE(feed(recognizer, 0.6, 48000.0).isFinal);
+}
+
+TEST_F(
+    TestSpeechRecognizer, FlushKeepsTheHeldWords
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    recognizer.setEndpointer({.endSilenceSeconds = 1.0F});
+    fakeVoskState().waveformResult = 1;
+    fakeVoskState().finalResult =
+        R"({"text": "allume", "result": [{"word": "allume", "start": 0.0, "end": 0.5}]})";
+    ASSERT_FALSE(feed(recognizer, 0.6).isFinal);
+
+    const auto flushed = recognizer.flush();
+    EXPECT_TRUE(flushed.isFinal);
+    EXPECT_EQ(flushed.text, "allume final sentence");
+}
+
+TEST_F(
+    TestSpeechRecognizer, ResetDropsTheHeldWords
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    recognizer.setEndpointer({.endSilenceSeconds = 1.0F});
+    fakeVoskState().waveformResult = 1;
+    fakeVoskState().finalResult =
+        R"({"text": "allume", "result": [{"word": "allume", "start": 0.0, "end": 0.5}]})";
+    ASSERT_FALSE(feed(recognizer, 0.6).isFinal);
+
+    recognizer.reset();
+
+    EXPECT_EQ(recognizer.flush().text, "final sentence");
+}
+
+TEST_F(
+    TestSpeechRecognizer, DefaultEndpointerHoldsHalfASecond
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    fakeVoskState().waveformResult = 1;
+    fakeVoskState().finalResult =
+        R"({"text": "allume", "result": [{"word": "allume", "start": 0.0, "end": 0.3}]})";
+    EXPECT_FALSE(feed(recognizer, 0.4).isFinal);
+
+    fakeVoskState().waveformResult = 0;
+    fakeVoskState().partialResult = R"({"partial": ""})";
+    EXPECT_FALSE(feed(recognizer, 0.3).isFinal);
+    EXPECT_TRUE(feed(recognizer, 0.2).isFinal);
+}
+
+TEST_F(
+    TestSpeechRecognizer, PartialsCarryNoWords
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    recognizer.setEndpointer({.endSilenceSeconds = 1.0F});
+    fakeVoskState().waveformResult = 1;
+    fakeVoskState().finalResult =
+        R"({"text": "allume", "result": [{"word": "allume", "start": 0.0, "end": 0.5}]})";
+    EXPECT_TRUE(feed(recognizer, 0.6).words.empty());
+
+    fakeVoskState().waveformResult = 0;
+    fakeVoskState().partialResult =
+        R"({"partial": "le", "partial_result": [{"word": "le", "start": 0.7, "end": 0.8}]})";
+    const auto partial = feed(recognizer, 0.3);
+    EXPECT_EQ(partial.text, "allume le");
+    EXPECT_TRUE(partial.words.empty());
 }
 
 TEST_F(
