@@ -95,10 +95,6 @@ Needs Windows 10 or 11 x64 and about 4 GB of free disk, plus the build tools. Wi
 
 `package/release` then holds `ufeel_wrapper.dll` next to the DLLs it needs, `lib/ufeel_wrapper.lib`, `include/ufeel.h`, `models/` and the licenses. The package needs the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 2015-2022 (x64) at runtime.
 
-Windows has no Docker image, the [Docker notes](docker/windows/README.md) explain why.
-
-Sanitizers are Linux only.
-
 ## Requirements
 
 `build-deps.sh` (run by `./build.sh`) builds every native dependency once into `.cache/deps`: cpr and PortAudio from the submodules, OpenCV and TensorFlow Lite from their release archives and, on Linux, libdbus. It downloads the official Vosk binaries. Every dependency is pinned to an exact version, and every archive is checked against its SHA-256.
@@ -126,7 +122,7 @@ Manual builds are supported but require compatible versions of all build tools.
 - CMake >= 3.24
 - Ninja >= 1.13.2
 - Meson >= 0.56 (builds the static D-Bus library)
-- patchelf (also sets the soname of the official `libvosk.so`)
+- patchelf
 - clang-tidy >= 22.0
 - clang-format >= 22.0
 - IWYU >= 0.26

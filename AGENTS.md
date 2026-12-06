@@ -22,7 +22,7 @@ UFeel: native C++ library (emotion recognition, eye tracking, speech to text, he
 
 - Tests: [Testing](docs/testing.md)
 - Format: `./build.sh format` ([.clang-format](.clang-format)), lint: `./build.sh lint` ([.clang-tidy](.clang-tidy))
-- CI: [lint](.github/workflows/lint.yml) in the Linux Docker image, [build and unit tests](.github/workflows/build.yml) and [nightly](.github/workflows/feature-matrix.yml) in the Linux Docker image and natively on Windows, [release](.github/workflows/release.yml) (shared steps in [.github/actions](.github/actions))
+- CI: [lint](.github/workflows/lint.yml), [build and unit tests](.github/workflows/build.yml), [nightly](.github/workflows/feature-matrix.yml), [release](.github/workflows/release.yml) (shared steps in [.github/actions](.github/actions))
 
 ## Contributing
 
