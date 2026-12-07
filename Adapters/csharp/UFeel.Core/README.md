@@ -37,6 +37,10 @@ await session.ExecuteAsync(p => p.SetSpeechVocabulary(new[] { "ouvre la porte", 
 await session.ExecuteAsync(p => p.SetSpeechClearDelay(TimeSpan.FromSeconds(1)));
 await session.SetSpeechModelAsync(layout.SpeechModelPathFor(SpeechLanguage.English)!); // false: cannot load, clears the vocabulary
 await session.SetSpeechToTextEnabledAsync(true);
+await session.SetSpeechEndpointerAsync(new SpeechEndpointer(SpeechEndpointerMode.Fast, 0.25f)); // utterance ends after 0.25 s of silence
+bool known = await session.IsSpeechWordKnownAsync("porte");
+while (session.TryDequeueSpeechUtterance(out SpeechUtterance? utterance)) // each frame: partials, then one final per Id
+    Handle(utterance.IsFinal, utterance.Words); // SpeechWord: Text, Confidence, IsUnknown
 await session.ExecuteAsync(p => p.SetHeartRatePairingCode("4821")); // code entered in the watch app
 await new EyeTrackingCalibration(session, eyeTrackingPresenter, eyeTrackingProfiles).RunAsync(token);
 await new EmotionCalibration(session, emotionPresenter, emotionProfiles).RunAsync(token); // about one minute

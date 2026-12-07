@@ -41,6 +41,31 @@ public class UFeelProcessorTests
     }
 
     [Fact]
+    public void SpeechUtteranceApisWorkWithASpeechModel()
+    {
+        using UFeelProcessor processor = TestEnvironment.ExternalProcessor(withSpeech: true);
+
+        Assert.True(processor.IsSpeechWordKnown("porte"));
+        Assert.True(processor.IsSpeechWordKnown("Porte"));
+        Assert.False(processor.IsSpeechWordKnown("qxzvwk"));
+        Assert.False(processor.IsSpeechWordKnown(" "));
+        Assert.True(processor.SetSpeechEndpointer(new SpeechEndpointer(SpeechEndpointerMode.Fast, 0.25f)));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => processor.SetSpeechEndpointer(new SpeechEndpointer(SpeechEndpointerMode.Default, 0f)));
+        Assert.Null(processor.PollSpeechUtterance());
+    }
+
+    [Fact]
+    public void SpeechUtteranceApisAreInertWithoutASpeechModel()
+    {
+        using UFeelProcessor processor = TestEnvironment.ExternalProcessor();
+
+        Assert.False(processor.IsSpeechWordKnown("porte"));
+        Assert.False(processor.SetSpeechEndpointer(new SpeechEndpointer(SpeechEndpointerMode.Fast, 0.25f)));
+        Assert.Null(processor.PollSpeechUtterance());
+    }
+
+    [Fact]
     public void SpeechModelIsSwappedWithoutRecreatingTheProcessor()
     {
         UFeelPackageLayout layout = TestEnvironment.Layout;

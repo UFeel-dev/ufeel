@@ -57,6 +57,7 @@ public:
     static auto recognizerSampleRate() -> float;
     static auto modelFreed() -> bool;
     static auto grammar() -> std::string;
+    static auto wordsEnabled() -> bool;
 };
 
 } // namespace speech_to_text_test

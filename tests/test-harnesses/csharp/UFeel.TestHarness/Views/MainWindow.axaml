@@ -388,6 +388,26 @@
                                         Text="Free dictation" />
                                 </StackPanel>
                             </Border>
+
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Classes="title" Text="Utterances" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Content="Clear"
+                                            Click="ClearUtterancesButton_OnClick" />
+                                    </Grid>
+                                    <TextBlock
+                                        Classes="muted"
+                                        Text="Newest first. Each word shows its confidence, [unk] is speech outside the vocabulary." />
+                                    <TextBlock
+                                        x:Name="UtteranceLogText"
+                                        FontFamily="monospace"
+                                        TextWrapping="Wrap"
+                                        MinHeight="48" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </ScrollViewer>
 

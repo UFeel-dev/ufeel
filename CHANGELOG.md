@@ -2,6 +2,23 @@
 
 > [<- Back to README](README.md)
 
+## [2.3.0]
+
+### Added
+
+- `ufeel_poll_speech_utterance()` queues each utterance as events. It sends partials while the player speaks, each with a new text, then one final. An event carries its utterance id and the microphone peak and mean levels. A final event also carries every word with its confidence and timing (`[unk]` for speech outside the vocabulary). Free it with `ufeel_free_speech_utterance()`.
+- `ufeel_set_speech_endpointer()` sets how fast an utterance ends after the player stops speaking.
+- `ufeel_is_speech_word_known()` tells whether the speech model can recognize a word.
+- In the C# adapter: `UFeelSession.TryDequeueSpeechUtterance` returns the utterance events heard while speech-to-text is enabled, with `SetSpeechEndpointerAsync` and `IsSpeechWordKnownAsync`. `UFeelProcessor` has `PollSpeechUtterance`, `SetSpeechEndpointer` and `IsSpeechWordKnown`.
+- `ufeel_speech_eval` replays WAV clips through the recognizer and prints the utterances as JSON lines (see [Tools](Tools/TOOLS.md)).
+- The C# test harness logs the utterances with each word's confidence, and names the vocabulary words missing from the speech model.
+
+### Changed
+
+- `ufeel_set_speech_vocabulary()` no longer restarts the microphone capture.
+- Vosk results are parsed as JSON, so a recognized text with escaped characters is no longer cut.
+- The bundled speech models end an utterance after 0.2 s of silence (0.45 s or 0.7 s when unsure of the last words) instead of 0.5 s to 2 s. The library then waits for the endpointer's end silence, 0.5 s by default, and joins the speech that resumes before it.
+
 ## [2.2.0]
 
 ### Added

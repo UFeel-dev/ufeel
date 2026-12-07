@@ -329,6 +329,7 @@ build_opencv()
         -DOPENCV_LICENSES_INSTALL_PATH=share/licenses/opencv4
     run cmake --build "$build_directory/opencv" --parallel
     run cmake --install "$build_directory/opencv" --prefix "$prefix"
+    run install -D -m 644 "$source/LICENSE" "$prefix/share/licenses/opencv4/LICENSE"
 }
 
 anchor_tflite_kernel_filter()

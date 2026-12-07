@@ -216,6 +216,22 @@ namespace UFeel.Interop
         internal static extern void ufeel_free_speech_to_text_result(IntPtr result);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_poll_speech_utterance(IntPtr processor, IntPtr utterance);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ufeel_create_speech_utterance();
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void ufeel_free_speech_utterance(IntPtr utterance);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_set_speech_endpointer(IntPtr processor, in NativeSpeechEndpointer endpointer);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_is_speech_word_known(
+            IntPtr processor, [MarshalAs(UnmanagedType.LPUTF8Str)] string utf8Word, out int known);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_get_microphones_result(IntPtr processor, IntPtr result);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
