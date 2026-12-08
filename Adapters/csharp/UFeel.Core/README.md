@@ -4,15 +4,17 @@ Engine-agnostic C# binding for `libufeel_wrapper`. Limited to C# 9 / netstandard
 
 ## Install
 
+`./build.sh all --adapter csharp` packages this folder as `package/release/adapters/csharp/UFeel.Core`, the compiled assembly as `package/release/adapters/csharp/lib/UFeel.Core.dll`, and the package of the platform in `package/release/adapters/csharp/linux` or `windows`. The release archive `ufeel-v<VERSION>-adapter-csharp-x86_64.zip` holds `adapters/csharp/` with every platform.
+
 - **Unity:** copy this folder into a package. `UFeel.Core.asmdef` defines the assembly.
-- **Other .NET hosts:** compile the folder, or reference `UFeel.Core.csproj` from the ufeel repo.
-- `libufeel_wrapper` must be loadable (engine plugin, `NativeLibrary.SetDllImportResolver` or `LD_LIBRARY_PATH`), with `dependencies/` next to it. On Windows, load `ufeel_wrapper.dll` by its full path so that the DLLs next to it are found.
+- **Other .NET hosts:** compile the folder, reference `lib/UFeel.Core.dll`, or reference `UFeel.Core.csproj` from the ufeel repo.
+- `UFeelPackageLayout.FromRelease(adapterDirectory)` uses the package of the platform (`linux/`, `windows/` or `macos/`) in that folder. `FromRoot(packageDirectory)` takes one package. Both load the package library by its full path, so its dependencies are found next to it: create the layout before any other UFeel call. A package without the library, such as models moved apart from a Unity plugin, needs the library loadable by name.
 
 ## Use
 
 ```csharp
+var layout = UFeelPackageLayout.FromRelease(releaseDirectory); // French speech model by default, loads the library
 UFeelLog.SetHandler((level, message) => Console.WriteLine($"{level}: {message}")); // any thread, null: stderr
-var layout = UFeelPackageLayout.FromRoot(packageDirectory); // French speech model by default
 var processor = new UFeelProcessor(layout); // camera 0, throws with the reason
 // or FrameSource.Camera(1), FrameSource.VideoFile("demo.avi"), FrameSource.External() with session.SubmitFrame(frame)
 var eyeTrackingProfiles = EyeTrackingCalibrationProfileStore.CreateDefault();

@@ -29,7 +29,7 @@ option(UFEEL_ENABLE_EMOTIONS "Build emotion detection support" ON)
 option(UFEEL_ENABLE_EYE_TRACKING "Build eye tracking support" ON)
 option(UFEEL_ENABLE_SPEECH_TO_TEXT "Build speech-to-text support" ON)
 option(UFEEL_ENABLE_HEART_RATE "Build heart-rate support" ON)
-option(UFEEL_SPLIT_DEBUG_INFO "Package the wrapper debug info in .debug/ instead of the library" ON)
+option(UFEEL_SPLIT_DEBUG_INFO "Build the wrapper debug info and package it in .debug/" ON)
 option(UFEEL_ENABLE_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
 if(UFEEL_ENABLE_SANITIZERS)
@@ -390,6 +390,14 @@ if(UFEEL_ENABLE_COVERAGE)
     )
 
     target_link_options(ufeel_wrapper PRIVATE ${COVERAGE_LINK_OPTIONS})
+endif()
+
+if(UFEEL_SPLIT_DEBUG_INFO)
+    foreach(DEBUG_TARGET IN LISTS UFEEL_FEATURE_TARGETS ITEMS ufeel_log ufeel_detection_library ufeel_wrapper)
+        target_compile_options(${DEBUG_TARGET} PRIVATE
+            $<IF:$<CXX_COMPILER_FRONTEND_VARIANT:MSVC>,/Z7,-g>
+        )
+    endforeach()
 endif()
 
 if(CLANG_TIDY_COMMAND)

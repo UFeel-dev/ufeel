@@ -15,7 +15,7 @@
 - `ufeel_speech_eval`: Replays 16 kHz mono 16-bit WAV clips through the speech recognizer and prints one JSON line per final utterance (`--partials` adds the partials), with each word's confidence and timing relative to the clip. `time` is when the event came, so `time` minus the last word's `end` is the latency. Each clip is followed by 1 s of silence. Built with the library when speech-to-text is enabled.
 
   ```bash
-  build/release/ufeel_speech_eval --model package/release/models/SpeechToText/vosk-model-small-fr-0.22 \
+  build/release/ufeel_speech_eval --model package/release/linux/models/SpeechToText/vosk-model-small-fr-0.22 \
       --phrases phrases.txt --mode 1 --end-silence 0.25 clips/*.wav > results.jsonl
   ```
 
@@ -33,5 +33,5 @@
 
   - Runs the given jobs in order, `lint build` by default.
   - `lint` and `build` run as a pull request to `main`. act has no Windows runner, so `build` runs the Linux job only.
-  - `release` runs the Linux package job as a push to `release`: it checks `VERSION` and the changelog, builds, tests the archive and leaves it in `ufeel-act/`. It never creates a tag or a release.
+  - `release` runs the Linux package job as a push to `release`: it checks `VERSION` and the changelog, builds, tests the moved package and leaves it as `linux.tar`, with the adapters as `adapters.tar`, in `ufeel-act/`. It never creates a tag or a release.
   - Afterwards it runs `./build.sh clean` and gives the copy back to your user.

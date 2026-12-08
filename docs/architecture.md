@@ -53,10 +53,10 @@ Each domain (emotions, eye tracking, speech to text, heart rate) is toggled by a
 
 ## Adding an adapter
 
-1. Create `Adapters/<name>/` with the sources and a `CMakeLists.txt` that installs them to `adapters/<name>`. It may also build them, so a broken adapter fails the build.
+1. Create `Adapters/<name>/` with the sources and a `CMakeLists.txt` that installs them to `adapters/<name>` in the `adapters` component, with `EXCLUDE_FROM_ALL`, and builds them, so a broken adapter fails the build. Install what is built for a platform to `adapters/<name>/<platform>`. `build.sh` installs that component next to the platform packages and links the package of the platform into `adapters/<name>/<platform>`.
 2. It is packaged only on request: `./build.sh all --adapter <name>` (`-DUFEEL_ADAPTERS=<name>;...`). Unknown names fail at configure time.
 3. Add an interactive harness in `tests/test-harnesses/<name>`, run by `./build.sh test-harness --adapter <name>`.
 
 ## Output
 
-`./build.sh all` builds in `build/` and installs the package to `package/release` (or `package/debug`). The package holds `libufeel_wrapper.so`, its debug info in `.debug/`, `include/ufeel.h`, `models/`, `dependencies/` and, when requested, `adapters/<name>/`. On Windows, `ufeel_wrapper.dll` sits next to the DLLs it loads, with its import library in `lib/` and its symbols in `.debug/ufeel_wrapper.pdb`.
+`./build.sh all` builds in `build/` and installs the package to `package/release/<platform>` (or `package/debug/<platform>`), where `<platform>` is `linux` or `windows`. The package holds `libufeel_wrapper.so`, its debug info in `.debug/`, `include/ufeel.h`, `models/` and `dependencies/`. On Windows, `ufeel_wrapper.dll` sits next to the DLLs it loads, with its import library in `lib/` and its symbols in `.debug/ufeel_wrapper.pdb`. Requested adapters go to `package/release/adapters/<name>/` (or `package/debug/adapters/<name>/`), each with a hard-linked copy of the package of the platform in `<platform>/`, where it finds it. The C++ adapter adds its prebuilt library to `<platform>/lib/`, the C# adapter its assembly to `lib/`.

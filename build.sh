@@ -91,7 +91,7 @@ Options:
   --feature FEATURE       Build only this feature (repeatable)
   --without FEATURE       Disable this feature (repeatable)
   --all-features          Enable every feature
-  --adapter ADAPTER       Also package this language adapter (repeatable)
+  --adapter ADAPTER       Also package this adapter with the package of this platform, in package/<config>/adapters (repeatable)
   --speech-language LANG  Package only this speech model language, e.g. fr or en-us (repeatable)
   --video PATH            test-harness: play this MJPEG .avi or image sequence instead of the camera
   -h, --help              Show this help
@@ -295,7 +295,7 @@ build_dir()
 
 package_dir()
 {
-    printf '%s/%s' "$PACKAGE_ROOT" "${1,,}"
+    printf '%s/%s/%s' "$PACKAGE_ROOT" "${1,,}" "$PLATFORM"
 }
 
 configured_elsewhere()
@@ -467,9 +467,17 @@ package()
 {
     local directory="${1:-$(build_dir "$configuration")}"
     local destination="${2:-$(package_dir "$configuration")}"
+    local release_directory adapter
+    release_directory="$(dirname "$destination")"
     require_built "$directory"
-    remove_generated "$destination"
+    remove_generated "$destination" "$release_directory/adapters"
     run cmake --install "$directory" --prefix "$destination"
+    run cmake --install "$directory" --prefix "$release_directory" --component adapters
+    for adapter in "$release_directory"/adapters/*/; do
+        [[ -d "$adapter" ]] || continue
+        run mkdir -p "$adapter$PLATFORM"
+        run cp -al "$destination/." "$adapter$PLATFORM/"
+    done
 }
 
 update_package()

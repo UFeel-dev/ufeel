@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace UFeel.Core.Tests;
 
 internal static class TestEnvironment
@@ -13,12 +11,7 @@ internal static class TestEnvironment
 
     static TestEnvironment()
     {
-        string wrapperPath = Path.Combine(
-            PackageDirectory,
-            OperatingSystem.IsWindows() ? "ufeel_wrapper.dll" : "libufeel_wrapper.so");
-        NativeLibrary.SetDllImportResolver(
-            typeof(UFeelProcessor).Assembly,
-            (name, _, _) => name == "ufeel_wrapper" ? NativeLibrary.Load(wrapperPath) : IntPtr.Zero);
+        _ = Layout;
     }
 
     public static string FaceImage => Path.Combine(RepositoryDirectory, "tests", "resources", "astronaut.png");

@@ -12,12 +12,17 @@
 - In the C# adapter: `UFeelSession.TryDequeueSpeechUtterance` returns the utterance events heard while speech-to-text is enabled, with `SetSpeechEndpointerAsync` and `IsSpeechWordKnownAsync`. `UFeelProcessor` has `PollSpeechUtterance`, `SetSpeechEndpointer` and `IsSpeechWordKnown`.
 - `ufeel_speech_eval` replays WAV clips through the recognizer and prints the utterances as JSON lines (see [Tools](Tools/TOOLS.md)).
 - The C# test harness logs the utterances with each word's confidence, and names the vocabulary words missing from the speech model.
+- `UFeelPackageLayout.FromRelease` / `PackageLayout::fromRelease` use the package of the platform (`linux/`, `windows/` or `macos/`) in a folder holding one package per platform, such as an adapter folder.
+- `UFeelPackageLayout.FromRoot` and `FromRelease` load the package library by its full path, so C# hosts no longer set a `DllImport` resolver.
 
 ### Changed
 
 - `ufeel_set_speech_vocabulary()` no longer restarts the microphone capture.
 - Vosk results are parsed as JSON, so a recognized text with escaped characters is no longer cut.
 - The bundled speech models end an utterance after 0.2 s of silence (0.45 s or 0.7 s when unsure of the last words) instead of 0.5 s to 2 s. The library then waits for the endpointer's end silence, 0.5 s by default, and joins the speech that resumes before it.
+- The package is installed in `package/release/linux` or `package/release/windows`, after the platform it is built on. `--adapter` installs each adapter in `package/release/adapters/<name>`, with the package of the platform in it, where the C++ adapter finds it without `UFEEL_PACKAGE_DIR`. The C++ adapter is also installed prebuilt (`-DUFEEL_CPP_PREBUILT=ON` links it), and the C# adapter compiled to `lib/UFeel.Core.dll`, which needs the .NET SDK.
+- Releases publish one archive per platform (`ufeel-v<VERSION>-linux-x86_64.zip`, `-windows-x86_64.zip`), one holding every platform (`-linux-windows-x86_64.zip`) and one archive per adapter (`-adapter-cpp-x86_64.zip`, `-adapter-csharp-x86_64.zip`) holding its sources, its builds and the package of every platform. They all extract into the same `ufeel-v<VERSION>/` folder.
+- The wrapper is built with debug info (`-g`, `/Z7`), so `.debug/` gives source lines and variables in the debugger. Each package ships it in `.debug/` instead of a separate `-debug` archive.
 
 ## [2.2.0]
 

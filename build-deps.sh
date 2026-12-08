@@ -46,7 +46,7 @@ usage()
     cat <<'EOF'
 Usage: ./build-deps.sh [--print-prefix]
 
-Builds the dependencies once into .cache/deps/<key> and prints that prefix: the 3rdparty submodules (cpr with its built-in curl, PortAudio with ALSA and PulseAudio on Linux, WASAPI, WMME, DirectSound and WDM-KS on Windows), OpenCV 4.8.1 and TensorFlow Lite 2.15.0 from their release archives, the official Vosk 0.3.45 binaries and, on Linux, a static libdbus. Archives are checked against their SHA-256 and kept in .cache/downloads. The key covers the submodule sources, the compilers, Meson and this script, so nothing is rebuilt while they are unchanged. Building needs cmake, ninja and git, and meson and patchelf on Linux.
+Builds the dependencies once into .cache/deps/<key> and prints that prefix: the 3rdparty submodules (cpr with its built-in curl, PortAudio with ALSA and PulseAudio on Linux, WASAPI, WMME, DirectSound and WDM-KS on Windows), OpenCV 4.8.1 and TensorFlow Lite 2.15.0 from their release archives, the official Vosk 0.3.45 binaries and, on Linux, a static libdbus. Archives are checked against their SHA-256 and kept in .cache/downloads. The key covers the submodule sources, the compilers, Meson on Linux and this script, so nothing is rebuilt while they are unchanged. Building needs cmake, ninja and git, and meson and patchelf on Linux.
 
 Options:
   --print-prefix   Print the prefix without building
@@ -176,7 +176,7 @@ dependencies_prefix()
             source_state "$PORTAUDIO_SOURCE"
             "$C_COMPILER" --version | head -n 1
             "$CXX_COMPILER" --version | head -n 1
-            meson --version 2>/dev/null || printf 'no meson\n'
+            [[ "$PLATFORM" == linux ]] && { meson --version 2>/dev/null || printf 'no meson\n'; }
             printf '%s\n' "$GENERATOR"
             sha256sum < "$SCRIPT_PATH"
         } | sha256sum | cut -c1-16

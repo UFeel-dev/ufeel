@@ -88,7 +88,7 @@ Needs about 8 GB of free disk.
    ```bash
    ./docker/linux/run.sh
 
-   ./build.sh all    # in the container: builds the library into package/release
+   ./build.sh all    # in the container: builds the library into package/release/linux
    ./build.sh test   # in the container: every test that needs no camera or microphone
    ```
 
@@ -136,19 +136,30 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
    powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1
    ```
 
-   It installs CMake 3.31.6, LLVM 22.1.8, Ninja 1.13.2, the .NET SDK 10 and Visual Studio 2022 Build Tools with the C++ workload and the Windows SDK, keeps the tools that are already installed, adds LLVM and CMake to your `PATH`, then checks that `clang-cl` builds a program. Accept the administrator prompts. It takes 10 to 20 minutes the first time and can be run again at any time. If it ends by asking to restart Windows, restart before the next step.
+   Accept the administrator prompts. It takes 10 to 20 minutes the first time and can be run again at any time: it keeps the tools that are already installed in a recent enough version. If it ends by asking to restart Windows, restart before the next step.
+
+   | Tool | Version | Used for |
+   | --- | --- | --- |
+   | Git for Windows | latest | Git Bash, which runs `build.sh` |
+   | LLVM | 22.1.8 | `clang-cl`, the compiler, and `lld-link`, the linker |
+   | Visual Studio 2022 Build Tools | latest, with the C++ workload | the MSVC C++ standard library and the Windows SDK that `clang-cl` builds against |
+   | CMake | 3.31.6 | configures the library and its dependencies |
+   | Ninja | 1.13.2 | runs the build |
+   | .NET SDK | 10 | `./build.sh test-csharp` and the C# test harness |
+
+   The script also adds `C:\Program Files\LLVM\bin` and `C:\Program Files\CMake\bin` to your `PATH`, then checks that `clang-cl` builds a program. OpenCV, TensorFlow Lite, PortAudio, cpr and Vosk are not installed: `./build.sh` builds or downloads them into `.cache/deps` on the first build. Meson, which the Linux build uses for libdbus, is not needed on Windows.
 
 3. Open a new Git Bash from the Start menu, go to the `ufeel` folder, then build and try the library:
 
    ```bash
-   ./build.sh all            # builds the library into package/release
+   ./build.sh all            # builds the library into package/release/windows
    ./build.sh test           # every test that needs no camera or microphone
    ./build.sh test-harness   # C# harness, or --adapter cpp for the C++ one
    ```
 
 ## Use the package
 
-`package/release` is self-contained: move or copy it into another project, it does not depend on this repository.
+`./build.sh all` installs the package in `package/release/linux` or `package/release/windows`, after the platform it runs on. Building on both from the same clone gives both folders side by side, like the release archives. Each folder is self-contained: move or copy it into another project, it does not depend on this repository or on the other folder. Below, `path/to/package` is that folder.
 
 It holds `include/ufeel.h` (the C API), `models/`, the licenses (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`), the debug info in `.debug/`, and the library:
 
@@ -158,22 +169,15 @@ It holds `include/ufeel.h` (the C API), `models/`, the licenses (`LICENSE`, `THI
 Keep these files together. Then, depending on your language:
 
 - **C**: include `include/ufeel.h`, link `libufeel_wrapper.so` or `lib/ufeel_wrapper.lib`, and pass the `models/` directory and a speech model from `models/SpeechToText/` to `ufeel_create()`.
-- **C++**: build the package with `./build.sh all --adapter cpp`, then in your CMake project:
+- **C++**: build with `./build.sh all --adapter cpp`, which installs the adapter in `package/release/adapters/cpp`: the sources in `UFeel/`, and the package of the platform in `linux/` or `windows/` with the adapter prebuilt in its `lib/`. The release archive `ufeel-v<VERSION>-adapter-cpp-x86_64.zip` holds the same folder with every platform. In your CMake project:
 
   ```cmake
-  add_subdirectory(path/to/package/adapters/cpp/UFeel ufeel)
+  add_subdirectory(path/to/adapters/cpp/UFeel ufeel)
   target_link_libraries(my_app PRIVATE ufeel::ufeel)
   ```
 
   On Windows, copy the package DLLs next to your executable. See the [C++ adapter](Adapters/cpp/UFeel/README.md).
-- **C#**: build the package with `./build.sh all --adapter csharp`, add `adapters/csharp/UFeel.Core` to your project sources (`<Compile Include="path/to/package/adapters/csharp/UFeel.Core/**/*.cs" />`), and load the library by its full path:
-
-  ```csharp
-  NativeLibrary.SetDllImportResolver(typeof(UFeelProcessor).Assembly,
-      (name, _, _) => name == "ufeel_wrapper" ? NativeLibrary.Load(wrapperPath) : IntPtr.Zero);
-  ```
-
-  See the [C# adapter](Adapters/csharp/UFeel.Core/README.md), which also covers Unity.
+- **C#**: build with `./build.sh all --adapter csharp` (it needs the .NET SDK), which installs the adapter in `package/release/adapters/csharp`: the sources in `UFeel.Core/`, the compiled `lib/UFeel.Core.dll`, and the package of the platform in `linux/` or `windows/`. The release archive `ufeel-v<VERSION>-adapter-csharp-x86_64.zip` holds the same folder with every platform. Add the sources to your project (`<Compile Include="path/to/adapters/csharp/UFeel.Core/**/*.cs" />`) or reference the DLL, then `UFeelPackageLayout.FromRelease("path/to/adapters/csharp")` picks the package of the platform and loads its library. See the [C# adapter](Adapters/csharp/UFeel.Core/README.md), which also covers Unity.
 
 ## Build and Test
 
@@ -224,8 +228,8 @@ The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, 
 ### Package size
 
 - `./build.sh all --speech-language fr` packages only the French speech model (repeatable, e.g. `en-us`). All languages are packaged by default.
-- On Linux, `libufeel_wrapper.so` ships without debug info: it is in `.debug/libufeel_wrapper.so.debug`, which gdb loads automatically. Releases publish it as a separate `-debug` archive. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` keeps it in the library.
-- On Windows, the symbols of `ufeel_wrapper.dll` are in `.debug/ufeel_wrapper.pdb`, also published in the `-debug` archive. Copy it next to the DLL, or add `.debug` to the debugger symbol path. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` builds no PDB.
+- On Linux, `libufeel_wrapper.so` ships without debug info: it is in `.debug/libufeel_wrapper.so.debug`, which gdb loads automatically. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` builds no debug info.
+- On Windows, the symbols of `ufeel_wrapper.dll` are in `.debug/ufeel_wrapper.pdb`. Copy it next to the DLL, or add `.debug` to the debugger symbol path. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` builds no PDB.
 
 ## Project Structure
 

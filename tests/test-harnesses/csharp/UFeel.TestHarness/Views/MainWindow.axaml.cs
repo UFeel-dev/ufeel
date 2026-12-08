@@ -25,7 +25,6 @@ internal sealed partial class MainWindow : Window
         Tabs.SelectedIndex = 0;
 
         paths = HarnessPaths.FromEnvironment();
-        NativeLibraryLoader.Use(paths.LibraryPath);
 
         UFeelProcessor processor = new(
             paths.Layout,
