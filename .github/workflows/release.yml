@@ -90,9 +90,11 @@ jobs:
           release="$RUNNER_TEMP/package-check"
           mkdir -p "$release"
           cp -a package/release/linux package/release/adapters "$release"
-          for path in libufeel_wrapper.so include/ufeel.h models dependencies LICENSE THIRD_PARTY_NOTICES.md licenses .debug; do
+          for path in libufeel_wrapper.so include/ufeel.h models dependencies LICENSE THIRD_PARTY_NOTICES.md licenses .debug/libufeel_wrapper.so.debug; do
             [[ -e "$release/linux/$path" ]] || { echo "::error::the Linux package has no $path"; exit 1; }
           done
+          grep -q '\.debug_info' < <(readelf -S -W "$release/linux/.debug/libufeel_wrapper.so.debug") ||
+            { echo "::error::the Linux debug info has no DWARF"; exit 1; }
           for path in cpp/UFeel/CMakeLists.txt csharp/UFeel.Core/UFeel.Core.asmdef; do
             [[ -e "$release/adapters/$path" ]] || { echo "::error::the adapters have no $path"; exit 1; }
           done
@@ -190,6 +192,7 @@ jobs:
         env:
           TAG: ${{ needs.version.outputs.tag }}
           PLATFORMS: linux windows
+          ARCH: x86_64
           ADAPTERS: cpp csharp
         run: |
           read -ra platforms <<<"$PLATFORMS"
@@ -200,34 +203,26 @@ jobs:
             tar -xf "parts/$part.tar" -C "staging/$root"
           done
           cd staging
+          combined="$(IFS=-; printf '%s' "${platforms[*]}")"
           packages=()
-          symbols=()
           for platform in "${platforms[@]}"; do
             packages+=("$root/$platform")
-            symbols+=("$root/$platform/.debug")
-            zip -qr -X "../dist/$root-$platform.zip" "$root/$platform" -x "$root/*/.debug/*"
-            zip -qr -X "../dist/$root-$platform-debug.zip" "$root/$platform/.debug"
+            zip -qr -X "../dist/$root-$platform-$ARCH.zip" "$root/$platform"
           done
-          zip -qr -X "../dist/$root-cross-platform.zip" "${packages[@]}" -x "$root/*/.debug/*"
-          zip -qr -X "../dist/$root-cross-platform-debug.zip" "${symbols[@]}"
+          zip -qr -X "../dist/$root-$combined-$ARCH.zip" "${packages[@]}"
           for adapter in "${adapters[@]}"; do
             zip -qr -X "../dist/$root-adapter-$adapter.zip" "$root/adapters/$adapter"
           done
           cd ../dist
           contains() { grep -qx "$2" < <(unzip -Z1 "$1") || { echo "::error::$1 has no $2"; exit 1; }; }
           only() { ! grep -qvx "$2" < <(unzip -Z1 "$1") || { echo "::error::$1 holds files outside $2"; exit 1; }; }
-          lacks() { ! grep -q "$2" < <(unzip -Z1 "$1") || { echo "::error::$1 holds $2"; exit 1; }; }
           for platform in "${platforms[@]}"; do
-            contains "$root-$platform.zip" "$root/$platform/include/ufeel\.h"
-            only "$root-$platform.zip" "$root/$platform/.*"
-            lacks "$root-$platform.zip" '/\.debug/'
-            contains "$root-$platform-debug.zip" "$root/$platform/\.debug/.\+"
-            only "$root-$platform-debug.zip" "$root/$platform/\.debug/.*"
-            contains "$root-cross-platform.zip" "$root/$platform/include/ufeel\.h"
-            contains "$root-cross-platform-debug.zip" "$root/$platform/\.debug/.\+"
+            for archive in "$root-$platform-$ARCH.zip" "$root-$combined-$ARCH.zip"; do
+              contains "$archive" "$root/$platform/include/ufeel\.h"
+              contains "$archive" "$root/$platform/\.debug/.\+"
+            done
+            only "$root-$platform-$ARCH.zip" "$root/$platform/.*"
           done
-          lacks "$root-cross-platform.zip" '/\.debug/'
-          only "$root-cross-platform-debug.zip" "$root/[^/]*/\.debug/.*"
           for adapter in "${adapters[@]}"; do
             contains "$root-adapter-$adapter.zip" "$root/adapters/$adapter/[^/]*/README\.md"
             only "$root-adapter-$adapter.zip" "$root/adapters/$adapter/.*"

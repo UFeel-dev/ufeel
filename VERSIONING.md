@@ -33,16 +33,13 @@ The [release workflow](.github/workflows/release.yml) then builds the Linux and 
 
 | Archive | Content of `ufeel-v<VERSION>/` |
 | --- | --- |
-| `ufeel-v<VERSION>-cross-platform.zip` | `linux/` and `windows/` packages |
-| `ufeel-v<VERSION>-cross-platform-debug.zip` | their debug info in `linux/.debug/` and `windows/.debug/` |
-| `ufeel-v<VERSION>-linux.zip` | `linux/` package |
-| `ufeel-v<VERSION>-linux-debug.zip` | its debug info in `linux/.debug/` |
-| `ufeel-v<VERSION>-windows.zip` | `windows/` package |
-| `ufeel-v<VERSION>-windows-debug.zip` | its debug info in `windows/.debug/` |
+| `ufeel-v<VERSION>-linux-windows-x86_64.zip` | `linux/` and `windows/` packages |
+| `ufeel-v<VERSION>-linux-x86_64.zip` | `linux/` package |
+| `ufeel-v<VERSION>-windows-x86_64.zip` | `windows/` package |
 | `ufeel-v<VERSION>-adapter-csharp.zip` | `adapters/csharp/UFeel.Core/` |
 | `ufeel-v<VERSION>-adapter-cpp.zip` | `adapters/cpp/UFeel/` |
 
-and `SHA256SUMS`. Every archive holds the same `ufeel-v<VERSION>/` folder, like `package/release`: extracted in the same place, a debug archive completes its package and an adapter finds the package of its platform next to `adapters/`.
+and `SHA256SUMS`. Each package holds its debug info in `.debug/`. Every archive holds the same `ufeel-v<VERSION>/` folder, like `package/release`: extracted in the same place, an adapter finds the package of its platform next to `adapters/`.
 
 A version with a pre-release identifier (`-alpha.1`, `-rc.1`, ...) is published as a pre-release. Nothing is published if `VERSION` is invalid, has no changelog section or already has a tag, or if a package fails.
 

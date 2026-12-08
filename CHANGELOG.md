@@ -21,7 +21,8 @@
 - Vosk results are parsed as JSON, so a recognized text with escaped characters is no longer cut.
 - The bundled speech models end an utterance after 0.2 s of silence (0.45 s or 0.7 s when unsure of the last words) instead of 0.5 s to 2 s. The library then waits for the endpointer's end silence, 0.5 s by default, and joins the speech that resumes before it.
 - The package is installed in `package/release/linux` or `package/release/windows`, after the platform it is built on. `--adapter` installs the adapters next to them in `package/release/adapters`, and the C++ adapter uses the package of its platform there without `UFEEL_PACKAGE_DIR`.
-- Releases publish one archive per platform (`ufeel-v<VERSION>-linux.zip`, `-windows.zip`), one holding every platform (`-cross-platform.zip`), the debug info of each (`-debug.zip`) and one archive per adapter (`-adapter-cpp.zip`, `-adapter-csharp.zip`). They all extract into the same `ufeel-v<VERSION>/` folder.
+- Releases publish one archive per platform (`ufeel-v<VERSION>-linux-x86_64.zip`, `-windows-x86_64.zip`), one holding every platform (`-linux-windows-x86_64.zip`) and one archive per adapter (`-adapter-cpp.zip`, `-adapter-csharp.zip`). They all extract into the same `ufeel-v<VERSION>/` folder.
+- The wrapper is built with debug info (`-g`, `/Z7`), so `.debug/` gives source lines and variables in the debugger. Each package ships it in `.debug/` instead of a separate `-debug` archive.
 
 ## [2.2.0]
 
