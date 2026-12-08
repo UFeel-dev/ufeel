@@ -24,7 +24,7 @@ struct PackageLayout
         const std::filesystem::path& rootDirectory, SpeechLanguage language = SpeechLanguage::French
     ) -> PackageLayout;
 
-    /** Package of this platform (linux, windows or macos) in a release or package/release. */
+    /** Package of this platform (linux, windows or macos) in a folder of one per platform. */
     [[nodiscard]] static auto fromRelease(
         const std::filesystem::path& releaseDirectory,
         SpeechLanguage language = SpeechLanguage::French

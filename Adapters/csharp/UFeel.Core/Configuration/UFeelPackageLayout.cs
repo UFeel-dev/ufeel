@@ -53,7 +53,8 @@ namespace UFeel
         }
 
         /// <summary>
-        /// Uses the package of this platform (linux/, windows/ or macos/) in a release folder or in package/release.
+        /// Uses the package of this platform (linux/, windows/ or macos/) in a folder holding one package per platform:
+        /// an adapter folder, a release folder or package/release.
         /// </summary>
         public static UFeelPackageLayout FromRelease(string releaseDirectory, SpeechLanguage language = SpeechLanguage.French)
         {

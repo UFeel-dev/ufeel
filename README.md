@@ -169,17 +169,15 @@ It holds `include/ufeel.h` (the C API), `models/`, the licenses (`LICENSE`, `THI
 Keep these files together. Then, depending on your language:
 
 - **C**: include `include/ufeel.h`, link `libufeel_wrapper.so` or `lib/ufeel_wrapper.lib`, and pass the `models/` directory and a speech model from `models/SpeechToText/` to `ufeel_create()`.
-- **C++**: build the package with `./build.sh all --adapter cpp`, which installs the adapter in `package/release/adapters/cpp/UFeel`. The adapter uses the package of its platform next to `adapters/` (`linux/`, `windows/` or `macos/`), here or in a release folder. In your CMake project:
+- **C++**: build with `./build.sh all --adapter cpp`, which installs the adapter in `package/release/adapters/cpp`: the sources in `UFeel/`, and the package of the platform in `linux/` or `windows/` with the adapter prebuilt in its `lib/`. The release archive `ufeel-v<VERSION>-adapter-cpp-x86_64.zip` holds the same folder with every platform. In your CMake project:
 
   ```cmake
-  add_subdirectory(path/to/release/adapters/cpp/UFeel ufeel)
+  add_subdirectory(path/to/adapters/cpp/UFeel ufeel)
   target_link_libraries(my_app PRIVATE ufeel::ufeel)
   ```
 
   On Windows, copy the package DLLs next to your executable. See the [C++ adapter](Adapters/cpp/UFeel/README.md).
-- **C#**: build the package with `./build.sh all --adapter csharp`, which installs the adapter in `package/release/adapters/csharp/UFeel.Core`, and add it to your project sources (`<Compile Include="path/to/release/adapters/csharp/UFeel.Core/**/*.cs" />`). `UFeelPackageLayout.FromRelease("path/to/release")` picks the package of the platform and loads its library. See the [C# adapter](Adapters/csharp/UFeel.Core/README.md), which also covers Unity.
-
-Here `path/to/release` is `package/release` or the `ufeel-v<VERSION>` folder of the release archives.
+- **C#**: build with `./build.sh all --adapter csharp` (it needs the .NET SDK), which installs the adapter in `package/release/adapters/csharp`: the sources in `UFeel.Core/`, the compiled `lib/UFeel.Core.dll`, and the package of the platform in `linux/` or `windows/`. The release archive `ufeel-v<VERSION>-adapter-csharp-x86_64.zip` holds the same folder with every platform. Add the sources to your project (`<Compile Include="path/to/adapters/csharp/UFeel.Core/**/*.cs" />`) or reference the DLL, then `UFeelPackageLayout.FromRelease("path/to/adapters/csharp")` picks the package of the platform and loads its library. See the [C# adapter](Adapters/csharp/UFeel.Core/README.md), which also covers Unity.
 
 ## Build and Test
 

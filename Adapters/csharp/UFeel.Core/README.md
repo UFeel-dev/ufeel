@@ -4,11 +4,11 @@ Engine-agnostic C# binding for `libufeel_wrapper`. Limited to C# 9 / netstandard
 
 ## Install
 
-`./build.sh all --adapter csharp` packages this folder as `package/release/adapters/csharp/UFeel.Core`, next to the platform packages, as in the `ufeel-v<VERSION>` folder of the release archives.
+`./build.sh all --adapter csharp` packages this folder as `package/release/adapters/csharp/UFeel.Core`, the compiled assembly as `package/release/adapters/csharp/lib/UFeel.Core.dll`, and the package of the platform in `package/release/adapters/csharp/linux` or `windows`. The release archive `ufeel-v<VERSION>-adapter-csharp-x86_64.zip` holds `adapters/csharp/` with every platform.
 
 - **Unity:** copy this folder into a package. `UFeel.Core.asmdef` defines the assembly.
-- **Other .NET hosts:** compile the folder, or reference `UFeel.Core.csproj` from the ufeel repo.
-- `UFeelPackageLayout.FromRelease(releaseDirectory)` uses the package of the platform (`linux/`, `windows/` or `macos/`) in that folder. `FromRoot(packageDirectory)` takes one package. Both load the package library by its full path, so its dependencies are found next to it: create the layout before any other UFeel call. A package without the library, such as models moved apart from a Unity plugin, needs the library loadable by name.
+- **Other .NET hosts:** compile the folder, reference `lib/UFeel.Core.dll`, or reference `UFeel.Core.csproj` from the ufeel repo.
+- `UFeelPackageLayout.FromRelease(adapterDirectory)` uses the package of the platform (`linux/`, `windows/` or `macos/`) in that folder. `FromRoot(packageDirectory)` takes one package. Both load the package library by its full path, so its dependencies are found next to it: create the layout before any other UFeel call. A package without the library, such as models moved apart from a Unity plugin, needs the library loadable by name.
 
 ## Use
 

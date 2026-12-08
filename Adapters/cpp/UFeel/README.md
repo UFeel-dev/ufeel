@@ -4,14 +4,14 @@ C++20 binding for `libufeel_wrapper`, with the same components as the [C# adapte
 
 ## Install
 
-`./build.sh all --adapter cpp` packages this folder as `package/release/adapters/cpp/UFeel`, next to the platform packages, as in the `ufeel-v<VERSION>` folder of the release archives. In CMake:
+`./build.sh all --adapter cpp` packages this folder as `package/release/adapters/cpp/UFeel`, with the package of the platform in `package/release/adapters/cpp/linux` or `windows`. The release archive `ufeel-v<VERSION>-adapter-cpp-x86_64.zip` holds `adapters/cpp/` with every platform. In CMake:
 
 ```cmake
-add_subdirectory(path/to/release/adapters/cpp/UFeel ufeel)
+add_subdirectory(path/to/adapters/cpp/UFeel ufeel)
 target_link_libraries(my_app PRIVATE ufeel::ufeel)
 ```
 
-`ufeel::ufeel` brings the headers and `libufeel_wrapper` of the package of the platform next to `adapters/` (`linux/`, `windows/` or `macos/`). Elsewhere, set `UFEEL_PACKAGE_DIR` to the package root. At runtime, `libufeel_wrapper.so` must be loadable, with `dependencies/` next to it. On Windows, `ufeel_wrapper.dll` and the DLLs next to it must be in the executable directory or on `PATH`.
+`ufeel::ufeel` brings the headers and `libufeel_wrapper` of the package of the platform next to `UFeel/` (`linux/`, `windows/` or `macos/`). Elsewhere, set `UFEEL_PACKAGE_DIR` to the package root. `-DUFEEL_CPP_PREBUILT=ON` links the adapter prebuilt in the package `lib/` instead of building it: it was built in Release with Clang 22 (libstdc++ on Linux, the dynamic MSVC runtime on Windows), so the project must use a compatible toolchain. At runtime, `libufeel_wrapper.so` must be loadable, with `dependencies/` next to it. On Windows, `ufeel_wrapper.dll` and the DLLs next to it must be in the executable directory or on `PATH`.
 
 ## Use
 
