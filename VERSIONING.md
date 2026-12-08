@@ -36,10 +36,12 @@ The [release workflow](.github/workflows/release.yml) then builds the Linux and 
 | `ufeel-v<VERSION>-linux-windows-x86_64.zip` | `linux/` and `windows/` packages |
 | `ufeel-v<VERSION>-linux-x86_64.zip` | `linux/` package |
 | `ufeel-v<VERSION>-windows-x86_64.zip` | `windows/` package |
-| `ufeel-v<VERSION>-adapter-csharp.zip` | `adapters/csharp/UFeel.Core/` |
-| `ufeel-v<VERSION>-adapter-cpp.zip` | `adapters/cpp/UFeel/` |
+| `ufeel-v<VERSION>-adapter-csharp-x86_64.zip` | `adapters/csharp/`: the sources in `UFeel.Core/`, the assembly in `lib/UFeel.Core.dll`, and the `linux/` and `windows/` packages |
+| `ufeel-v<VERSION>-adapter-cpp-x86_64.zip` | `adapters/cpp/`: the sources in `UFeel/`, and the `linux/` and `windows/` packages with the prebuilt adapter in their `lib/` |
 
-and `SHA256SUMS`. Each package holds its debug info in `.debug/`. Every archive holds the same `ufeel-v<VERSION>/` folder, like `package/release`: extracted in the same place, an adapter finds the package of its platform next to `adapters/`.
+and `SHA256SUMS`. Each package holds its debug info in `.debug/`. Every archive holds the same `ufeel-v<VERSION>/` folder, like `package/release`. An adapter archive is enough on its own: the adapter finds the package of its platform in its folder.
+
+Each platform job builds the adapters with its package, so an adapter that does not build on one platform fails the release. The adapter sources and the C# assembly come from the Linux job, the packages and the prebuilt C++ adapter from the job of their platform. The [Unity package](https://github.com/UFeel-dev/ufeel-unity) and the [Godot addon](https://github.com/UFeel-dev/ufeel-godot) download the C# adapter archive of the version they are pinned to.
 
 A version with a pre-release identifier (`-alpha.1`, `-rc.1`, ...) is published as a pre-release. Nothing is published if `VERSION` is invalid, has no changelog section or already has a tag, or if a package fails.
 

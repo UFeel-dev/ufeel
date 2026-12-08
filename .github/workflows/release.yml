@@ -75,6 +75,8 @@ jobs:
       - name: Set up the toolchain
         id: toolchain
         uses: ./.github/actions/toolchain
+        with:
+          target: ci-dotnet
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
@@ -95,7 +97,7 @@ jobs:
           done
           grep -q '\.debug_info' < <(readelf -S -W "$release/linux/.debug/libufeel_wrapper.so.debug") ||
             { echo "::error::the Linux debug info has no DWARF"; exit 1; }
-          for path in cpp/UFeel/CMakeLists.txt csharp/UFeel.Core/UFeel.Core.asmdef; do
+          for path in cpp/UFeel/CMakeLists.txt cpp/linux/lib/libufeel_cpp.a cpp/linux/libufeel_wrapper.so csharp/UFeel.Core/UFeel.Core.asmdef csharp/lib/UFeel.Core.dll csharp/linux/libufeel_wrapper.so; do
             [[ -e "$release/adapters/$path" ]] || { echo "::error::the adapters have no $path"; exit 1; }
           done
           docker run --rm \
@@ -154,7 +156,7 @@ jobs:
         uses: ./.github/actions/ci-run
         with:
           image: ${{ steps.toolchain.outputs.image }}
-          command: all
+          command: all --adapter cpp --adapter csharp
 
       - name: Test the moved package
         run: |
@@ -164,16 +166,28 @@ jobs:
           for path in ufeel_wrapper.dll lib/ufeel_wrapper.lib include/ufeel.h models LICENSE THIRD_PARTY_NOTICES.md licenses .debug/ufeel_wrapper.pdb; do
             [[ -e "$package/$path" ]] || { echo "::error::the Windows package has no $path"; exit 1; }
           done
+          for path in cpp/windows/lib/ufeel_cpp.lib cpp/windows/ufeel_wrapper.dll csharp/lib/UFeel.Core.dll csharp/windows/ufeel_wrapper.dll; do
+            [[ -e package/release/adapters/$path ]] || { echo "::error::the Windows build has no adapters/$path"; exit 1; }
+          done
           UFEEL_PACKAGE_DIR="$(cygpath -w "$package")" dotnet test tests/unit/csharp/UFeel.Core.Tests --configuration Release
 
-      - name: Archive the package folder
-        run: tar -cf windows.tar -C package/release windows
+      - name: Archive the package and adapter folders
+        run: |
+          tar -cf windows.tar -C package/release windows
+          tar -cf windows-adapters.tar -C package/release adapters/cpp/windows adapters/csharp/windows
 
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:
           name: windows-package
           path: windows.tar
+          if-no-files-found: error
+
+      - name: Upload adapters
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-adapters
+          path: windows-adapters.tar
           if-no-files-found: error
 
   archives:
@@ -199,8 +213,10 @@ jobs:
           read -ra adapters <<<"$ADAPTERS"
           root="ufeel-$TAG"
           mkdir -p "staging/$root" dist
-          for part in "${platforms[@]}" adapters; do
-            tar -xf "parts/$part.tar" -C "staging/$root"
+          tar -xf parts/adapters.tar -C "staging/$root"
+          for platform in "${platforms[@]}"; do
+            tar -xf "parts/$platform.tar" -C "staging/$root"
+            [[ "$platform" == linux ]] || tar -xf "parts/$platform-adapters.tar" -C "staging/$root"
           done
           cd staging
           combined="$(IFS=-; printf '%s' "${platforms[*]}")"
@@ -211,7 +227,7 @@ jobs:
           done
           zip -qr -X "../dist/$root-$combined-$ARCH.zip" "${packages[@]}"
           for adapter in "${adapters[@]}"; do
-            zip -qr -X "../dist/$root-adapter-$adapter.zip" "$root/adapters/$adapter"
+            zip -qr -X "../dist/$root-adapter-$adapter-$ARCH.zip" "$root/adapters/$adapter"
           done
           cd ../dist
           contains() { grep -qx "$2" < <(unzip -Z1 "$1") || { echo "::error::$1 has no $2"; exit 1; }; }
@@ -224,8 +240,16 @@ jobs:
             only "$root-$platform-$ARCH.zip" "$root/$platform/.*"
           done
           for adapter in "${adapters[@]}"; do
-            contains "$root-adapter-$adapter.zip" "$root/adapters/$adapter/[^/]*/README\.md"
-            only "$root-adapter-$adapter.zip" "$root/adapters/$adapter/.*"
+            archive="$root-adapter-$adapter-$ARCH.zip"
+            contains "$archive" "$root/adapters/$adapter/[^/]*/README\.md"
+            only "$archive" "$root/adapters/$adapter/.*"
+            for platform in "${platforms[@]}"; do
+              contains "$archive" "$root/adapters/$adapter/$platform/include/ufeel\.h"
+            done
+          done
+          contains "$root-adapter-csharp-$ARCH.zip" "$root/adapters/csharp/lib/UFeel\.Core\.dll"
+          for platform in "${platforms[@]}"; do
+            contains "$root-adapter-cpp-$ARCH.zip" "$root/adapters/cpp/$platform/lib/\(lib\)\?ufeel_cpp\.\(a\|lib\)"
           done
           sha256sum -- * > SHA256SUMS
 
