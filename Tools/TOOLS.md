@@ -33,5 +33,5 @@
 
   - Runs the given jobs in order, `lint build` by default.
   - `lint` and `build` run as a pull request to `main`. act has no Windows runner, so `build` runs the Linux job only.
-  - `release` runs the Linux package job as a push to `release`: it checks `VERSION` and the changelog, builds, tests the moved package and leaves it as `linux.tar` in `ufeel-act/`. It never creates a tag or a release.
+  - `release` runs the Linux package job as a push to `release`: it checks `VERSION` and the changelog, builds, tests the moved package and leaves it as `linux.tar`, with the adapters as `adapters.tar`, in `ufeel-act/`. It never creates a tag or a release.
   - Afterwards it runs `./build.sh clean` and gives the copy back to your user.

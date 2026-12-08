@@ -29,12 +29,21 @@ The current version is stored in the [`VERSION`](VERSION) file, without the `v` 
 1. Set `VERSION` to the new version on `main`, for example `0.2.0` or `0.2.0-alpha.1`, and add its `## [<VERSION>]` section to the [changelog](CHANGELOG.md).
 2. Push that commit to the `release` branch.
 
-The [release workflow](.github/workflows/release.yml) then builds the Linux and Windows packages, moves each one and tests it with the C# adapter tests, creates the annotated tag `v<VERSION>` on the pushed commit and publishes a GitHub release with:
+The [release workflow](.github/workflows/release.yml) then builds the Linux and Windows packages and the adapters, moves each package and tests it with the C# adapter tests, creates the annotated tag `v<VERSION>` on the pushed commit and publishes a GitHub release with:
 
-- `ufeel-v<VERSION>.zip`, a `ufeel-v<VERSION>/` folder holding the `linux/` and `windows/` packages
-- `ufeel-v<VERSION>-debug.zip`, their debug info in `linux/.debug/` and `windows/.debug/`
-- `SHA256SUMS`
+| Archive | Content of `ufeel-v<VERSION>/` |
+| --- | --- |
+| `ufeel-v<VERSION>-cross-platform.zip` | `linux/` and `windows/` packages |
+| `ufeel-v<VERSION>-cross-platform-debug.zip` | their debug info in `linux/.debug/` and `windows/.debug/` |
+| `ufeel-v<VERSION>-linux.zip` | `linux/` package |
+| `ufeel-v<VERSION>-linux-debug.zip` | its debug info in `linux/.debug/` |
+| `ufeel-v<VERSION>-windows.zip` | `windows/` package |
+| `ufeel-v<VERSION>-windows-debug.zip` | its debug info in `windows/.debug/` |
+| `ufeel-v<VERSION>-adapter-csharp.zip` | `adapters/csharp/UFeel.Core/` |
+| `ufeel-v<VERSION>-adapter-cpp.zip` | `adapters/cpp/UFeel/` |
+
+and `SHA256SUMS`. Every archive holds the same `ufeel-v<VERSION>/` folder, like `package/release`: extracted in the same place, a debug archive completes its package and an adapter finds the package of its platform next to `adapters/`.
 
 A version with a pre-release identifier (`-alpha.1`, `-rc.1`, ...) is published as a pre-release. Nothing is published if `VERSION` is invalid, has no changelog section or already has a tag, or if a package fails.
 
-To check a release without publishing it, run the workflow manually from the Actions tab on any branch: it builds and tests both packages and keeps them as artifacts.
+To check a release without publishing it, run the workflow manually from the Actions tab on any branch: it builds and tests both packages and keeps the archives as artifacts.

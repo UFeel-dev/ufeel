@@ -83,27 +83,32 @@ jobs:
         uses: ./.github/actions/ci-run
         with:
           image: ${{ steps.toolchain.outputs.image }}
-          command: all
+          command: all --adapter cpp --adapter csharp
 
       - name: Test the moved package on a clean Ubuntu
         run: |
-          package="$RUNNER_TEMP/package-check/linux"
-          mkdir -p "$(dirname "$package")"
-          cp -a package/release/linux "$package"
+          release="$RUNNER_TEMP/package-check"
+          mkdir -p "$release"
+          cp -a package/release/linux package/release/adapters "$release"
           for path in libufeel_wrapper.so include/ufeel.h models dependencies LICENSE THIRD_PARTY_NOTICES.md licenses .debug; do
-            [[ -e "$package/$path" ]] || { echo "::error::the Linux package has no $path"; exit 1; }
+            [[ -e "$release/linux/$path" ]] || { echo "::error::the Linux package has no $path"; exit 1; }
+          done
+          for path in cpp/UFeel/CMakeLists.txt csharp/UFeel.Core/UFeel.Core.asmdef; do
+            [[ -e "$release/adapters/$path" ]] || { echo "::error::the adapters have no $path"; exit 1; }
           done
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/mnt" \
-            -v "$package:/package" \
+            -v "$release/linux:/package" \
             -e UFEEL_PACKAGE_DIR=/package \
             -e DEBIAN_FRONTEND=noninteractive \
             -w /mnt \
             mcr.microsoft.com/dotnet/sdk@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff \
             bash -c 'apt-get update -qq && apt-get install -y -qq libasound2t64 libpulse0 && dotnet test tests/unit/csharp/UFeel.Core.Tests --configuration Release'
 
-      - name: Archive the package folder
-        run: tar -cf linux.tar -C package/release linux
+      - name: Archive the package and adapters folders
+        run: |
+          tar -cf linux.tar -C package/release linux
+          tar -cf adapters.tar -C package/release adapters
 
       - name: Upload package
         if: ${{ !env.ACT }}
@@ -111,6 +116,14 @@ jobs:
         with:
           name: linux-package
           path: linux.tar
+          if-no-files-found: error
+
+      - name: Upload adapters
+        if: ${{ !env.ACT }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: adapters
+          path: adapters.tar
           if-no-files-found: error
 
   windows:
@@ -176,21 +189,49 @@ jobs:
       - name: Build the archives
         env:
           TAG: ${{ needs.version.outputs.tag }}
+          PLATFORMS: linux windows
+          ADAPTERS: cpp csharp
         run: |
+          read -ra platforms <<<"$PLATFORMS"
+          read -ra adapters <<<"$ADAPTERS"
           root="ufeel-$TAG"
           mkdir -p "staging/$root" dist
-          for platform in linux windows; do
-            tar -xf "parts/$platform.tar" -C "staging/$root"
+          for part in "${platforms[@]}" adapters; do
+            tar -xf "parts/$part.tar" -C "staging/$root"
           done
           cd staging
-          zip -qr -X "../dist/$root.zip" "$root" -x "$root/*/.debug/*"
-          zip -qr -X "../dist/$root-debug.zip" "$root/linux/.debug" "$root/windows/.debug"
-          cd ../dist
-          for platform in linux windows; do
-            unzip -l "$root.zip" | grep -q " $root/$platform/include/ufeel.h$" ||
-              { echo "::error::$root.zip has no $platform package"; exit 1; }
+          packages=()
+          symbols=()
+          for platform in "${platforms[@]}"; do
+            packages+=("$root/$platform")
+            symbols+=("$root/$platform/.debug")
+            zip -qr -X "../dist/$root-$platform.zip" "$root/$platform" -x "$root/*/.debug/*"
+            zip -qr -X "../dist/$root-$platform-debug.zip" "$root/$platform/.debug"
           done
-          ! unzip -l "$root.zip" | grep -q '/\.debug/' || { echo "::error::$root.zip holds debug info"; exit 1; }
+          zip -qr -X "../dist/$root-cross-platform.zip" "${packages[@]}" -x "$root/*/.debug/*"
+          zip -qr -X "../dist/$root-cross-platform-debug.zip" "${symbols[@]}"
+          for adapter in "${adapters[@]}"; do
+            zip -qr -X "../dist/$root-adapter-$adapter.zip" "$root/adapters/$adapter"
+          done
+          cd ../dist
+          contains() { grep -qx "$2" < <(unzip -Z1 "$1") || { echo "::error::$1 has no $2"; exit 1; }; }
+          only() { ! grep -qvx "$2" < <(unzip -Z1 "$1") || { echo "::error::$1 holds files outside $2"; exit 1; }; }
+          lacks() { ! grep -q "$2" < <(unzip -Z1 "$1") || { echo "::error::$1 holds $2"; exit 1; }; }
+          for platform in "${platforms[@]}"; do
+            contains "$root-$platform.zip" "$root/$platform/include/ufeel\.h"
+            only "$root-$platform.zip" "$root/$platform/.*"
+            lacks "$root-$platform.zip" '/\.debug/'
+            contains "$root-$platform-debug.zip" "$root/$platform/\.debug/.\+"
+            only "$root-$platform-debug.zip" "$root/$platform/\.debug/.*"
+            contains "$root-cross-platform.zip" "$root/$platform/include/ufeel\.h"
+            contains "$root-cross-platform-debug.zip" "$root/$platform/\.debug/.\+"
+          done
+          lacks "$root-cross-platform.zip" '/\.debug/'
+          only "$root-cross-platform-debug.zip" "$root/[^/]*/\.debug/.*"
+          for adapter in "${adapters[@]}"; do
+            contains "$root-adapter-$adapter.zip" "$root/adapters/$adapter/[^/]*/README\.md"
+            only "$root-adapter-$adapter.zip" "$root/adapters/$adapter/.*"
+          done
           sha256sum -- * > SHA256SUMS
 
       - name: Upload the archives
