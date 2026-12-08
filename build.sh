@@ -91,7 +91,7 @@ Options:
   --feature FEATURE       Build only this feature (repeatable)
   --without FEATURE       Disable this feature (repeatable)
   --all-features          Enable every feature
-  --adapter ADAPTER       Also package this language adapter (repeatable)
+  --adapter ADAPTER       Also package this language adapter in package/<config>/adapters (repeatable)
   --speech-language LANG  Package only this speech model language, e.g. fr or en-us (repeatable)
   --video PATH            test-harness: play this MJPEG .avi or image sequence instead of the camera
   -h, --help              Show this help
@@ -467,9 +467,12 @@ package()
 {
     local directory="${1:-$(build_dir "$configuration")}"
     local destination="${2:-$(package_dir "$configuration")}"
+    local release_directory
+    release_directory="$(dirname "$destination")"
     require_built "$directory"
-    remove_generated "$destination"
+    remove_generated "$destination" "$release_directory/adapters"
     run cmake --install "$directory" --prefix "$destination"
+    run cmake --install "$directory" --prefix "$release_directory" --component adapters
 }
 
 update_package()

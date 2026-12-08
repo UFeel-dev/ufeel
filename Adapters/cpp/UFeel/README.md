@@ -4,14 +4,14 @@ C++20 binding for `libufeel_wrapper`, with the same components as the [C# adapte
 
 ## Install
 
-`./build.sh all --adapter cpp` packages this folder as `adapters/cpp/UFeel`. In CMake:
+`./build.sh all --adapter cpp` packages this folder as `package/release/adapters/cpp/UFeel`, next to the platform packages, as in the `ufeel-v<VERSION>` folder of the release archives. In CMake:
 
 ```cmake
-add_subdirectory(path/to/package/adapters/cpp/UFeel ufeel)
+add_subdirectory(path/to/release/adapters/cpp/UFeel ufeel)
 target_link_libraries(my_app PRIVATE ufeel::ufeel)
 ```
 
-`ufeel::ufeel` brings the headers and `libufeel_wrapper`. Outside the package, set `UFEEL_PACKAGE_DIR` to the package root. At runtime, `libufeel_wrapper.so` must be loadable, with `dependencies/` next to it. On Windows, `ufeel_wrapper.dll` and the DLLs next to it must be in the executable directory or on `PATH`.
+`ufeel::ufeel` brings the headers and `libufeel_wrapper` of the package of the platform next to `adapters/` (`linux/`, `windows/` or `macos/`). Elsewhere, set `UFEEL_PACKAGE_DIR` to the package root. At runtime, `libufeel_wrapper.so` must be loadable, with `dependencies/` next to it. On Windows, `ufeel_wrapper.dll` and the DLLs next to it must be in the executable directory or on `PATH`.
 
 ## Use
 
@@ -19,7 +19,8 @@ target_link_libraries(my_app PRIVATE ufeel::ufeel)
 #include "ufeel/UFeel.hpp"
 
 ufeel::setLogHandler([](ufeel::LogLevel level, std::string_view message) { /* any thread */ }); // empty: stderr
-const auto layout = ufeel::PackageLayout::fromRoot(packageDirectory, ufeel::SpeechLanguage::English);
+const auto layout = ufeel::PackageLayout::fromRelease(releaseDirectory, ufeel::SpeechLanguage::English);
+// or ufeel::PackageLayout::fromRoot(packageDirectory) for one package
 ufeel::Processor processor(layout); // camera 0, throws with the reason
 // or ufeel::FrameSource::videoFile("demo.avi"), ufeel::FrameSource::external() with session.submitFrame(frame)
 const auto eyeTrackingProfiles = ufeel::EyeTrackingCalibrationProfileStore::createDefault();
@@ -67,7 +68,7 @@ const bool profileRemoved = emotionProfiles.remove(); // false when a profile fi
 | `EyeTrackingCalibration` | Guided eye-tracking calibration through an `EyeTrackingCalibrationPresenter`, advanced by `update()`. |
 | `EmotionCalibration` | Guided per-player emotion calibration through an `EmotionCalibrationPresenter`, advanced by `update()`. |
 | `EyeTrackingCalibrationProfileStore`, `EmotionCalibrationProfileStore` | Calibration profile files, shared with the C# adapter. |
-| `PackageLayout` | Model paths and speech language of a package. |
+| `PackageLayout` | Model paths and speech language of a package, or of the package of the platform in a release folder. |
 | `RuleSet` | Condition to action rules, evaluated on the main thread. |
 | `ufeel::text` | Display strings for results. |
 

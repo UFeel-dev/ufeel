@@ -159,7 +159,7 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
 
 ## Use the package
 
-`./build.sh all` installs the package in `package/release/linux` or `package/release/windows`, after the platform it runs on. Building on both from the same clone gives both folders side by side, like the release archive. Each folder is self-contained: move or copy it into another project, it does not depend on this repository or on the other folder. Below, `path/to/package` is that folder.
+`./build.sh all` installs the package in `package/release/linux` or `package/release/windows`, after the platform it runs on. Building on both from the same clone gives both folders side by side, like the release archives. Each folder is self-contained: move or copy it into another project, it does not depend on this repository or on the other folder. Below, `path/to/package` is that folder.
 
 It holds `include/ufeel.h` (the C API), `models/`, the licenses (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`), the debug info in `.debug/`, and the library:
 
@@ -169,22 +169,17 @@ It holds `include/ufeel.h` (the C API), `models/`, the licenses (`LICENSE`, `THI
 Keep these files together. Then, depending on your language:
 
 - **C**: include `include/ufeel.h`, link `libufeel_wrapper.so` or `lib/ufeel_wrapper.lib`, and pass the `models/` directory and a speech model from `models/SpeechToText/` to `ufeel_create()`.
-- **C++**: build the package with `./build.sh all --adapter cpp`, then in your CMake project:
+- **C++**: build the package with `./build.sh all --adapter cpp`, which installs the adapter in `package/release/adapters/cpp/UFeel`. The adapter uses the package of its platform next to `adapters/` (`linux/`, `windows/` or `macos/`), here or in a release folder. In your CMake project:
 
   ```cmake
-  add_subdirectory(path/to/package/adapters/cpp/UFeel ufeel)
+  add_subdirectory(path/to/release/adapters/cpp/UFeel ufeel)
   target_link_libraries(my_app PRIVATE ufeel::ufeel)
   ```
 
   On Windows, copy the package DLLs next to your executable. See the [C++ adapter](Adapters/cpp/UFeel/README.md).
-- **C#**: build the package with `./build.sh all --adapter csharp`, add `adapters/csharp/UFeel.Core` to your project sources (`<Compile Include="path/to/package/adapters/csharp/UFeel.Core/**/*.cs" />`), and load the library by its full path:
+- **C#**: build the package with `./build.sh all --adapter csharp`, which installs the adapter in `package/release/adapters/csharp/UFeel.Core`, and add it to your project sources (`<Compile Include="path/to/release/adapters/csharp/UFeel.Core/**/*.cs" />`). `UFeelPackageLayout.FromRelease("path/to/release")` picks the package of the platform and loads its library. See the [C# adapter](Adapters/csharp/UFeel.Core/README.md), which also covers Unity.
 
-  ```csharp
-  NativeLibrary.SetDllImportResolver(typeof(UFeelProcessor).Assembly,
-      (name, _, _) => name == "ufeel_wrapper" ? NativeLibrary.Load(wrapperPath) : IntPtr.Zero);
-  ```
-
-  See the [C# adapter](Adapters/csharp/UFeel.Core/README.md), which also covers Unity.
+Here `path/to/release` is `package/release` or the `ufeel-v<VERSION>` folder of the release archives.
 
 ## Build and Test
 

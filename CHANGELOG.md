@@ -12,13 +12,16 @@
 - In the C# adapter: `UFeelSession.TryDequeueSpeechUtterance` returns the utterance events heard while speech-to-text is enabled, with `SetSpeechEndpointerAsync` and `IsSpeechWordKnownAsync`. `UFeelProcessor` has `PollSpeechUtterance`, `SetSpeechEndpointer` and `IsSpeechWordKnown`.
 - `ufeel_speech_eval` replays WAV clips through the recognizer and prints the utterances as JSON lines (see [Tools](Tools/TOOLS.md)).
 - The C# test harness logs the utterances with each word's confidence, and names the vocabulary words missing from the speech model.
+- `UFeelPackageLayout.FromRelease` / `PackageLayout::fromRelease` use the package of the platform (`linux/`, `windows/` or `macos/`) in a release folder or in `package/release`.
+- `UFeelPackageLayout.FromRoot` and `FromRelease` load the package library by its full path, so C# hosts no longer set a `DllImport` resolver.
 
 ### Changed
 
 - `ufeel_set_speech_vocabulary()` no longer restarts the microphone capture.
 - Vosk results are parsed as JSON, so a recognized text with escaped characters is no longer cut.
 - The bundled speech models end an utterance after 0.2 s of silence (0.45 s or 0.7 s when unsure of the last words) instead of 0.5 s to 2 s. The library then waits for the endpointer's end silence, 0.5 s by default, and joins the speech that resumes before it.
-- The package is installed in `package/release/linux` or `package/release/windows`, after the platform it is built on. Releases publish one `ufeel-v<VERSION>.zip` archive holding both, and one `-debug` archive.
+- The package is installed in `package/release/linux` or `package/release/windows`, after the platform it is built on. `--adapter` installs the adapters next to them in `package/release/adapters`, and the C++ adapter uses the package of its platform there without `UFEEL_PACKAGE_DIR`.
+- Releases publish one archive per platform (`ufeel-v<VERSION>-linux.zip`, `-windows.zip`), one holding every platform (`-cross-platform.zip`), the debug info of each (`-debug.zip`) and one archive per adapter (`-adapter-cpp.zip`, `-adapter-csharp.zip`). They all extract into the same `ufeel-v<VERSION>/` folder.
 
 ## [2.2.0]
 

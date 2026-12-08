@@ -85,6 +85,31 @@ TEST(
 }
 
 TEST(
+    PackageLayoutTest, FromReleaseUsesThePackageOfThisPlatform
+)
+{
+    const TemporaryDirectory release;
+    for (const auto* platform : {"linux", "windows", "macos"})
+    {
+        std::filesystem::create_directories(release.path() / platform / "models");
+    }
+#ifdef _WIN32
+    const auto expected = release.path() / "windows";
+#else
+#ifdef __APPLE__
+    const auto expected = release.path() / "macos";
+#else
+    const auto expected = release.path() / "linux";
+#endif
+#endif
+
+    const auto layout = ufeel::PackageLayout::fromRelease(release.path());
+
+    EXPECT_EQ(layout.rootDirectory, expected);
+    EXPECT_EQ(layout.modelDirectory, expected / "models");
+}
+
+TEST(
     PackageLayoutTest, RejectsMissingPackages
 )
 {
@@ -95,4 +120,5 @@ TEST(
         std::filesystem::filesystem_error
     );
     EXPECT_THROW(static_cast<void>(ufeel::PackageLayout::fromRoot("")), std::invalid_argument);
+    EXPECT_THROW(static_cast<void>(ufeel::PackageLayout::fromRelease("")), std::invalid_argument);
 }

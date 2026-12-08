@@ -1,8 +1,15 @@
 cmake_minimum_required(VERSION 3.20)
 
 if(NOT TARGET ufeel_wrapper)
-    set(UFEEL_PACKAGE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../.." CACHE PATH
-        "UFeel package root, holding the ufeel_wrapper library and include/ufeel.h")
+    if(WIN32)
+        set(ufeel_platform windows)
+    elseif(APPLE)
+        set(ufeel_platform macos)
+    else()
+        set(ufeel_platform linux)
+    endif()
+    set(UFEEL_PACKAGE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../${ufeel_platform}" CACHE PATH
+        "UFeel package of this platform, next to the adapters/ folder of a release or of package/release")
 
     cmake_path(ABSOLUTE_PATH UFEEL_PACKAGE_DIR NORMALIZE OUTPUT_VARIABLE ufeel_package_dir)
     set(ufeel_wrapper_name
@@ -11,8 +18,9 @@ if(NOT TARGET ufeel_wrapper)
     if(NOT EXISTS "${ufeel_package_dir}/${ufeel_wrapper_name}" OR
        NOT EXISTS "${ufeel_package_dir}/include/ufeel.h")
         message(FATAL_ERROR
-            "No UFeel package in '${ufeel_package_dir}': set UFEEL_PACKAGE_DIR to the directory "
-            "holding ${ufeel_wrapper_name} and include/ufeel.h")
+            "No UFeel package in '${ufeel_package_dir}': put adapters/ next to the ${ufeel_platform}/ "
+            "package, or set UFEEL_PACKAGE_DIR to the directory holding ${ufeel_wrapper_name} and "
+            "include/ufeel.h")
     endif()
 
     add_library(ufeel_wrapper SHARED IMPORTED GLOBAL)
