@@ -1,6 +1,7 @@
 #include "Emotions/EmotionCalibrationModel.hpp"
 
 #include "Utils/ProfileFile.hpp"
+#include "Utils/Utf8Path.hpp"
 #include "opencv2/core.hpp"
 #include "opencv2/core/base.hpp"
 #include "opencv2/core/hal/interface.h"
@@ -391,7 +392,7 @@ auto EmotionCalibrationModel::save(
         return false;
     }
 
-    return writeProfileFile(path, [this](std::ostream& output) -> void {
+    return writeProfileFile(pathFromUtf8(path), [this](std::ostream& output) -> void {
         output.precision(std::numeric_limits<double>::max_digits10);
         output << PROFILE_SIGNATURE << ' ' << PROFILE_VERSION << ' ' << weights_.rows << ' '
                << weights_.cols << '\n'
@@ -424,7 +425,7 @@ auto EmotionCalibrationModel::load(
         return false;
     }
 
-    return readProfileFile(path, [&](std::istream& input) -> bool {
+    return readProfileFile(pathFromUtf8(path), [&](std::istream& input) -> bool {
         std::string signature;
         std::uint32_t version = 0;
         std::size_t rowCount = 0;

@@ -5,7 +5,10 @@
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
+#include "Utils/CameraList.hpp"
 #include "Utils/FrameSource.hpp"
+#include "Utils/Log.hpp"
 #include "internal/ErrorHandling.hpp"
 #include "internal/FrameConversion.hpp"
 #include "internal/UFeelProcessor.hpp"
@@ -19,17 +22,20 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <limits>
 #include <memory>
 #include <new>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using ufeel::internal::convertFrame;
 using ufeel::internal::FrameCopyPolicy;
 using ufeel::internal::guarded;
 using ufeel::internal::guardedVoid;
+using ufeel::internal::logFailure;
 using ufeel::internal::toUFeelStatus;
 
 namespace
@@ -76,6 +82,34 @@ public:
         return processor_.setSpeechClearDelay(delay);
     }
 
+    auto setSpeechModel(
+        const std::string& modelPath
+    ) -> DataProcessorStatus override
+    {
+        return processor_.setSpeechModel(modelPath);
+    }
+
+    auto setSpeechEndpointer(
+        const SpeechEndpointer& endpointer
+    ) -> DataProcessorStatus override
+    {
+        return processor_.setSpeechEndpointer(endpointer);
+    }
+
+    auto pollSpeechUtterance(
+        std::optional<SpeechUtterance>& utterance
+    ) -> DataProcessorStatus override
+    {
+        return processor_.pollSpeechUtterance(utterance);
+    }
+
+    auto isSpeechWordKnown(
+        const std::string& word, bool& known
+    ) const -> DataProcessorStatus override
+    {
+        return processor_.isSpeechWordKnown(word, known);
+    }
+
     auto update(
         std::uint32_t detectionType
     ) -> DataProcessorStatus override
@@ -95,6 +129,18 @@ public:
     ) -> DataProcessorStatus override
     {
         return processor_.updateFromCurrentFrame(detectionType);
+    }
+
+    [[nodiscard]] auto cameras() const -> std::vector<CameraInfo> override
+    {
+        return processor_.cameras();
+    }
+
+    auto selectCamera(
+        const std::string& id, int width, int height, CameraFormat format
+    ) -> DataProcessorStatus override
+    {
+        return processor_.selectCamera(id, width, height, format);
     }
 
     auto updateFrame() -> DataProcessorStatus override
@@ -216,6 +262,18 @@ public:
         return processor_.getHeartRate();
     }
 
+    auto setHeartRatePairingCode(
+        const std::string& code
+    ) -> DataProcessorStatus override
+    {
+        return processor_.setHeartRatePairingCode(code);
+    }
+
+    [[nodiscard]] auto getHeartRateVariability() const -> std::optional<double> override
+    {
+        return processor_.getHeartRateVariability();
+    }
+
     void beginEyeTrackingCalibration() override
     {
         processor_.beginEyeTrackingCalibration();
@@ -243,6 +301,18 @@ public:
     ) override
     {
         processor_.setEyeTrackingHeadWeight(weight);
+    }
+
+    [[nodiscard]] auto correctEyeTrackingDrift(
+        float x, float y
+    ) -> bool override
+    {
+        return processor_.correctEyeTrackingDrift(x, y);
+    }
+
+    void resetEyeTrackingDriftCorrection() override
+    {
+        processor_.resetEyeTrackingDriftCorrection();
     }
 
     [[nodiscard]] auto getEyeTrackingCalibrationProgress() const
@@ -375,7 +445,7 @@ auto tightFrameLayout(
 }
 
 auto toFrameSource(
-    const UFeelFrameSource* source
+    const UFeelFrameSource* source, std::string_view& error
 ) -> std::optional<FrameSource>
 {
     if (source == nullptr)
@@ -388,12 +458,14 @@ auto toFrameSource(
     case UFEEL_FRAME_SOURCE_CAMERA:
         if (source->cameraIndex < 0)
         {
+            error = "The camera index is negative";
             return std::nullopt;
         }
         return FrameSource{.kind = FrameSourceKind::Camera, .cameraIndex = source->cameraIndex};
     case UFEEL_FRAME_SOURCE_VIDEO_FILE:
         if (source->utf8VideoPath == nullptr || source->utf8VideoPath[0] == '\0')
         {
+            error = "The video path is empty";
             return std::nullopt;
         }
         return FrameSource{
@@ -404,8 +476,57 @@ auto toFrameSource(
     case UFEEL_FRAME_SOURCE_EXTERNAL:
         return FrameSource{.kind = FrameSourceKind::External};
     default:
+        error = "Unknown frame source kind";
         return std::nullopt;
     }
+}
+
+auto createError() -> std::string&
+{
+    thread_local std::string error;
+    return error;
+}
+
+auto failCreate(
+    std::string_view reason
+) noexcept -> UFeelProcessor*
+{
+    logFailure("ufeel_create", reason);
+    try
+    {
+        createError().assign(reason);
+    }
+    catch (const std::bad_alloc&)
+    {
+        createError().clear();
+    }
+    return nullptr;
+}
+
+auto createProcessor(
+    const char* utf8ModelDirectory,
+    const char* utf8SpeechModelPath,
+    const UFeelFrameSource* frameSource
+) -> UFeelProcessor*
+{
+    if (utf8ModelDirectory == nullptr || utf8ModelDirectory[0] == '\0')
+    {
+        return failCreate("The model directory is empty");
+    }
+
+    std::string_view error;
+    const auto source = toFrameSource(frameSource, error);
+    if (!source)
+    {
+        return failCreate(error);
+    }
+
+    auto* processor = new (std::nothrow) UFeelProcessor(
+        utf8ModelDirectory,
+        utf8SpeechModelPath != nullptr ? utf8SpeechModelPath : std::string(),
+        *source
+    );
+    return processor != nullptr ? processor : failCreate("Out of memory");
 }
 
 } // namespace
@@ -417,33 +538,48 @@ auto ufeel_get_version() -> const char*
     return UFEEL_VERSION;
 }
 
+void ufeel_set_log_callback(
+    UFeelLogCallback callback, void* userData
+)
+{
+    guardedVoid("ufeel_set_log_callback", [callback, userData] -> void {
+        if (callback == nullptr)
+        {
+            setLogHandler(nullptr);
+            return;
+        }
+
+        setLogHandler([callback, userData](LogLevel level, std::string_view message) -> void {
+            const std::string text(message);
+            callback(static_cast<int32_t>(level), text.c_str(), userData);
+        });
+    });
+}
+
 auto ufeel_create(
     const char* utf8ModelDirectory,
     const char* utf8SpeechModelPath,
     const UFeelFrameSource* frameSource
 ) -> UFeelProcessor*
 {
-    if (utf8ModelDirectory == nullptr || utf8ModelDirectory[0] == '\0')
+    createError().clear();
+    try
     {
-        return nullptr;
+        return createProcessor(utf8ModelDirectory, utf8SpeechModelPath, frameSource);
     }
+    catch (const std::exception& exception)
+    {
+        return failCreate(exception.what());
+    }
+    catch (...)
+    {
+        return failCreate("unknown exception");
+    }
+}
 
-    return guarded(
-        "ufeel_create",
-        static_cast<UFeelProcessor*>(nullptr),
-        [utf8ModelDirectory, utf8SpeechModelPath, frameSource] -> UFeelProcessor* {
-            const auto source = toFrameSource(frameSource);
-            if (!source)
-            {
-                return nullptr;
-            }
-            return new (std::nothrow) UFeelProcessor(
-                utf8ModelDirectory,
-                utf8SpeechModelPath != nullptr ? utf8SpeechModelPath : std::string(),
-                *source
-            );
-        }
-    );
+auto ufeel_get_create_error() -> const char*
+{
+    return createError().c_str();
 }
 
 auto ufeel_get_supported_features(

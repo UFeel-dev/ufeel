@@ -210,6 +210,36 @@ auto ufeel_set_eye_tracking_head_weight(
     );
 }
 
+auto ufeel_correct_eye_tracking_drift(
+    UFeelProcessor* processor, float screenX, float screenY
+) -> int32_t
+{
+    return guardedFeature<EyeTracking>(
+        "ufeel_correct_eye_tracking_drift",
+        processor,
+        std::isfinite(screenX) && std::isfinite(screenY) && screenX >= 0.0F && screenX <= 1.0F &&
+            screenY >= 0.0F && screenY <= 1.0F,
+        [screenX, screenY](ProcessorBackend& backend) -> int32_t {
+            return backend.correctEyeTrackingDrift(screenX, screenY) ? UFEEL_STATUS_OK
+                                                                     : UFEEL_STATUS_INVALID_STATE;
+        }
+    );
+}
+
+auto ufeel_reset_eye_tracking_drift_correction(
+    UFeelProcessor* processor
+) -> int32_t
+{
+    return guardedFeature<EyeTracking>(
+        "ufeel_reset_eye_tracking_drift_correction",
+        processor,
+        [](ProcessorBackend& backend) -> int32_t {
+            backend.resetEyeTrackingDriftCorrection();
+            return UFEEL_STATUS_OK;
+        }
+    );
+}
+
 auto ufeel_get_eye_tracking_result(
     UFeelProcessor* processor, UFeelEyeTrackingResult* result
 ) -> int32_t

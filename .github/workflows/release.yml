@@ -3,6 +3,7 @@ name: Release
 on:
   push:
     branches: [release]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,16 +13,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Release
+  version:
+    name: Version
     runs-on: ubuntu-22.04
+
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          lfs: false
-          submodules: recursive
 
       - name: Read version
         id: version
@@ -31,13 +33,20 @@ jobs:
             echo "::error file=VERSION::'$version' is not a MAJOR.MINOR.PATCH[-PRERELEASE] version"
             exit 1
           fi
+          if ! grep -qF "## [$version]" CHANGELOG.md; then
+            echo "::error file=CHANGELOG.md::CHANGELOG.md has no '## [$version]' section"
+            exit 1
+          fi
           tag="v$version"
           status=0
           git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || status=$?
           case "$status" in
             0)
-              echo "::error file=VERSION::tag $tag already exists, bump VERSION"
-              exit 1
+              if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+                echo "::error file=VERSION::tag $tag already exists, bump VERSION"
+                exit 1
+              fi
+              echo "::notice file=VERSION::tag $tag already exists, the dry run builds the packages anyway"
               ;;
             2) ;;
             *)
@@ -50,47 +59,229 @@ jobs:
           {
             echo "tag=$tag"
             echo "prerelease=$prerelease"
-            echo "archive=ufeel-$tag-linux-x86_64.tar.gz"
-            echo "debug-archive=ufeel-$tag-linux-x86_64-debug.tar.gz"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Fetch third-party Git LFS files
-        uses: ./.github/actions/lfs-3rdparty
+  linux:
+    name: Linux package
+    needs: version
+    runs-on: ubuntu-22.04
 
-      - name: Build CI Docker image
-        uses: ./.github/actions/ci-image
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
 
-      - name: Restore submodule dependencies
-        uses: ./.github/actions/deps-cache
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
+        with:
+          target: ci-dotnet
 
-      - name: Build and package in Docker
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
+
+      - name: Build and package
+        uses: ./.github/actions/ci-run
+        with:
+          image: ${{ steps.toolchain.outputs.image }}
+          command: all --adapter cpp --adapter csharp
+
+      - name: Test the moved package on a clean Ubuntu
         run: |
+          release="$RUNNER_TEMP/package-check"
+          mkdir -p "$release"
+          cp -a package/release/linux package/release/adapters "$release"
+          for path in libufeel_wrapper.so include/ufeel.h models dependencies LICENSE THIRD_PARTY_NOTICES.md licenses .debug/libufeel_wrapper.so.debug; do
+            [[ -e "$release/linux/$path" ]] || { echo "::error::the Linux package has no $path"; exit 1; }
+          done
+          grep -q '\.debug_info' < <(readelf -S -W "$release/linux/.debug/libufeel_wrapper.so.debug") ||
+            { echo "::error::the Linux debug info has no DWARF"; exit 1; }
+          for path in cpp/UFeel/CMakeLists.txt cpp/linux/lib/libufeel_cpp.a cpp/linux/libufeel_wrapper.so csharp/UFeel.Core/UFeel.Core.asmdef csharp/lib/UFeel.Core.dll csharp/linux/libufeel_wrapper.so; do
+            [[ -e "$release/adapters/$path" ]] || { echo "::error::the adapters have no $path"; exit 1; }
+          done
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/mnt" \
+            -v "$release/linux:/package" \
+            -e UFEEL_PACKAGE_DIR=/package \
+            -e DEBIAN_FRONTEND=noninteractive \
             -w /mnt \
-            ufeeldocker:ci \
-            bash -lc './build.sh all'
+            mcr.microsoft.com/dotnet/sdk@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff \
+            bash -c 'apt-get update -qq && apt-get install -y -qq libasound2t64 libpulse0 && dotnet test tests/unit/csharp/UFeel.Core.Tests --configuration Release'
 
-      - name: Archive package
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-          ARCHIVE: ${{ steps.version.outputs.archive }}
-          DEBUG_ARCHIVE: ${{ steps.version.outputs.debug-archive }}
+      - name: Archive the package and adapters folders
         run: |
-          tar -czf "$ARCHIVE" -C package --exclude=release/.debug \
-            --transform "s|^release|ufeel-$TAG-linux-x86_64|" release
-          tar -czf "$DEBUG_ARCHIVE" -C package \
-            --transform "s|^release|ufeel-$TAG-linux-x86_64|" release/.debug
+          tar -cf linux.tar -C package/release linux
+          tar -cf adapters.tar -C package/release adapters
+
+      - name: Upload package
+        if: ${{ !env.ACT }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-package
+          path: linux.tar
+          if-no-files-found: error
+
+      - name: Upload adapters
+        if: ${{ !env.ACT }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: adapters
+          path: adapters.tar
+          if-no-files-found: error
+
+  windows:
+    name: Windows package
+    needs: version
+    runs-on: windows-2022
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
+
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
+
+      - name: Build and package
+        uses: ./.github/actions/ci-run
+        with:
+          image: ${{ steps.toolchain.outputs.image }}
+          command: all --adapter cpp --adapter csharp
+
+      - name: Test the moved package
+        run: |
+          package="$(cygpath -u "$RUNNER_TEMP")/package-check/windows"
+          mkdir -p "$(dirname "$package")"
+          cp -a package/release/windows "$package"
+          for path in ufeel_wrapper.dll lib/ufeel_wrapper.lib include/ufeel.h models LICENSE THIRD_PARTY_NOTICES.md licenses .debug/ufeel_wrapper.pdb; do
+            [[ -e "$package/$path" ]] || { echo "::error::the Windows package has no $path"; exit 1; }
+          done
+          for path in cpp/windows/lib/ufeel_cpp.lib cpp/windows/ufeel_wrapper.dll csharp/lib/UFeel.Core.dll csharp/windows/ufeel_wrapper.dll; do
+            [[ -e package/release/adapters/$path ]] || { echo "::error::the Windows build has no adapters/$path"; exit 1; }
+          done
+          UFEEL_PACKAGE_DIR="$(cygpath -w "$package")" dotnet test tests/unit/csharp/UFeel.Core.Tests --configuration Release
+
+      - name: Archive the package and adapter folders
+        run: |
+          tar -cf windows.tar -C package/release windows
+          tar -cf windows-adapters.tar -C package/release adapters/cpp/windows adapters/csharp/windows
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-package
+          path: windows.tar
+          if-no-files-found: error
+
+      - name: Upload adapters
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-adapters
+          path: windows-adapters.tar
+          if-no-files-found: error
+
+  archives:
+    name: Release archives
+    needs: [version, linux, windows]
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Download the package folders
+        uses: actions/download-artifact@v8
+        with:
+          path: parts
+          merge-multiple: true
+
+      - name: Build the archives
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          PLATFORMS: linux windows
+          ARCH: x86_64
+          ADAPTERS: cpp csharp
+        run: |
+          read -ra platforms <<<"$PLATFORMS"
+          read -ra adapters <<<"$ADAPTERS"
+          root="ufeel-$TAG"
+          mkdir -p "staging/$root" dist
+          tar -xf parts/adapters.tar -C "staging/$root"
+          for platform in "${platforms[@]}"; do
+            tar -xf "parts/$platform.tar" -C "staging/$root"
+            [[ "$platform" == linux ]] || tar -xf "parts/$platform-adapters.tar" -C "staging/$root"
+          done
+          cd staging
+          combined="$(IFS=-; printf '%s' "${platforms[*]}")"
+          packages=()
+          for platform in "${platforms[@]}"; do
+            packages+=("$root/$platform")
+            zip -qr -X "../dist/$root-$platform-$ARCH.zip" "$root/$platform"
+          done
+          zip -qr -X "../dist/$root-$combined-$ARCH.zip" "${packages[@]}"
+          for adapter in "${adapters[@]}"; do
+            zip -qr -X "../dist/$root-adapter-$adapter-$ARCH.zip" "$root/adapters/$adapter"
+          done
+          cd ../dist
+          contains() { grep -qx "$2" < <(unzip -Z1 "$1") || { echo "::error::$1 has no $2"; exit 1; }; }
+          only() { ! grep -qvx "$2" < <(unzip -Z1 "$1") || { echo "::error::$1 holds files outside $2"; exit 1; }; }
+          for platform in "${platforms[@]}"; do
+            for archive in "$root-$platform-$ARCH.zip" "$root-$combined-$ARCH.zip"; do
+              contains "$archive" "$root/$platform/include/ufeel\.h"
+              contains "$archive" "$root/$platform/\.debug/.\+"
+            done
+            only "$root-$platform-$ARCH.zip" "$root/$platform/.*"
+          done
+          for adapter in "${adapters[@]}"; do
+            archive="$root-adapter-$adapter-$ARCH.zip"
+            contains "$archive" "$root/adapters/$adapter/[^/]*/README\.md"
+            only "$archive" "$root/adapters/$adapter/.*"
+            for platform in "${platforms[@]}"; do
+              contains "$archive" "$root/adapters/$adapter/$platform/include/ufeel\.h"
+            done
+          done
+          contains "$root-adapter-csharp-$ARCH.zip" "$root/adapters/csharp/lib/UFeel\.Core\.dll"
+          for platform in "${platforms[@]}"; do
+            contains "$root-adapter-cpp-$ARCH.zip" "$root/adapters/cpp/$platform/lib/\(lib\)\?ufeel_cpp\.\(a\|lib\)"
+          done
+          sha256sum -- * > SHA256SUMS
+
+      - name: Upload the archives
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-archives
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: [version, archives]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download the archives
+        uses: actions/download-artifact@v8
+        with:
+          name: release-archives
+          path: dist
 
       - name: Publish release
-        if: ${{ !env.ACT }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ steps.version.outputs.tag }}
-          ARCHIVE: ${{ steps.version.outputs.archive }}
-          DEBUG_ARCHIVE: ${{ steps.version.outputs.debug-archive }}
-          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          TAG: ${{ needs.version.outputs.tag }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -98,7 +289,7 @@ jobs:
           git push origin "refs/tags/$TAG"
           options=(--verify-tag --title "$TAG" --generate-notes)
           [[ "$PRERELEASE" == true ]] && options+=(--prerelease)
-          if ! gh release create "$TAG" "$ARCHIVE" "$DEBUG_ARCHIVE" "${options[@]}"; then
+          if ! gh release create "$TAG" dist/* "${options[@]}"; then
             git push --delete origin "refs/tags/$TAG"
             exit 1
           fi

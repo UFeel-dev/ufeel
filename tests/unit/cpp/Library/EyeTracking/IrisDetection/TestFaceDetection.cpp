@@ -1,20 +1,28 @@
 #include "EyeTracking/IrisDetection/DetectionPostProcess.hpp"
 #include "EyeTracking/IrisDetection/FaceDetection.hpp"
 #include "opencv2/core.hpp"
+#include "opencv2/core/base.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/matx.hpp"
 #include "opencv2/core/types.hpp"
+#include "opencv2/imgcodecs.hpp"
+#include "opencv2/imgproc.hpp"
 
+#include <cmath>
 #include <gtest/gtest.h>
 #include <limits>
 #include <memory>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #ifndef MODEL_DIR_PATH
 #define MODEL_DIR_PATH ""
+#endif
+#ifndef RESOURCES_DIR_PATH
+#define RESOURCES_DIR_PATH ""
 #endif
 
 namespace
@@ -224,136 +232,101 @@ TEST_F(
 }
 
 TEST_F(
-    TestFaceDetection, ReturnsEmptyImageWhenOriginalImageIsEmpty
+    TestFaceDetection, ThrowsWhenRunningInferenceWithoutImage
 )
 {
-    auto const cropped = detector_->cropFrame(cv::Rect(10, 10, 100, 100));
-
-    EXPECT_TRUE(cropped.empty());
+    EXPECT_THROW(detector_->runInference(), std::runtime_error);
 }
 
 TEST_F(
-    TestFaceDetection, ReturnsEmptyImageForZeroWidthRoi
+    TestFaceDetection, FindsAnUprightSquareRegionAroundTheFace
 )
 {
-    auto const image = createImage();
+    auto const image =
+        cv::imread(std::string(RESOURCES_DIR_PATH) + "/astronaut.png", cv::IMREAD_COLOR);
+    ASSERT_FALSE(image.empty());
 
     detector_->loadImageToInput(image, 0);
+    detector_->runInference();
 
-    auto const cropped = detector_->cropFrame(cv::Rect(10, 10, 0, 100));
-
-    EXPECT_TRUE(cropped.empty());
+    auto const region = detector_->getFaceRegion();
+    ASSERT_FALSE(region.empty());
+    EXPECT_NEAR(region.center.x, 225.0F, 20.0F);
+    EXPECT_NEAR(region.center.y, 125.0F, 25.0F);
+    EXPECT_GT(region.size, 100.0F);
+    EXPECT_LT(region.size, 260.0F);
+    EXPECT_NEAR(region.angle, 0.0F, 0.15F);
+    EXPECT_EQ(detector_->getFaceRoi(), region.boundingRect());
 }
 
 TEST_F(
-    TestFaceDetection, ReturnsEmptyImageForZeroHeightRoi
+    TestFaceDetection, RotatesTheRegionWithTheFace
 )
 {
-    auto const image = createImage();
+    auto const image =
+        cv::imread(std::string(RESOURCES_DIR_PATH) + "/astronaut.png", cv::IMREAD_COLOR);
+    ASSERT_FALSE(image.empty());
+    cv::Mat rotated;
+    cv::warpAffine(
+        image,
+        rotated,
+        cv::getRotationMatrix2D({256.0F, 256.0F}, 30.0, 1.0),
+        image.size(),
+        cv::INTER_LINEAR,
+        cv::BORDER_REPLICATE
+    );
 
-    detector_->loadImageToInput(image, 0);
+    detector_->loadImageToInput(rotated, 0);
+    detector_->runInference();
 
-    auto const cropped = detector_->cropFrame(cv::Rect(10, 10, 100, 0));
-
-    EXPECT_TRUE(cropped.empty());
+    auto const region = detector_->getFaceRegion();
+    ASSERT_FALSE(region.empty());
+    EXPECT_LT(region.angle, -0.15F);
+    EXPECT_GT(region.angle, -0.7F);
 }
 
-TEST_F(
-    TestFaceDetection, CropsImageInsideFrame
+TEST(
+    FaceRegionTest, MapsTheRegionOntoTheCrop
 )
 {
-    auto const image = createImage();
+    my::FaceRegion const region{.center = {100.0F, 50.0F}, .size = 40.0F, .angle = 0.5F};
+    auto const transform = region.imageToCrop({20, 20});
+    ASSERT_FALSE(transform.empty());
 
-    detector_->loadImageToInput(image, 0);
+    std::vector<cv::Point2f> mapped;
+    cv::Point2f const along(std::cos(region.angle), std::sin(region.angle));
+    cv::transform(
+        std::vector<cv::Point2f>{region.center, region.center + (along * 20.0F)}, mapped, transform
+    );
+    EXPECT_NEAR(mapped.at(0).x, 10.0F, 1.0e-4F);
+    EXPECT_NEAR(mapped.at(0).y, 10.0F, 1.0e-4F);
+    EXPECT_NEAR(mapped.at(1).x, 20.0F, 1.0e-4F);
+    EXPECT_NEAR(mapped.at(1).y, 10.0F, 1.0e-4F);
 
-    cv::Rect const roi(100, 100, 200, 150);
-
-    auto const cropped = detector_->cropFrame(roi);
-
-    EXPECT_EQ(cropped.size(), roi.size());
-    EXPECT_EQ(cropped.type(), image.type());
-    EXPECT_FALSE(cropped.empty());
+    auto const bounds = region.boundingRect();
+    EXPECT_GT(bounds.width, 40);
+    EXPECT_TRUE(bounds.contains({100, 50}));
 }
 
-TEST_F(
-    TestFaceDetection, CropsImageWithRoiOutsideLeftBoundary
+TEST(
+    FaceRegionTest, RejectsDegenerateRegions
 )
 {
-    auto const image = createImage();
-
-    detector_->loadImageToInput(image, 0);
-
-    cv::Rect const roi(-50, 100, 200, 150);
-
-    auto const cropped = detector_->cropFrame(roi);
-
-    ASSERT_EQ(cropped.size(), roi.size());
-    EXPECT_EQ(cropped.at<cv::Vec3b>(0, 0), cv::Vec3b(0, 0, 0));
-    EXPECT_EQ(cropped.at<cv::Vec3b>(0, 50), image.at<cv::Vec3b>(100, 0));
-}
-
-TEST_F(
-    TestFaceDetection, CropsImageWithRoiOutsideRightBoundary
-)
-{
-    auto const image = createImage();
-
-    detector_->loadImageToInput(image, 0);
-
-    cv::Rect const roi(600, 100, 100, 150);
-
-    auto const cropped = detector_->cropFrame(roi);
-
-    ASSERT_EQ(cropped.size(), roi.size());
-    EXPECT_EQ(cropped.at<cv::Vec3b>(0, 0), image.at<cv::Vec3b>(100, 600));
-    EXPECT_EQ(cropped.at<cv::Vec3b>(0, 50), cv::Vec3b(0, 0, 0));
-}
-
-TEST_F(
-    TestFaceDetection, CropsImageWithRoiOutsideTopBoundary
-)
-{
-    auto const image = createImage();
-
-    detector_->loadImageToInput(image, 0);
-
-    cv::Rect const roi(100, -50, 200, 150);
-
-    auto const cropped = detector_->cropFrame(roi);
-
-    ASSERT_EQ(cropped.size(), roi.size());
-    EXPECT_EQ(cropped.at<cv::Vec3b>(0, 0), cv::Vec3b(0, 0, 0));
-    EXPECT_EQ(cropped.at<cv::Vec3b>(50, 0), image.at<cv::Vec3b>(0, 100));
-}
-
-TEST_F(
-    TestFaceDetection, CropsImageWithRoiOutsideBottomBoundary
-)
-{
-    auto const image = createImage();
-
-    detector_->loadImageToInput(image, 0);
-
-    cv::Rect const roi(100, 400, 200, 150);
-
-    auto const cropped = detector_->cropFrame(roi);
-
-    ASSERT_EQ(cropped.size(), roi.size());
-    EXPECT_EQ(cropped.at<cv::Vec3b>(0, 0), image.at<cv::Vec3b>(400, 100));
-    EXPECT_EQ(cropped.at<cv::Vec3b>(100, 0), cv::Vec3b(0, 0, 0));
-}
-
-TEST_F(
-    TestFaceDetection, ReturnsZeroFilledImageWhenRoiDoesNotIntersectFrame
-)
-{
-    auto const image = createImage();
-    detector_->loadImageToInput(image, 0);
-
-    auto const cropped = detector_->cropFrame(cv::Rect(700, 500, 100, 100));
-
-    ASSERT_EQ(cropped.size(), cv::Size(100, 100));
-    EXPECT_EQ(cv::countNonZero(cropped.reshape(1)), 0);
+    float const nan = std::numeric_limits<float>::quiet_NaN();
+    for (my::FaceRegion const region : {
+             my::FaceRegion{},
+             my::FaceRegion{.center = {1.0F, 1.0F}, .size = 0.5F},
+             my::FaceRegion{.center = {nan, 1.0F}, .size = 10.0F},
+             my::FaceRegion{.center = {1.0F, 1.0F}, .size = 10.0F, .angle = nan},
+         })
+    {
+        EXPECT_TRUE(region.empty());
+        EXPECT_TRUE(region.boundingRect().empty());
+        EXPECT_TRUE(region.imageToCrop({10, 10}).empty());
+    }
+    EXPECT_TRUE(
+        (my::FaceRegion{.center = {1.0F, 1.0F}, .size = 10.0F}.imageToCrop({0, 10}).empty())
+    );
 }
 
 TEST(
@@ -378,4 +351,22 @@ TEST(
 
     ASSERT_NO_THROW(detector.runInference());
     EXPECT_TRUE(detector.getFaceRoi().empty());
+}
+
+TEST(
+    FaceDetectionInjectionTest, MapsLetterboxedDetectionsAndTurnsThemByTheEyes
+)
+{
+    my::Detection detection(0.9F, 0, cv::Rect2f(0.4F, 0.4F, 0.2F, 0.2F));
+    detection.keypoints.at(0) = {0.45F, 0.45F};
+    detection.keypoints.at(1) = {0.55F, 0.55F};
+    TestableFaceDetection detector(detection);
+    detector.loadImageToInput(cv::Mat(480, 640, CV_8UC3, cv::Scalar::all(128)), 0);
+    detector.runInference();
+
+    auto const region = detector.getFaceRegion();
+    EXPECT_NEAR(region.center.x, 320.0F, 1.0e-3F);
+    EXPECT_NEAR(region.center.y, 240.0F, 1.0e-3F);
+    EXPECT_NEAR(region.size, 0.2F * 640.0F * 1.5F, 1.0e-2F);
+    EXPECT_NEAR(region.angle, std::numbers::pi_v<float> / 4.0F, 1.0e-4F);
 }

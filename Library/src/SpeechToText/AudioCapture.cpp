@@ -2,6 +2,7 @@
 
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/PulseSources.hpp"
+#include "Utils/Log.hpp"
 
 #include <algorithm>
 #include <array>
@@ -9,12 +10,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <iostream>
 #include <optional>
 #include <portaudio.h>
 #include <string>
 #include <utility>
 #include <vector>
+
+#ifdef _WIN32
+#include <pa_win_wasapi.h>
+#endif
 
 namespace
 {
@@ -33,6 +37,18 @@ auto isFormatSupported(
     parameters.suggestedLatency = info.defaultLowInputLatency;
 
     return Pa_IsFormatSupported(&parameters, nullptr, sampleRate) == paFormatIsSupported;
+}
+
+auto isLoopback(
+    PaDeviceIndex device
+) -> bool
+{
+#ifdef _WIN32
+    return PaWasapi_IsLoopback(device) == 1;
+#else
+    static_cast<void>(device);
+    return false;
+#endif
 }
 
 } // namespace
@@ -63,7 +79,7 @@ auto AudioCapture::initialize() -> bool
 
     if (error != paNoError)
     {
-        std::cerr << "[AudioCapture] Pa_Initialize failed: " << Pa_GetErrorText(error) << '\n';
+        logMessage(LogLevel::Error, "Pa_Initialize failed: ", Pa_GetErrorText(error));
 
         return false;
     }
@@ -147,6 +163,17 @@ auto AudioCapture::scanDevices() const -> Devices
             return pulseDevices(pulse, *sources);
         }
     }
+
+#ifdef _WIN32
+    const PaHostApiIndex wasapi = Pa_HostApiTypeIdToHostApiIndex(paWASAPI);
+
+    if (wasapi >= 0)
+    {
+        Devices devices = hostApiDevices(wasapi);
+        devices.fromSoundServer = true;
+        return devices;
+    }
+#endif
 
     const PaHostApiIndex alsa = Pa_HostApiTypeIdToHostApiIndex(paALSA);
 
@@ -251,7 +278,7 @@ auto AudioCapture::hostApiDevices(
         const PaDeviceInfo* info = Pa_GetDeviceInfo(index);
         const auto format = findFormat(index);
 
-        if (info != nullptr && format.has_value())
+        if (info != nullptr && format.has_value() && !isLoopback(index))
         {
             devices.listed.push_back(
                 {.index = index,
@@ -293,8 +320,9 @@ auto AudioCapture::findInputDevice() const -> std::optional<Device>
             return *selected;
         }
 
-        std::cerr << "[AudioCapture] Microphone \"" << selectedId_
-                  << "\" not found, using the default one\n";
+        logMessage(
+            LogLevel::Warning, "Microphone \"", selectedId_, "\" not found, using the default one"
+        );
     }
 
     return devices_.fallback;
@@ -352,13 +380,21 @@ auto AudioCapture::openStream() -> bool
 
     if (!device.has_value())
     {
-        std::cerr << "[AudioCapture] No compatible input device found\n";
+        logMessage(LogLevel::Error, "No compatible input device found");
 
         return false;
     }
 
-    std::clog << "[AudioCapture] Capturing from " << device->microphone.name << " ("
-              << device->format.channelCount << " ch, " << device->format.sampleRate << " Hz)\n";
+    logMessage(
+        LogLevel::Info,
+        "Capturing from ",
+        device->microphone.name,
+        " (",
+        device->format.channelCount,
+        " ch, ",
+        device->format.sampleRate,
+        " Hz)"
+    );
 
     PaStreamParameters inputParameters{};
     inputParameters.device = device->index;
@@ -379,7 +415,7 @@ auto AudioCapture::openStream() -> bool
 
     if (error != paNoError)
     {
-        std::cerr << "[AudioCapture] Pa_OpenStream failed: " << Pa_GetErrorText(error) << '\n';
+        logMessage(LogLevel::Error, "Pa_OpenStream failed: ", Pa_GetErrorText(error));
 
         stream_ = nullptr;
         return false;
@@ -420,7 +456,7 @@ auto AudioCapture::start() -> bool
 
         wakeCounter_.notify_all();
 
-        std::cerr << "[AudioCapture] Pa_StartStream failed: " << Pa_GetErrorText(error) << '\n';
+        logMessage(LogLevel::Error, "Pa_StartStream failed: ", Pa_GetErrorText(error));
 
         closeStream();
 
@@ -449,7 +485,7 @@ void AudioCapture::stop()
 
         if (error != paNoError)
         {
-            std::cerr << "[AudioCapture] Pa_StopStream failed: " << Pa_GetErrorText(error) << '\n';
+            logMessage(LogLevel::Warning, "Pa_StopStream failed: ", Pa_GetErrorText(error));
         }
     }
 

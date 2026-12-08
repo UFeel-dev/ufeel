@@ -98,7 +98,8 @@ private:
 
     std::filesystem::path directory_ =
         std::filesystem::temp_directory_path() /
-        ("ufeel-emotion-calibration-" +
+        (std::string("ufeel-emotion-calibration-") +
+         ::testing::UnitTest::GetInstance()->current_test_info()->name() + "-" +
          std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 };
 

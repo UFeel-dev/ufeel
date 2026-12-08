@@ -1,0 +1,45 @@
+name: Run build.sh
+description: Runs a build.sh command with the toolchain of the platform, in the Linux image with ccache or on the Windows runner.
+
+inputs:
+  image:
+    description: Linux image from the toolchain action.
+    required: false
+    default: ""
+  command:
+    description: Arguments of build.sh.
+    required: true
+  docker-options:
+    description: Extra docker run options on Linux.
+    required: false
+    default: ""
+  ccache-size:
+    description: ccache size limit on Linux.
+    required: false
+    default: 500M
+
+runs:
+  using: composite
+  steps:
+    - name: Run build.sh
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        COMMAND: ${{ inputs.command }}
+        DOCKER_OPTIONS: ${{ inputs.docker-options }}
+        CCACHE_SIZE: ${{ inputs.ccache-size }}
+      run: |
+        read -ra arguments <<<"$COMMAND"
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          bash .github/scripts/run-logged.sh "build.sh $COMMAND failed" ./build.sh "${arguments[@]}"
+        else
+          read -ra options <<<"$DOCKER_OPTIONS"
+          bash .github/scripts/run-logged.sh "build.sh $COMMAND failed" \
+            docker run --rm "${options[@]}" \
+              -v "$GITHUB_WORKSPACE:/mnt" \
+              -e CCACHE_DIR=/mnt/build/cache/ccache \
+              -e CCACHE_MAXSIZE="$CCACHE_SIZE" \
+              -w /mnt \
+              "$IMAGE" \
+              bash -lc "./build.sh $COMMAND"
+        fi

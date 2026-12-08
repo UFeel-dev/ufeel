@@ -1,10 +1,14 @@
 #include "SpeechToText/SpeechRecognizer.hpp"
 
+#include "SpeechToText/SpeechTypes.hpp"
+#include "Utils/Utf8Path.hpp"
+#include "nlohmann/json.hpp"
 #include "vosk_api.h"
 
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -22,7 +26,7 @@ SpeechRecognizer::SpeechRecognizer(
     const std::string& modelPath
 )
 {
-    model_ = vosk_model_new(modelPath.c_str());
+    model_ = vosk_model_new(narrowPath(pathFromUtf8(modelPath)).c_str());
 
     if (model_ == nullptr)
     {
@@ -59,27 +63,169 @@ auto SpeechRecognizer::process(
     const int16_t* samples, std::size_t sampleCount
 ) -> std::string
 {
+    return recognize(samples, sampleCount).text;
+}
+
+auto SpeechRecognizer::recognize(
+    const int16_t* samples, std::size_t sampleCount
+) -> RecognitionResult
+{
     const int bytes = static_cast<int>(sampleCount * sizeof(int16_t));
 
     const int accepted =
         vosk_recognizer_accept_waveform(recognizer_, reinterpret_cast<const char*>(samples), bytes);
+    streamSamples_ += sampleCount;
 
+    RecognitionResult hypothesis{.text = heard_.text};
+    bool speaking = false;
     if (accepted != 0)
     {
-        return removeUnknownWords(extractFinalText(vosk_recognizer_result(recognizer_)));
+        append(heard_, parseResult(vosk_recognizer_result(recognizer_), true));
+        hypothesis.text = heard_.text;
+    }
+    else
+    {
+        RecognitionResult partial = parseResult(vosk_recognizer_partial_result(recognizer_), false);
+        speaking = !partial.text.empty();
+        partial.words.clear();
+        append(hypothesis, std::move(partial));
     }
 
-    return removeUnknownWords(extractPartialText(vosk_recognizer_partial_result(recognizer_)));
+    if (!speaking && heard_.text.empty() && heard_.words.empty())
+    {
+        utteranceStartSample_ = streamSamples_;
+        return hypothesis;
+    }
+
+    const double now = static_cast<double>(streamSamples_) / sampleRate_;
+    const double elapsed = now - (static_cast<double>(utteranceStartSample_) / sampleRate_);
+    if (elapsed >= endpointer_.maxSeconds)
+    {
+        return takeUtterance(
+            speaking ? parseResult(vosk_recognizer_final_result(recognizer_), true)
+                     : RecognitionResult{}
+        );
+    }
+    if (!speaking && (heard_.words.empty() ||
+                      now - heard_.words.back().endSeconds >= endpointer_.endSilenceSeconds))
+    {
+        return takeUtterance({});
+    }
+    return hypothesis;
+}
+
+auto SpeechRecognizer::takeUtterance(
+    RecognitionResult last
+) -> RecognitionResult
+{
+    RecognitionResult utterance = std::move(heard_);
+    append(utterance, std::move(last));
+    utterance.isFinal = true;
+    startUtterance();
+    return utterance;
+}
+
+void SpeechRecognizer::startUtterance()
+{
+    heard_ = {};
+    utteranceStartSample_ = streamSamples_;
+}
+
+void SpeechRecognizer::append(
+    RecognitionResult& utterance, RecognitionResult part
+)
+{
+    if (!part.text.empty())
+    {
+        utterance.text =
+            utterance.text.empty() ? std::move(part.text) : utterance.text + ' ' + part.text;
+    }
+    utterance.words.insert(
+        utterance.words.end(),
+        std::make_move_iterator(part.words.begin()),
+        std::make_move_iterator(part.words.end())
+    );
 }
 
 auto SpeechRecognizer::finalize() -> std::string
 {
-    return removeUnknownWords(extractFinalText(vosk_recognizer_final_result(recognizer_)));
+    return flush().text;
+}
+
+auto SpeechRecognizer::flush() -> RecognitionResult
+{
+    return takeUtterance(parseResult(vosk_recognizer_final_result(recognizer_), true));
+}
+
+void SpeechRecognizer::setEndpointer(
+    const SpeechEndpointer& endpointer
+)
+{
+    endpointer_ = endpointer;
+}
+
+auto SpeechRecognizer::knowsWord(
+    const std::string& word
+) const -> bool
+{
+    std::string lower = word;
+    for (char& character : lower)
+    {
+        character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+    }
+    return !lower.empty() && vosk_model_find_word(model_, lower.c_str()) >= 0;
+}
+
+auto SpeechRecognizer::parseResult(
+    const char* json, bool isFinal
+) -> RecognitionResult
+{
+    RecognitionResult result{.isFinal = isFinal};
+    if (json == nullptr)
+    {
+        return result;
+    }
+
+    const auto parsed = nlohmann::json::parse(json, nullptr, false);
+    if (!parsed.is_object())
+    {
+        return result;
+    }
+
+    const char* textKey = isFinal ? "text" : "partial";
+    const char* wordsKey = isFinal ? "result" : "partial_result";
+    if (const auto text = parsed.find(textKey); text != parsed.end() && text->is_string())
+    {
+        result.text = removeUnknownWords(text->get<std::string>());
+    }
+
+    const auto words = parsed.find(wordsKey);
+    if (words == parsed.end() || !words->is_array())
+    {
+        return result;
+    }
+
+    for (const auto& entry : *words)
+    {
+        if (!entry.is_object() || !entry.contains("word") || !entry.at("word").is_string())
+        {
+            continue;
+        }
+        result.words.push_back({
+            .text = entry.at("word").get<std::string>(),
+            .confidence = entry.value("conf", 1.0F),
+            .startSeconds = entry.value("start", 0.0F),
+            .endSeconds = entry.value("end", 0.0F),
+        });
+    }
+
+    return result;
 }
 
 void SpeechRecognizer::reset()
 {
     vosk_recognizer_reset(recognizer_);
+    startUtterance();
 }
 
 auto SpeechRecognizer::setSampleRate(
@@ -98,8 +244,7 @@ auto SpeechRecognizer::setSampleRate(
         return false;
     }
 
-    vosk_recognizer_free(recognizer_);
-    recognizer_ = recognizer;
+    replaceRecognizer(recognizer);
     sampleRate_ = sampleRate;
 
     return true;
@@ -127,8 +272,7 @@ auto SpeechRecognizer::setVocabulary(
         return false;
     }
 
-    vosk_recognizer_free(recognizer_);
-    recognizer_ = recognizer;
+    replaceRecognizer(recognizer);
     grammar_ = grammar;
 
     return true;
@@ -194,8 +338,33 @@ auto SpeechRecognizer::createRecognizer(
 ) const -> VoskRecognizer*
 {
     const auto rate = static_cast<float>(sampleRate);
-    return grammar.empty() ? vosk_recognizer_new(model_, rate)
-                           : vosk_recognizer_new_grm(model_, rate, grammar.c_str());
+    VoskRecognizer* recognizer = grammar.empty()
+                                     ? vosk_recognizer_new(model_, rate)
+                                     : vosk_recognizer_new_grm(model_, rate, grammar.c_str());
+    configure(recognizer);
+    return recognizer;
+}
+
+void SpeechRecognizer::configure(
+    VoskRecognizer* recognizer
+)
+{
+    if (recognizer == nullptr)
+    {
+        return;
+    }
+
+    vosk_recognizer_set_words(recognizer, 1);
+}
+
+void SpeechRecognizer::replaceRecognizer(
+    VoskRecognizer* recognizer
+)
+{
+    vosk_recognizer_free(recognizer_);
+    recognizer_ = recognizer;
+    streamSamples_ = 0;
+    startUtterance();
 }
 
 auto SpeechRecognizer::removeUnknownWords(
@@ -219,54 +388,4 @@ auto SpeechRecognizer::removeUnknownWords(
         kept += word;
     }
     return kept;
-}
-
-auto SpeechRecognizer::extractText(
-    const char* json, const char* key
-) -> std::string
-{
-    if (json == nullptr)
-    {
-        return {};
-    }
-
-    const std::string value(json);
-    const std::string search = std::string("\"") + key + "\"";
-
-    const std::size_t keyPosition = value.find(search);
-
-    if (keyPosition == std::string::npos)
-    {
-        return {};
-    }
-
-    const std::size_t start = value.find('"', keyPosition + search.size());
-
-    if (start == std::string::npos)
-    {
-        return {};
-    }
-
-    const std::size_t end = value.find('"', start + 1);
-
-    if (end == std::string::npos)
-    {
-        return {};
-    }
-
-    return value.substr(start + 1, end - start - 1);
-}
-
-auto SpeechRecognizer::extractFinalText(
-    const char* json
-) -> std::string
-{
-    return extractText(json, "text");
-}
-
-auto SpeechRecognizer::extractPartialText(
-    const char* json
-) -> std::string
-{
-    return extractText(json, "partial");
 }

@@ -1,6 +1,7 @@
 #include "TestHarness/Ui.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <raylib.h>
@@ -9,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace ui
@@ -23,6 +25,29 @@ constexpr float controlRadius = 4.0F;
 constexpr int cornerSegments = 8;
 constexpr float itemInset = 8.0F;
 constexpr float segmentGap = 4.0F;
+constexpr float buttonPadding = 24.0F;
+constexpr float rowHeight = 32.0F;
+constexpr float minimumThumbHeight = 32.0F;
+constexpr float scrollbarGrab = 6.0F;
+constexpr int firstPrintable = 32;
+
+template <typename... Visitors>
+struct Overloaded : Visitors... // NOLINT(misc-multiple-inheritance): std::visit overload set
+{
+    using Visitors::operator()...;
+};
+
+auto scrollbarDragged() -> bool&
+{
+    static bool dragged = false;
+    return dragged;
+}
+
+auto focusedInput() -> TextInput*&
+{
+    static TextInput* focused = nullptr;
+    return focused;
+}
 
 auto activeClip() -> std::optional<Rectangle>&
 {
@@ -144,6 +169,110 @@ auto ellipsize(
         popCodepoint(fitted);
     }
     return fitted + "...";
+}
+
+void appendCodepoint(
+    TextInput& input, int codepoint
+)
+{
+    if (codepoint < firstPrintable)
+    {
+        return;
+    }
+    int size = 0;
+    const char* bytes = CodepointToUTF8(codepoint, &size);
+    if (input.text.size() + static_cast<std::size_t>(size) <= input.maxBytes)
+    {
+        input.text.append(bytes, static_cast<std::size_t>(size));
+    }
+}
+
+void appendText(
+    TextInput& input, const char* text
+)
+{
+    while (text != nullptr && *text != '\0')
+    {
+        int size = 0;
+        appendCodepoint(input, GetCodepointNext(text, &size));
+        text += std::max(size, 1);
+    }
+}
+
+auto tail(
+    std::string_view text, float width
+) -> std::string
+{
+    std::string fitted(text);
+    while (!fitted.empty() && measure(fitted) > width)
+    {
+        int size = 0;
+        GetCodepointNext(fitted.c_str(), &size);
+        fitted.erase(0, static_cast<std::size_t>(std::max(size, 1)));
+    }
+    return fitted;
+}
+
+auto buttonWidth(
+    std::string_view label
+) -> float
+{
+    return measure(label) + buttonPadding;
+}
+
+auto buttonRows(
+    const std::vector<Action>& actions, float width
+) -> std::vector<std::vector<const Action*>>
+{
+    std::vector<std::vector<const Action*>> rows;
+    float x = 0.0F;
+    for (const Action& action : actions)
+    {
+        const float actionWidth = buttonWidth(action.label);
+        if (rows.empty() || (x > 0.0F && x + actionWidth > width))
+        {
+            rows.emplace_back();
+            x = 0.0F;
+        }
+        rows.back().push_back(&action);
+        x += actionWidth + spacing;
+    }
+    return rows;
+}
+
+auto rowsHeight(
+    std::size_t rows
+) -> float
+{
+    if (rows == 0)
+    {
+        return 0.0F;
+    }
+    return (static_cast<float>(rows) * controlHeight) + (static_cast<float>(rows - 1) * spacing);
+}
+
+auto segmentWidths(
+    std::span<const std::string_view> labels, float width
+) -> std::vector<float>
+{
+    const auto count = static_cast<float>(labels.size());
+    const float available = width - ((count - 1.0F) * segmentGap);
+    const float equal = available / count;
+    float natural = 0.0F;
+    bool fits = true;
+    for (const std::string_view label : labels)
+    {
+        natural += buttonWidth(label);
+        fits = fits && buttonWidth(label) <= equal;
+    }
+
+    std::vector<float> widths;
+    const float extra = (available - natural) / count;
+    for (const std::string_view label : labels)
+    {
+        widths.push_back(fits ? equal : buttonWidth(label) + extra);
+    }
+    return widths;
 }
 
 auto centeredIn(
@@ -301,6 +430,55 @@ void card(
     DrawRectangleRounded(bounds, roundness(bounds, cornerRadius), cornerSegments, color);
 }
 
+auto scrollbar(
+    Rectangle track, float scroll, float contentHeight, bool enabled
+) -> float
+{
+    bool& dragged = scrollbarDragged();
+    const float range = contentHeight - track.height;
+    if (range <= 0.0F)
+    {
+        dragged = false;
+        return 0.0F;
+    }
+
+    const float thumbHeight =
+        std::max(minimumThumbHeight, track.height * track.height / contentHeight);
+    const float travel = track.height - thumbHeight;
+    const Vector2 pointer = GetMousePosition();
+    const bool hovered = enabled && CheckCollisionPointRec(
+                                        pointer,
+                                        {.x = track.x - scrollbarGrab,
+                                         .y = track.y,
+                                         .width = track.width + (2.0F * scrollbarGrab),
+                                         .height = track.height}
+                                    );
+    if (hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    {
+        dragged = true;
+    }
+    if (!enabled || !IsMouseButtonDown(MOUSE_BUTTON_LEFT))
+    {
+        dragged = false;
+    }
+    if (dragged)
+    {
+        scroll = (pointer.y - track.y - (thumbHeight / 2.0F)) / travel * range;
+    }
+    scroll = std::clamp(scroll, 0.0F, range);
+
+    const Rectangle thumb{
+        .x = track.x,
+        .y = track.y + (scroll / range * travel),
+        .width = track.width,
+        .height = thumbHeight,
+    };
+    DrawRectangleRounded(
+        thumb, 1.0F, cornerSegments, dragged || hovered ? color::borderPressed : color::border
+    );
+    return scroll;
+}
+
 auto textCard(
     std::string_view title, std::span<const Paragraph> paragraphs, Vector2 position, float width
 ) -> float
@@ -360,19 +538,20 @@ auto segmented(
     Rectangle bounds, std::span<const std::string_view> labels, std::size_t selected, bool enabled
 ) -> std::optional<std::size_t>
 {
-    const float width = (bounds.width - (static_cast<float>(labels.size() - 1) * segmentGap)) /
-                        static_cast<float>(labels.size());
+    const std::vector<float> widths = segmentWidths(labels, bounds.width);
 
     std::optional<std::size_t> clicked;
     std::size_t index = 0;
+    float x = bounds.x;
     for (const std::string_view label : labels)
     {
         const Rectangle segment{
-            .x = bounds.x + (static_cast<float>(index) * (width + segmentGap)),
+            .x = x,
             .y = bounds.y,
-            .width = width,
+            .width = widths.at(index),
             .height = bounds.height,
         };
+        x += segment.width + segmentGap;
         const bool hovered = enabled && isPointerOver(segment);
         drawControl(segment, label, index == selected, hovered, enabled);
         if (hovered && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
@@ -407,6 +586,263 @@ auto listItem(
     );
 
     return hovered && IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
+}
+
+auto tabs(
+    Rectangle bounds, std::span<const std::string_view> labels, std::size_t selected, bool enabled
+) -> std::optional<std::size_t>
+{
+    float total = static_cast<float>(labels.size() - 1) * segmentGap;
+    for (const std::string_view label : labels)
+    {
+        total += buttonWidth(label);
+    }
+
+    std::optional<std::size_t> clicked;
+    float x = bounds.x + bounds.width - total;
+    std::size_t index = 0;
+    for (const std::string_view label : labels)
+    {
+        const Rectangle tab{
+            .x = x, .y = bounds.y, .width = buttonWidth(label), .height = bounds.height};
+        const bool hovered = enabled && isPointerOver(tab);
+        drawControl(tab, label, index == selected, hovered, enabled);
+        if (hovered && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
+        {
+            clicked = index;
+        }
+        x += tab.width + segmentGap;
+        ++index;
+    }
+    return clicked;
+}
+
+auto textField(
+    Rectangle bounds, TextInput& input, std::string_view placeholder, bool enabled
+) -> bool
+{
+    TextInput*& focused = focusedInput();
+    const bool hovered = enabled && isPointerOver(bounds);
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+    {
+        if (hovered)
+        {
+            focused = &input;
+        }
+        else if (focused == &input)
+        {
+            focused = nullptr;
+        }
+    }
+    if (!enabled && focused == &input)
+    {
+        focused = nullptr;
+    }
+
+    const bool active = focused == &input;
+    bool submitted = false;
+    if (active)
+    {
+        for (int codepoint = GetCharPressed(); codepoint != 0; codepoint = GetCharPressed())
+        {
+            appendCodepoint(input, codepoint);
+        }
+        if ((IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) && IsKeyPressed(KEY_V))
+        {
+            appendText(input, GetClipboardText());
+        }
+        if (IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE))
+        {
+            popCodepoint(input.text);
+        }
+        submitted = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER);
+    }
+
+    const float corner = roundness(bounds, controlRadius);
+    DrawRectangleRounded(bounds, corner, cornerSegments, color::card);
+    Color outline = color::border;
+    if (active)
+    {
+        outline = color::focus;
+    }
+    else if (hovered)
+    {
+        outline = color::borderHover;
+    }
+    DrawRectangleRoundedLinesEx(bounds, corner, cornerSegments, active ? 2.0F : 1.0F, outline);
+
+    const Vector2 position{.x = bounds.x + itemInset, .y = centeredIn(bounds, 0.0F, fontSize).y};
+    const float width = bounds.width - (2.0F * itemInset);
+    if (input.text.empty() && !active)
+    {
+        draw(ellipsize(placeholder, width), position, fontSize, color::mutedText);
+        return submitted;
+    }
+
+    const bool caretShown = active && std::fmod(GetTime(), 1.0) < 0.5;
+    const std::string shown = tail(input.text, width - measure("|"));
+    draw(
+        caretShown ? shown + "|" : shown,
+        position,
+        fontSize,
+        enabled ? color::text : color::mutedText
+    );
+    return submitted;
+}
+
+auto hasTextFocus() -> bool
+{
+    return focusedInput() != nullptr;
+}
+
+void clearTextFocus()
+{
+    focusedInput() = nullptr;
+}
+
+auto panel(
+    Vector2 position, float width, std::span<const Item> items
+) -> float
+{
+    const float innerWidth = width - (2.0F * padding);
+    const auto itemHeight = [innerWidth](const Item& item) -> float {
+        return std::visit(
+            Overloaded{
+                [](const Heading& heading) -> float {
+                    return heading.action ? controlHeight : lineHeight;
+                },
+                [innerWidth](const Paragraph& paragraph) -> float {
+                    return textHeight(paragraph.text, innerWidth);
+                },
+                [innerWidth](const Buttons& buttons) -> float {
+                    return rowsHeight(buttonRows(buttons.actions, innerWidth).size());
+                },
+                [](const Choice&) -> float { return controlHeight; },
+                [](const List& list) -> float {
+                    return static_cast<float>(list.labels.size()) * rowHeight;
+                },
+                [](const Field&) -> float { return controlHeight; },
+            },
+            item
+        );
+    };
+
+    float height = (2.0F * padding) - spacing;
+    for (const Item& item : items)
+    {
+        height += itemHeight(item) + spacing;
+    }
+    card({.x = position.x, .y = position.y, .width = width, .height = height});
+
+    const float left = position.x + padding;
+    float y = position.y + padding;
+    for (const Item& item : items)
+    {
+        const float itemTop = y;
+        std::visit(
+            Overloaded{
+                [&](const Heading& heading) -> void {
+                    const float textY =
+                        heading.action ? itemTop + ((controlHeight - lineHeight) / 2.0F) : itemTop;
+                    title(heading.text, {.x = left, .y = textY});
+                    if (!heading.action)
+                    {
+                        return;
+                    }
+                    const Action& action = *heading.action;
+                    const float actionWidth = buttonWidth(action.label);
+                    if (button(
+                            {.x = left + innerWidth - actionWidth,
+                             .y = itemTop,
+                             .width = actionWidth,
+                             .height = controlHeight},
+                            action.label,
+                            action.enabled
+                        ) &&
+                        action.onClick)
+                    {
+                        action.onClick();
+                    }
+                },
+                [&](const Paragraph& paragraph) -> void {
+                    text(paragraph.text, {.x = left, .y = itemTop}, innerWidth, paragraph.color);
+                },
+                [&](const Buttons& buttons) -> void {
+                    float rowY = itemTop;
+                    for (const auto& row : buttonRows(buttons.actions, innerWidth))
+                    {
+                        float x = left;
+                        for (const Action* action : row)
+                        {
+                            const float actionWidth = buttonWidth(action->label);
+                            if (button(
+                                    {.x = x,
+                                     .y = rowY,
+                                     .width = actionWidth,
+                                     .height = controlHeight},
+                                    action->label,
+                                    action->enabled
+                                ) &&
+                                action->onClick)
+                            {
+                                action->onClick();
+                            }
+                            x += actionWidth + spacing;
+                        }
+                        rowY += controlHeight + spacing;
+                    }
+                },
+                [&](const Choice& choice) -> void {
+                    const std::vector<std::string_view> labels(
+                        choice.labels.begin(), choice.labels.end()
+                    );
+                    const auto chosen = segmented(
+                        {.x = left, .y = itemTop, .width = innerWidth, .height = controlHeight},
+                        labels,
+                        choice.selected,
+                        choice.enabled
+                    );
+                    if (chosen && *chosen != choice.selected && choice.onSelect)
+                    {
+                        choice.onSelect(*chosen);
+                    }
+                },
+                [&](const List& list) -> void {
+                    float rowY = itemTop;
+                    for (std::size_t index = 0; index < list.labels.size(); ++index)
+                    {
+                        const bool selected = list.selected == index;
+                        if (listItem(
+                                {.x = left, .y = rowY, .width = innerWidth, .height = rowHeight},
+                                list.labels.at(index),
+                                selected,
+                                list.enabled
+                            ) &&
+                            !selected && list.onSelect)
+                        {
+                            list.onSelect(index);
+                        }
+                        rowY += rowHeight;
+                    }
+                },
+                [&](const Field& field) -> void {
+                    if (textField(
+                            {.x = left, .y = itemTop, .width = innerWidth, .height = controlHeight},
+                            *field.input,
+                            field.placeholder,
+                            field.enabled
+                        ) &&
+                        field.onSubmit)
+                    {
+                        field.onSubmit();
+                    }
+                },
+            },
+            item
+        );
+        y += itemHeight(item) + spacing;
+    }
+    return height;
 }
 
 } // namespace ui

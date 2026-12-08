@@ -9,6 +9,11 @@ internal static class TestEnvironment
 
     public static string RepositoryDirectory { get; } = FindRepository();
 
+    static TestEnvironment()
+    {
+        _ = Layout;
+    }
+
     public static string FaceImage => Path.Combine(RepositoryDirectory, "tests", "resources", "astronaut.png");
 
     public static string FaceSequence { get; } = CreateFaceSequence();

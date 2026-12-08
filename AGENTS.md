@@ -4,8 +4,8 @@ UFeel: native C++ library (emotion recognition, eye tracking, speech to text, he
 
 ## Setup and build
 
-- Environment and requirements: [README](README.md#quick-start), [Docker](docker/README.md) (recommended)
-- Third-party libraries (Git LFS, submodules): [README](README.md#quick-start)
+- Environment and requirements: [README](README.md#quick-start), [Docker](docker/linux/README.md) (recommended), [Windows build](README.md#windows)
+- Third-party libraries (submodules, `build-deps.sh`): [README](README.md#requirements)
 - Commands: `./build.sh --help`, [README](README.md#build-and-test)
 - Feature flags (`UFEEL_ENABLE_*`): [README](README.md#selecting-features), [Architecture](docs/architecture.md#feature-flags)
 - Clang tooling setup: [README](README.md#quick-start)
@@ -22,7 +22,7 @@ UFeel: native C++ library (emotion recognition, eye tracking, speech to text, he
 
 - Tests: [Testing](docs/testing.md)
 - Format: `./build.sh format` ([.clang-format](.clang-format)), lint: `./build.sh lint` ([.clang-tidy](.clang-tidy))
-- CI: [lint](.github/workflows/lint.yml), [build and unit tests](.github/workflows/build.yml), [release](.github/workflows/release.yml) (shared steps in [.github/actions](.github/actions))
+- CI: [lint](.github/workflows/lint.yml), [build and unit tests](.github/workflows/build.yml), [nightly](.github/workflows/feature-matrix.yml), [release](.github/workflows/release.yml) (shared steps in [.github/actions](.github/actions))
 
 ## Contributing
 
@@ -33,5 +33,5 @@ UFeel: native C++ library (emotion recognition, eye tracking, speech to text, he
 
 ## Policies
 
-- [Security](SECURITY.md) · [Disclaimer](DISCLAIMER.md) · [Code of conduct](CODE_OF_CONDUCT.md)
+- [Security](SECURITY.md) | [Disclaimer](DISCLAIMER.md) | [Code of conduct](CODE_OF_CONDUCT.md)
 - Licenses: [LICENSE](LICENSE), [third-party notices](THIRD_PARTY_NOTICES.md)

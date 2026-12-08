@@ -1,7 +1,9 @@
 #include "EyeTracking/EyeGazeDirection.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
+#include "opencv2/core/types.hpp"
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -9,7 +11,6 @@
 #include <ios>
 #include <limits>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -17,6 +18,35 @@
 
 namespace
 {
+
+constexpr double REFERENCE_SCALE = 0.1;
+
+struct HeadState
+{
+    double yaw = 0.0;
+    double pitch = 0.0;
+    double scale = REFERENCE_SCALE;
+};
+
+auto featuresFor(
+    cv::Point2f target, const HeadState& head = {}, double gainX = 1.0, double gainY = 1.0
+) -> EyeTrackingFeatures
+{
+    double const distance = REFERENCE_SCALE / head.scale;
+    double const tangentX = -0.8 * (static_cast<double>(target.x) - 0.5) / distance;
+    double const tangentY = ((0.5 * (static_cast<double>(target.y) - 0.5)) + 0.3) / distance;
+    double const yaw = std::atan(tangentX);
+    double const pitch = std::atan(tangentY * std::cos(yaw));
+    return {
+        .eyeX = (yaw - head.yaw) / gainX,
+        .eyeY = (pitch - head.pitch) / gainY,
+        .headX = head.yaw,
+        .headY = head.pitch,
+        .rayX = 0.0,
+        .rayY = 0.0,
+        .scale = head.scale,
+    };
+}
 
 auto makeGridTargets(
     float minimumX = 0.1F,
@@ -39,17 +69,17 @@ auto makeGridTargets(
             for (std::size_t sampleIndex = 0; sampleIndex < GAZE_MINIMUM_SAMPLES_PER_TARGET + 1;
                  ++sampleIndex)
             {
-                EyeTrackingFeatureVector features{};
-                const double variation = static_cast<double>(sampleIndex) * 0.0001;
-                features.at(0) = static_cast<double>(x) + variation;
-                features.at(1) = static_cast<double>(y) - variation;
+                auto features = featuresFor(target.target);
+                const double variation = (static_cast<double>(sampleIndex % 5) - 2.0) * 0.001;
+                features.eyeX += variation;
+                features.eyeY -= variation;
                 target.samples.push_back(features);
             }
             auto outlier = target.samples.front();
-            outlier.at(0) += 1000.0;
+            outlier.eyeX += 1.0;
             target.samples.push_back(outlier);
             auto invalidSample = target.samples.front();
-            invalidSample.at(0) = std::numeric_limits<double>::quiet_NaN();
+            invalidSample.eyeX = std::numeric_limits<double>::quiet_NaN();
             target.samples.push_back(invalidSample);
             targets.push_back(std::move(target));
         }
@@ -58,28 +88,43 @@ auto makeGridTargets(
     return targets;
 }
 
-auto makeProfileContent(
-    const std::string& header,
-    const std::string& means,
-    const std::string& scales,
-    const std::string& coefficients,
-    const std::string& trailing = {}
-) -> std::string
+void addHeadMovement(
+    std::vector<EyeTrackingCalibrationTarget>& targets, double gainX, double gainY
+)
 {
-    return header + '\n' + means + '\n' + scales + '\n' + coefficients + '\n' + trailing;
+    auto& center = targets.at(4);
+    for (int index = 0; index < 120; ++index)
+    {
+        HeadState const head{
+            .yaw = 0.2 * std::sin(index * 0.21),
+            .pitch = 0.12 * std::sin(index * 0.33),
+        };
+        center.samples.push_back(featuresFor(center.target, head, gainX, gainY));
+    }
 }
 
-auto repeatedValues(
-    std::size_t count, const std::string& value
-) -> std::string
+auto withGain(
+    std::vector<EyeTrackingCalibrationTarget> targets, double gainX, double gainY
+) -> std::vector<EyeTrackingCalibrationTarget>
 {
-    std::ostringstream output;
-    for (std::size_t index = 0; index < count; ++index)
+    for (auto& target : targets)
     {
-        output << value << ' ';
+        for (auto& sample : target.samples)
+        {
+            sample.eyeX /= gainX;
+            sample.eyeY /= gainY;
+        }
     }
+    return targets;
+}
 
-    return output.str();
+void expectNear(
+    const std::optional<cv::Point2f>& prediction, cv::Point2f target, float tolerance
+)
+{
+    ASSERT_TRUE(prediction.has_value());
+    EXPECT_NEAR(prediction.value().x, target.x, tolerance);
+    EXPECT_NEAR(prediction.value().y, target.y, tolerance);
 }
 
 class EyeTrackingCalibrationModelTest : public ::testing::Test
@@ -93,6 +138,14 @@ protected:
                (std::string("ufeel-eye-tracking-profile-") + info->name() + ".dat");
     }
 
+    static void writeProfile(
+        const std::string& contents
+    )
+    {
+        std::ofstream profile(profilePath(), std::ios::trunc);
+        profile << contents;
+    }
+
     void TearDown() override
     {
         std::error_code error;
@@ -101,6 +154,11 @@ protected:
         std::filesystem::remove(profilePath().string() + ".bak", error);
     }
 };
+
+auto validProfileBody() -> std::string
+{
+    return "0.1 1 1\n0 0 1 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1 0 0 0\n";
+}
 
 } // namespace
 
@@ -144,14 +202,16 @@ TEST_F(
     target = targets.front();
     target.target.y = std::numeric_limits<float>::quiet_NaN();
     targets.push_back(target);
-    target.target = {-0.1F, 0.5F};
-    targets.push_back(target);
-    target.target = {1.1F, 0.5F};
-    targets.push_back(target);
-    target.target = {0.5F, -0.1F};
-    targets.push_back(target);
-    target.target = {0.5F, 1.1F};
-    targets.push_back(target);
+    for (auto const coordinates : {
+             cv::Point2f{-0.1F, 0.5F},
+             cv::Point2f{1.1F, 0.5F},
+             cv::Point2f{0.5F, -0.1F},
+             cv::Point2f{0.5F, 1.1F},
+         })
+    {
+        target.target = coordinates;
+        targets.push_back(target);
+    }
 
     EyeTrackingCalibrationDiagnostics diagnostics;
     EXPECT_TRUE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
@@ -165,7 +225,7 @@ TEST_F(
     auto targets = makeGridTargets();
     for (auto& sample : targets.front().samples)
     {
-        sample.fill(std::numeric_limits<double>::quiet_NaN());
+        sample.scale = std::numeric_limits<double>::quiet_NaN();
     }
 
     EyeTrackingCalibrationDiagnostics diagnostics;
@@ -223,12 +283,12 @@ TEST_F(
     std::erase_if(targets, [](const EyeTrackingCalibrationTarget& target) -> bool {
         return target.target.x == 0.1F && (target.target.y == 0.1F || target.target.y == 0.5F);
     });
-    auto additionalBottomTarget = targets.front();
-    additionalBottomTarget.target = {0.6F, 0.1F};
-    targets.push_back(std::move(additionalBottomTarget));
-    auto additionalMiddleTarget = targets.front();
-    additionalMiddleTarget.target = {0.6F, 0.5F};
-    targets.push_back(std::move(additionalMiddleTarget));
+    for (auto const coordinates : {cv::Point2f{0.6F, 0.1F}, cv::Point2f{0.6F, 0.5F}})
+    {
+        EyeTrackingCalibrationTarget additional{.target = coordinates};
+        additional.samples.assign(GAZE_MINIMUM_SAMPLES_PER_TARGET, featuresFor(coordinates));
+        targets.push_back(std::move(additional));
+    }
     EyeTrackingCalibrationDiagnostics diagnostics;
 
     EXPECT_FALSE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
@@ -239,7 +299,7 @@ TEST_F(
 }
 
 TEST_F(
-    EyeTrackingCalibrationModelTest, RejectsCalibrationWithUnpredictiveSamples
+    EyeTrackingCalibrationModelTest, RejectsSamplesThatDoNotFollowTheTargets
 )
 {
     auto targets = makeGridTargets();
@@ -247,11 +307,23 @@ TEST_F(
     {
         for (auto& sample : target.samples)
         {
-            sample.fill(0.0);
+            sample = featuresFor({0.5F, 0.5F});
         }
     }
 
     EyeTrackingCalibrationDiagnostics diagnostics;
+    EXPECT_FALSE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
+    EXPECT_EQ(diagnostics.failureReason, EyeTrackingCalibrationFailureReason::RegressionFailed);
+
+    targets = makeGridTargets();
+    for (std::size_t index = 0; index < targets.size(); ++index)
+    {
+        auto const swapped = targets.at((index * 4) % targets.size()).target;
+        for (auto& sample : targets.at(index).samples)
+        {
+            sample = featuresFor(swapped);
+        }
+    }
     EXPECT_FALSE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
     EXPECT_TRUE(diagnostics.meanErrorExceeded);
     EXPECT_EQ(
@@ -278,28 +350,23 @@ TEST_F(
 }
 
 TEST_F(
-    EyeTrackingCalibrationModelTest, RetainsQuantizedJitterAndRejectsOutliers
+    EyeTrackingCalibrationModelTest, RejectsOutliersBeforeFitting
 )
 {
     auto targets = makeGridTargets();
     for (auto& target : targets)
     {
-        target.samples.resize(GAZE_MINIMUM_SAMPLES_PER_TARGET + 1);
-        for (std::size_t index = 0; index < target.samples.size(); ++index)
-        {
-            auto& sample = target.samples.at(index);
-            sample.at(0) = static_cast<double>(target.target.x) + (index % 5 < 2 ? 0.04 : 0.0);
-            sample.at(1) = static_cast<double>(target.target.y) + ((index * 3) % 5 < 2 ? 0.1 : 0.0);
-        }
         auto outlier = target.samples.front();
-        outlier.at(2) = 1000.0;
+        outlier.eyeY -= 0.5;
         target.samples.push_back(outlier);
     }
 
     EyeTrackingCalibrationDiagnostics diagnostics;
-    EXPECT_TRUE(EyeTrackingCalibrationModel::fit(targets, &diagnostics));
-    EXPECT_EQ(diagnostics.minimumRetainedSamples, GAZE_MINIMUM_SAMPLES_PER_TARGET + 1);
+    auto const model = EyeTrackingCalibrationModel::fit(targets, &diagnostics);
+    ASSERT_TRUE(model.has_value());
     EXPECT_EQ(diagnostics.maximumRetainedSamples, GAZE_MINIMUM_SAMPLES_PER_TARGET + 1);
+    EXPECT_LT(diagnostics.meanCrossValidationError, 0.02);
+    expectNear(model.value().predict(featuresFor({0.3F, 0.7F})), {0.3F, 0.7F}, 0.02F);
 }
 
 TEST_F(
@@ -309,46 +376,76 @@ TEST_F(
     auto targets = makeGridTargets();
     EyeTrackingCalibrationDiagnostics diagnostics;
     auto model = EyeTrackingCalibrationModel::fit(targets, &diagnostics);
+    ASSERT_TRUE(model.has_value());
 
-    if (!model)
-    {
-        FAIL() << "Calibration fit unexpectedly failed";
-        return;
-    }
-
-    EXPECT_TRUE(model->isValid());
+    EXPECT_TRUE(model.value().isValid());
     EXPECT_EQ(diagnostics.failureReason, EyeTrackingCalibrationFailureReason::None);
     EXPECT_EQ(diagnostics.crossValidationTargetsEvaluated, targets.size());
-    EXPECT_GE(model->confidence(), 0.0F);
-    EXPECT_LE(model->confidence(), 1.0F);
+    EXPECT_GT(model.value().confidence(), 0.9F);
+    EXPECT_LE(model.value().confidence(), 1.0F);
     EXPECT_EQ(diagnostics.minimumRetainedSamples, GAZE_MINIMUM_SAMPLES_PER_TARGET + 1);
 
-    EyeTrackingFeatureVector features{};
-    features.at(0) = 0.5;
-    features.at(1) = 0.5;
-    const auto prediction = model->predict(features);
-    if (!prediction)
+    for (auto const point :
+         {cv::Point2f{0.5F, 0.5F}, cv::Point2f{0.3F, 0.2F}, cv::Point2f{0.8F, 0.6F}})
     {
-        FAIL() << "Calibration prediction unexpectedly failed";
-        return;
+        expectNear(model.value().predict(featuresFor(point)), point, 0.02F);
     }
 
-    EXPECT_NEAR(prediction->x, 0.5F, 0.05F);
-    EXPECT_NEAR(prediction->y, 0.5F, 0.05F);
-
-    EXPECT_TRUE(model->save(profilePath().string()));
+    ASSERT_TRUE(model.value().save(profilePath().string()));
     EyeTrackingCalibrationModel loaded;
     ASSERT_TRUE(loaded.load(profilePath().string()));
     EXPECT_TRUE(loaded.isValid());
-    const auto loadedPrediction = loaded.predict(features);
-    if (!loadedPrediction)
-    {
-        FAIL() << "Loaded calibration prediction unexpectedly failed";
-        return;
-    }
+    auto const features = featuresFor({0.3F, 0.2F});
+    auto const prediction = model.value().predict(features);
+    ASSERT_TRUE(prediction.has_value());
+    expectNear(loaded.predict(features), prediction.value(), 1.0e-5F);
+}
 
-    EXPECT_NEAR(loadedPrediction->x, prediction->x, 1.0e-5F);
-    EXPECT_NEAR(loadedPrediction->y, prediction->y, 1.0e-5F);
+TEST_F(
+    EyeTrackingCalibrationModelTest, CompensatesHeadRotationAndDistance
+)
+{
+    auto const model = EyeTrackingCalibrationModel::fit(makeGridTargets());
+    ASSERT_TRUE(model.has_value());
+
+    for (auto const head : {
+             HeadState{.yaw = 0.25},
+             HeadState{.yaw = -0.2, .pitch = 0.15},
+             HeadState{.scale = REFERENCE_SCALE * 1.3},
+             HeadState{.pitch = -0.1, .scale = REFERENCE_SCALE * 0.8},
+         })
+    {
+        for (auto const point : {cv::Point2f{0.2F, 0.2F}, cv::Point2f{0.8F, 0.7F}})
+        {
+            expectNear(model.value().predict(featuresFor(point, head)), point, 0.03F);
+        }
+    }
+}
+
+TEST_F(
+    EyeTrackingCalibrationModelTest, LearnsTheEyeGainFromHeadMovementOnATarget
+)
+{
+    constexpr double gainX = 1.4;
+    constexpr double gainY = 1.2;
+    auto targets = withGain(makeGridTargets(), gainX, gainY);
+
+    auto const withoutMovement = EyeTrackingCalibrationModel::fit(targets);
+    ASSERT_TRUE(withoutMovement.has_value());
+    EXPECT_NEAR(withoutMovement.value().eyeGain().at(0), 1.0, 0.05);
+    EXPECT_NEAR(withoutMovement.value().eyeGain().at(1), 1.0, 0.05);
+
+    addHeadMovement(targets, gainX, gainY);
+    auto const model = EyeTrackingCalibrationModel::fit(targets);
+    ASSERT_TRUE(model.has_value());
+    EXPECT_NEAR(model.value().eyeGain().at(0), gainX, 0.1);
+    EXPECT_NEAR(model.value().eyeGain().at(1), gainY, 0.1);
+
+    HeadState const turned{.yaw = 0.2, .pitch = -0.12};
+    for (auto const point : {cv::Point2f{0.2F, 0.3F}, cv::Point2f{0.7F, 0.8F}})
+    {
+        expectNear(model.value().predict(featuresFor(point, turned, gainX, gainY)), point, 0.03F);
+    }
 }
 
 TEST_F(
@@ -356,33 +453,22 @@ TEST_F(
 )
 {
     auto model = EyeTrackingCalibrationModel::fit(makeGridTargets());
-    if (!model)
-    {
-        FAIL() << "Calibration fit unexpectedly failed";
-        return;
-    }
-
-    ASSERT_TRUE(model->save(profilePath().string()));
+    ASSERT_TRUE(model.has_value());
+    ASSERT_TRUE(model.value().save(profilePath().string()));
 
     const auto temporaryPath = std::filesystem::path(profilePath().string() + ".tmp");
     const auto backupPath = std::filesystem::path(profilePath().string() + ".bak");
     std::filesystem::copy_file(profilePath(), temporaryPath);
-    {
-        std::ofstream corrupt(profilePath(), std::ios::trunc);
-        corrupt << "invalid profile\n";
-    }
+    writeProfile("invalid profile\n");
 
     EyeTrackingCalibrationModel loadedFromTemporary;
     ASSERT_TRUE(loadedFromTemporary.load(profilePath().string()));
     EXPECT_TRUE(loadedFromTemporary.isValid());
 
     std::filesystem::remove(temporaryPath);
-    ASSERT_TRUE(model->save(profilePath().string()));
+    ASSERT_TRUE(model.value().save(profilePath().string()));
     std::filesystem::copy_file(profilePath(), backupPath);
-    {
-        std::ofstream corrupt(profilePath(), std::ios::trunc);
-        corrupt << "invalid profile\n";
-    }
+    writeProfile("invalid profile\n");
     EyeTrackingCalibrationModel loadedFromBackup;
     EXPECT_TRUE(loadedFromBackup.load(profilePath().string()));
     EXPECT_TRUE(loadedFromBackup.isValid());
@@ -393,20 +479,11 @@ TEST_F(
 )
 {
     auto model = EyeTrackingCalibrationModel::fit(makeGridTargets());
-    if (!model)
-    {
-        FAIL() << "Calibration fit unexpectedly failed";
-        return;
-    }
+    ASSERT_TRUE(model.has_value());
 
-    EXPECT_FALSE(model->save((profilePath() / "profile.dat").string()));
+    EXPECT_FALSE(model.value().save((profilePath() / "profile.dat").string()));
 
-    {
-        std::ofstream malformed(profilePath(), std::ios::trunc);
-        ASSERT_TRUE(malformed);
-        malformed << "UFEEL_GAZE_PROFILE 999 " << GAZE_FEATURE_COUNT << " 0.1\n";
-    }
-
+    writeProfile("UFEEL_GAZE_PROFILE 999 0.1\n");
     EyeTrackingCalibrationModel loaded;
     EXPECT_FALSE(loaded.load(profilePath().string()));
     EXPECT_FALSE(loaded.isValid());
@@ -416,52 +493,35 @@ TEST_F(
     EyeTrackingCalibrationModelTest, RejectsMalformedProfileFields
 )
 {
-    const auto header = "UFEEL_GAZE_PROFILE 6 " + std::to_string(GAZE_FEATURE_COUNT) + " 0.1";
-    const auto means = repeatedValues(GAZE_FEATURE_COUNT, "0");
-    const auto scales = repeatedValues(GAZE_FEATURE_COUNT, "1");
-    const auto coefficients = repeatedValues((GAZE_FEATURE_COUNT + 1) * 2, "0");
-    const auto validProfile = makeProfileContent(header, means, scales, coefficients, "0");
-    const auto previousVersion =
-        "UFEEL_GAZE_PROFILE 5 " + std::to_string(GAZE_FEATURE_COUNT) + " 0.1";
-
+    const std::string header = "UFEEL_GAZE_PROFILE 7 0.1\n";
     const std::vector<std::string> malformedProfiles{
         "truncated header",
-        makeProfileContent("INVALID_SIGNATURE 3 8 0.1", means, scales, coefficients),
-        makeProfileContent("UFEEL_GAZE_PROFILE 3 8 0.1", means, scales, coefficients),
-        makeProfileContent("UFEEL_GAZE_PROFILE 4 1 0.1", means, scales, coefficients),
-        makeProfileContent("UFEEL_GAZE_PROFILE 4 8 -0.1", means, scales, coefficients),
-        makeProfileContent("UFEEL_GAZE_PROFILE 4 8 0.5", means, scales, coefficients),
-        makeProfileContent(header, "1e7 " + means, scales, coefficients),
-        makeProfileContent(header, "0", scales, coefficients),
-        makeProfileContent(header, means, "0 " + scales, coefficients),
-        makeProfileContent(header, means, "1e7 " + scales, coefficients),
-        makeProfileContent(header, means, scales, "1e7 " + coefficients),
-        makeProfileContent(header, means, scales, coefficients, "0 extra"),
-        makeProfileContent(previousVersion, means, scales, coefficients, "0"),
+        std::string("INVALID_SIGNATURE 7 0.1\n") + validProfileBody() + "0",
+        std::string("UFEEL_GAZE_PROFILE 6 60 0.1\n") + validProfileBody() + "0",
+        std::string("UFEEL_GAZE_PROFILE 7 -0.1\n") + validProfileBody() + "0",
+        std::string("UFEEL_GAZE_PROFILE 7 0.5\n") + validProfileBody() + "0",
+        header + "0 1 1\n0 0 1 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1 0 0 0\n0",
+        header + "0.1 0 1\n0 0 1 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1 0 0 0\n0",
+        header + "0.1 1 1\n0 0 0 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1 0 0 0\n0",
+        header + "0.1 1 1\n0 0 1 1\n0.5 1e7 0 0 0 0\n0.5 0 0.1 0 0 0\n0",
+        header + "0.1 1 1\n0 0 1 1\n0.5 nan 0 0 0 0\n0.5 0 0.1 0 0 0\n0",
+        header + "0.1 1 1\n0 0 1 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1\n",
+        header + validProfileBody() + "0 extra",
     };
 
     for (const auto& contents : malformedProfiles)
     {
-        {
-            std::ofstream profile(profilePath(), std::ios::trunc);
-            ASSERT_TRUE(profile);
-            profile << contents;
-        }
-
+        writeProfile(contents);
         EyeTrackingCalibrationModel loaded;
-        EXPECT_FALSE(loaded.load(profilePath().string()));
+        EXPECT_FALSE(loaded.load(profilePath().string())) << contents;
         EXPECT_FALSE(loaded.isValid());
     }
 
-    {
-        std::ofstream profile(profilePath(), std::ios::trunc);
-        ASSERT_TRUE(profile);
-        profile << validProfile;
-    }
-
+    writeProfile(header + validProfileBody() + "0");
     EyeTrackingCalibrationModel loaded;
-    EXPECT_TRUE(loaded.load(profilePath().string()));
+    ASSERT_TRUE(loaded.load(profilePath().string()));
     EXPECT_FALSE(loaded.gazeRange().has_value());
+    expectNear(loaded.predict(featuresFor({0.5F, 0.5F})), {0.5F, 0.53F}, 0.001F);
 }
 
 TEST_F(
@@ -486,17 +546,9 @@ TEST_F(
     ASSERT_TRUE(loaded.load(profilePath().string()));
     EXPECT_FALSE(loaded.gazeRange().has_value());
 
-    const auto header = "UFEEL_GAZE_PROFILE 6 " + std::to_string(GAZE_FEATURE_COUNT) + " 0.1";
-    const auto means = repeatedValues(GAZE_FEATURE_COUNT, "0");
-    const auto scales = repeatedValues(GAZE_FEATURE_COUNT, "1");
-    const auto coefficients = repeatedValues((GAZE_FEATURE_COUNT + 1) * 2, "0");
     for (const auto* gazeLine : {"", "2", "1 0 0 0", "1 0 0 0 -0.1", "1 0 0 nan 0.1"})
     {
-        {
-            std::ofstream profile(profilePath(), std::ios::trunc);
-            ASSERT_TRUE(profile);
-            profile << makeProfileContent(header, means, scales, coefficients, gazeLine);
-        }
+        writeProfile(std::string("UFEEL_GAZE_PROFILE 7 0.1\n") + validProfileBody() + gazeLine);
         EyeTrackingCalibrationModel malformed;
         EXPECT_FALSE(malformed.load(profilePath().string())) << gazeLine;
     }
@@ -507,21 +559,17 @@ TEST_F(
 )
 {
     auto model = EyeTrackingCalibrationModel::fit(makeGridTargets());
-    if (!model)
-    {
-        FAIL() << "Calibration fit unexpectedly failed";
-        return;
-    }
+    ASSERT_TRUE(model.has_value());
 
     const auto temporaryPath = std::filesystem::path(profilePath().string() + ".tmp");
     std::filesystem::create_directories(temporaryPath / "child");
-    EXPECT_FALSE(model->save(profilePath().string()));
+    EXPECT_FALSE(model.value().save(profilePath().string()));
     std::filesystem::remove_all(temporaryPath);
 
-    ASSERT_TRUE(model->save(profilePath().string()));
+    ASSERT_TRUE(model.value().save(profilePath().string()));
     const auto backupPath = std::filesystem::path(profilePath().string() + ".bak");
     std::filesystem::create_directories(backupPath / "child");
-    EXPECT_FALSE(model->save(profilePath().string()));
+    EXPECT_FALSE(model.value().save(profilePath().string()));
     std::filesystem::remove_all(backupPath);
 }
 
@@ -530,7 +578,7 @@ TEST_F(
 )
 {
     EyeTrackingCalibrationModel model;
-    EyeTrackingFeatureVector features{};
+    auto features = featuresFor({0.5F, 0.5F});
 
     EXPECT_FALSE(model.isValid());
     EXPECT_FLOAT_EQ(model.confidence(), 0.0F);
@@ -540,16 +588,17 @@ TEST_F(
     EXPECT_FALSE(model.load(""));
     EXPECT_FALSE(model.load(profilePath().string()));
 
-    auto targets = makeGridTargets();
-    auto fitted = EyeTrackingCalibrationModel::fit(targets);
-    if (!fitted)
-    {
-        FAIL() << "Calibration fit unexpectedly failed";
-        return;
-    }
+    auto fitted = EyeTrackingCalibrationModel::fit(makeGridTargets());
+    ASSERT_TRUE(fitted.has_value());
 
-    features.at(0) = std::numeric_limits<double>::infinity();
-    EXPECT_FALSE(fitted->predict(features));
+    features.eyeX = std::numeric_limits<double>::infinity();
+    EXPECT_FALSE(fitted.value().predict(features));
+    features = featuresFor({0.5F, 0.5F});
+    features.scale = 0.0;
+    EXPECT_FALSE(fitted.value().predict(features));
+    features = featuresFor({0.5F, 0.5F});
+    features.eyeX = 2.0;
+    EXPECT_FALSE(fitted.value().predict(features));
 }
 
 TEST_F(

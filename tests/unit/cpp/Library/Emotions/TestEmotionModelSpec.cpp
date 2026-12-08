@@ -20,7 +20,8 @@ public:
     TemporaryDirectory()
         : path_(
               std::filesystem::temp_directory_path() /
-              ("ufeel-emotion-spec-" +
+              (std::string("ufeel-emotion-spec-") +
+               ::testing::UnitTest::GetInstance()->current_test_info()->name() + "-" +
                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()))
           )
     {

@@ -1,19 +1,25 @@
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "HeartRate/WatchHeartRateSource.hpp"
 #include "Library/HeartRate/TestSupport/HeartRateTestHelpers.hpp"
+#include "Library/HeartRate/TestSupport/TestSocket.hpp"
 
 #include <chrono>
 #include <cstdint>
 #include <gtest/gtest.h>
+#include <thread>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#else
 #include <netinet/in.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
-#include <thread>
-#include <unistd.h>
+#endif
 
 namespace
 {
 
+#ifndef _WIN32
 class ScopedNoFileLimit
 {
 public:
@@ -68,6 +74,7 @@ private:
     rlimit original_{};
     bool active_{false};
 };
+#endif
 
 } // namespace
 
@@ -133,17 +140,70 @@ TEST(
 }
 
 TEST(
+    WatchHeartRateSourceTest, AcceptsOnlyPacketsWithThePairingCode
+)
+{
+    WatchHeartRateSource source(0);
+    const std::uint16_t port = source.port();
+    ASSERT_NE(port, 0U);
+    source.setPairingCode("4821");
+
+    ASSERT_TRUE(sendHeartRatePacket(port, "72", 2));
+    ASSERT_TRUE(sendHeartRatePacket(port, "1111:73", 7));
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
+
+    ASSERT_TRUE(sendHeartRatePacket(port, "4821:74", 7));
+    EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 74).bpm, 74U);
+}
+
+TEST(
+    WatchHeartRateSourceTest, IgnoresOtherSendersOfThePairedCode
+)
+{
+    WatchHeartRateSource source(0);
+    const std::uint16_t port = source.port();
+    ASSERT_NE(port, 0U);
+    source.setPairingCode("4821");
+    constexpr std::uint32_t otherHost = 0x7F000002;
+
+    ASSERT_TRUE(sendHeartRatePacket(port, "4821:72", 7));
+    ASSERT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 72).bpm, 72U);
+
+    ASSERT_TRUE(sendHeartRatePacket(port, "4821:140", 8, otherHost));
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    EXPECT_EQ(source.read().bpm, 72U);
+
+    source.setPairingCode("4821");
+    ASSERT_TRUE(sendHeartRatePacket(port, "4821:140", 8, otherHost));
+    EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 140).bpm, 140U);
+}
+
+TEST(
+    WatchHeartRateSourceTest, AcceptsCodedPacketsWithoutAPairingCode
+)
+{
+    const WatchHeartRateSource source(0);
+    const std::uint16_t port = source.port();
+    ASSERT_NE(port, 0U);
+
+    ASSERT_TRUE(sendHeartRatePacket(port, "1234:75", 7));
+
+    EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 75).bpm, 75U);
+}
+
+TEST(
     WatchHeartRateSourceTest, RemainsAvailableWhenPortCannotBeBound
 )
 {
-    const int reservedSocket = ::socket(AF_INET, SOCK_DGRAM, 0);
-    ASSERT_GE(reservedSocket, 0);
+    const TestSocket reservedSocket = openTestSocket(SOCK_DGRAM);
+    ASSERT_NE(reservedSocket, kNoTestSocket);
 
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = htonl(INADDR_ANY);
     address.sin_port = 0;
-    socklen_t addressLength = sizeof(address);
+    TestSocketLength addressLength = sizeof(address);
     ASSERT_EQ(::bind(reservedSocket, reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
     ASSERT_EQ(
         ::getsockname(reservedSocket, reinterpret_cast<sockaddr*>(&address), &addressLength), 0
@@ -153,9 +213,10 @@ TEST(
 
     EXPECT_EQ(source.read().bpm, 0U);
     EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
-    static_cast<void>(::close(reservedSocket));
+    closeTestSocket(reservedSocket);
 }
 
+#ifndef _WIN32
 TEST(
     WatchHeartRateSourceTest, ReturnsNoDataWhenSocketCannotBeCreated
 )
@@ -169,3 +230,4 @@ TEST(
     EXPECT_EQ(source.read().bpm, 0U);
     EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
 }
+#endif

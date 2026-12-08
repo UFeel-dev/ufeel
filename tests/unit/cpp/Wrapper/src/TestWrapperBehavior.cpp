@@ -2,6 +2,8 @@
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
+#include "Utils/CameraList.hpp"
 #include "Wrapper/support/ProcessorBackendFake.hpp"
 #include "internal/WrapperAllocator.hpp"
 #include "opencv2/core/hal/interface.h"
@@ -30,6 +32,7 @@ public:
     bool failFrameData = false;
     bool failEmotionPairs = false;
     bool failMicrophones = false;
+    bool failSpeechWords = false;
     int32_t failStringAt = -1;
     int32_t stringAllocations = 0;
 
@@ -57,6 +60,20 @@ public:
     ) noexcept -> UFeelMicrophone* override
     {
         return failMicrophones ? nullptr : new (std::nothrow) UFeelMicrophone[count]{};
+    }
+
+    [[nodiscard]] auto allocateCameras(
+        std::size_t count
+    ) noexcept -> UFeelCamera* override
+    {
+        return new (std::nothrow) UFeelCamera[count]{};
+    }
+
+    [[nodiscard]] auto allocateSpeechWords(
+        std::size_t count
+    ) noexcept -> UFeelSpeechWord* override
+    {
+        return failSpeechWords ? nullptr : new (std::nothrow) UFeelSpeechWord[count]{};
     }
 
     [[nodiscard]] auto duplicateString(
@@ -165,6 +182,8 @@ TEST(
 
     test.backend->updateFrameStatus = DataProcessorStatus::FrameUnavailable;
     EXPECT_EQ(ufeel_update_frame(&test.processor), UFEEL_STATUS_INVALID_FRAME);
+    test.backend->updateFrameStatus = DataProcessorStatus::CameraUnavailable;
+    EXPECT_EQ(ufeel_update_frame(&test.processor), UFEEL_STATUS_CAMERA_UNAVAILABLE);
     test.backend->setFrameStatus = DataProcessorStatus::InvalidFrame;
     EXPECT_EQ(ufeel_set_frame(&test.processor, &frame), UFEEL_STATUS_INVALID_FRAME);
     test.backend->setFrameStatus = DataProcessorStatus::Ok;
@@ -353,6 +372,12 @@ TEST(
     EXPECT_EQ(
         ufeel_set_eye_tracking_head_weight(&test.processor, 0.0F), UFEEL_STATUS_INTERNAL_ERROR
     );
+    EXPECT_EQ(
+        ufeel_correct_eye_tracking_drift(&test.processor, 0.5F, 0.5F), UFEEL_STATUS_INTERNAL_ERROR
+    );
+    EXPECT_EQ(
+        ufeel_reset_eye_tracking_drift_correction(&test.processor), UFEEL_STATUS_INTERNAL_ERROR
+    );
     UFeelEyeTrackingCalibrationProgress progress{};
     EXPECT_EQ(
         ufeel_get_eye_tracking_calibration_progress(&test.processor, &progress),
@@ -497,6 +522,8 @@ TEST(
              ufeel_get_eye_tracking_calibration_diagnostics(processor, &eyeTrackingDiagnostics),
              ufeel_save_eye_tracking_calibration_profile(processor, "profile"),
              ufeel_load_eye_tracking_calibration_profile(processor, "profile"),
+             ufeel_correct_eye_tracking_drift(processor, 0.5F, 0.5F),
+             ufeel_reset_eye_tracking_drift_correction(processor),
          })
     {
         EXPECT_EQ(status, UFEEL_STATUS_UNSUPPORTED_FEATURE);
@@ -781,6 +808,20 @@ TEST(
     );
     EXPECT_FLOAT_EQ(test.backend->headWeight, 0.5F);
 
+    EXPECT_EQ(ufeel_correct_eye_tracking_drift(&test.processor, 0.25F, 0.75F), UFEEL_STATUS_OK);
+    EXPECT_FLOAT_EQ(test.backend->driftX, 0.25F);
+    EXPECT_FLOAT_EQ(test.backend->driftY, 0.75F);
+    test.backend->driftCorrected = false;
+    EXPECT_EQ(
+        ufeel_correct_eye_tracking_drift(&test.processor, 0.5F, 0.5F), UFEEL_STATUS_INVALID_STATE
+    );
+    EXPECT_EQ(
+        ufeel_correct_eye_tracking_drift(&test.processor, 1.5F, 0.5F), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_FLOAT_EQ(test.backend->driftX, 0.5F);
+    EXPECT_EQ(ufeel_reset_eye_tracking_drift_correction(&test.processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(test.backend->driftResets, 1);
+
     eyeTrackingCallbackValue() = {};
     ufeel_get_eye_tracking_result_from_frame(&test.processor, nullptr, recordEyeTrackingResult);
     EXPECT_EQ(eyeTrackingCallbackValue().status, UFEEL_EYE_TRACKING_STATUS_FRAME_UNAVAILABLE);
@@ -898,6 +939,125 @@ TEST(
 }
 
 TEST(
+    WrapperBehaviorTest, SpeechUtterancesAreDequeuedWithTheirWords
+)
+{
+    TestProcessor test;
+    test.backend->speechUtterances.push_back({
+        .id = 7,
+        .isFinal = true,
+        .text = "boule de feu",
+        .words =
+            {{.text = "boule", .confidence = 0.8F, .startSeconds = 0.1F, .endSeconds = 0.4F},
+             {.text = "[unk]", .confidence = 0.3F, .startSeconds = 0.4F, .endSeconds = 0.6F}},
+        .peakLevel = 0.5F,
+        .meanLevel = 0.2F,
+        .timestampMilliseconds = 1234,
+    });
+    test.backend->speechUtterances.push_back({.id = 8, .text = "glace"});
+    auto* utterance = ufeel_create_speech_utterance();
+    ASSERT_NE(utterance, nullptr);
+
+    ASSERT_EQ(ufeel_poll_speech_utterance(&test.processor, utterance), UFEEL_STATUS_OK);
+    EXPECT_EQ(utterance->utteranceId, 7);
+    EXPECT_EQ(utterance->isFinal, 1);
+    EXPECT_STREQ(utterance->text, "boule de feu");
+    ASSERT_EQ(utterance->wordCount, 2);
+    EXPECT_STREQ(utterance->words[0].word, "boule");
+    EXPECT_FLOAT_EQ(utterance->words[0].confidence, 0.8F);
+    EXPECT_FLOAT_EQ(utterance->words[0].start, 0.1F);
+    EXPECT_FLOAT_EQ(utterance->words[0].end, 0.4F);
+    EXPECT_STREQ(utterance->words[1].word, "[unk]");
+    EXPECT_FLOAT_EQ(utterance->peakLevel, 0.5F);
+    EXPECT_FLOAT_EQ(utterance->meanLevel, 0.2F);
+    EXPECT_EQ(utterance->timestampMilliseconds, 1234);
+
+    ASSERT_EQ(ufeel_poll_speech_utterance(&test.processor, utterance), UFEEL_STATUS_OK);
+    EXPECT_EQ(utterance->isFinal, 0);
+    EXPECT_EQ(utterance->wordCount, 0);
+    EXPECT_EQ(utterance->words, nullptr);
+
+    EXPECT_EQ(ufeel_poll_speech_utterance(&test.processor, utterance), UFEEL_STATUS_NO_SPEECH);
+    EXPECT_EQ(utterance->text, nullptr);
+    test.backend->speechUtteranceStatus = DataProcessorStatus::UnsupportedFeature;
+    EXPECT_EQ(
+        ufeel_poll_speech_utterance(&test.processor, utterance), UFEEL_STATUS_UNSUPPORTED_FEATURE
+    );
+    ufeel_free_speech_utterance(utterance);
+    EXPECT_NO_THROW(ufeel_free_speech_utterance(nullptr));
+}
+
+TEST(
+    WrapperBehaviorTest, SpeechUtteranceReportsAllocationFailures
+)
+{
+    TestProcessor test;
+    const SpeechUtterance event{.text = "feu", .words = {{.text = "feu"}, {.text = "glace"}}};
+    auto* utterance = ufeel_create_speech_utterance();
+    ASSERT_NE(utterance, nullptr);
+
+    test.backend->speechUtterances = {event, event};
+    test.allocator.failSpeechWords = true;
+    EXPECT_EQ(ufeel_poll_speech_utterance(&test.processor, utterance), UFEEL_STATUS_INTERNAL_ERROR);
+    EXPECT_EQ(utterance->text, nullptr);
+    EXPECT_EQ(utterance->words, nullptr);
+
+    test.allocator.failSpeechWords = false;
+    test.allocator.failStringAt = test.allocator.stringAllocations + 2;
+    EXPECT_EQ(ufeel_poll_speech_utterance(&test.processor, utterance), UFEEL_STATUS_INTERNAL_ERROR);
+    EXPECT_EQ(utterance->words, nullptr);
+    EXPECT_EQ(utterance->wordCount, 0);
+    ufeel_free_speech_utterance(utterance);
+
+    EXPECT_EQ(ufeel_poll_speech_utterance(&test.processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(ufeel_poll_speech_utterance(nullptr, nullptr), UFEEL_STATUS_INVALID_ARGUMENT);
+}
+
+TEST(
+    WrapperBehaviorTest, SpeechEndpointerAndWordLookupReachTheBackend
+)
+{
+    TestProcessor test;
+    const UFeelSpeechEndpointer endpointer{
+        .mode = UFEEL_SPEECH_ENDPOINTER_SHORT,
+        .startMaxSeconds = 4.0F,
+        .endSilenceSeconds = 0.25F,
+        .maxSeconds = 10.0F,
+    };
+
+    EXPECT_EQ(ufeel_set_speech_endpointer(&test.processor, &endpointer), UFEEL_STATUS_OK);
+    ASSERT_TRUE(test.backend->speechEndpointer.has_value());
+    EXPECT_EQ(test.backend->speechEndpointer.value().mode, 1);
+    EXPECT_FLOAT_EQ(test.backend->speechEndpointer.value().endSilenceSeconds, 0.25F);
+    EXPECT_EQ(ufeel_set_speech_endpointer(&test.processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT);
+    test.backend->speechEndpointerStatus = DataProcessorStatus::InvalidArgument;
+    EXPECT_EQ(
+        ufeel_set_speech_endpointer(&test.processor, &endpointer), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+
+    test.backend->knownSpeechWords = {"feu"};
+    int32_t known = -1;
+    EXPECT_EQ(ufeel_is_speech_word_known(&test.processor, "feu", &known), UFEEL_STATUS_OK);
+    EXPECT_EQ(known, 1);
+    EXPECT_EQ(ufeel_is_speech_word_known(&test.processor, "glace", &known), UFEEL_STATUS_OK);
+    EXPECT_EQ(known, 0);
+    known = -1;
+    EXPECT_EQ(
+        ufeel_is_speech_word_known(&test.processor, "", &known), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_EQ(known, 0);
+    EXPECT_EQ(
+        ufeel_is_speech_word_known(&test.processor, "feu", nullptr), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    EXPECT_EQ(ufeel_is_speech_word_known(nullptr, "feu", &known), UFEEL_STATUS_INVALID_PROCESSOR);
+
+    test.backend->unsupportedFeatures = Speech;
+    EXPECT_EQ(
+        ufeel_set_speech_endpointer(&test.processor, &endpointer), UFEEL_STATUS_UNSUPPORTED_FEATURE
+    );
+}
+
+TEST(
     WrapperBehaviorTest, MicrophoneApisListAndSelectBackendMicrophones
 )
 {
@@ -968,4 +1128,52 @@ TEST(
     );
     EXPECT_EQ(microphones.microphones, nullptr);
     EXPECT_EQ(microphones.count, 0);
+}
+
+TEST(
+    WrapperBehaviorTest, ListsAndSelectsCameras
+)
+{
+    TestProcessor test;
+    std::unique_ptr<UFeelCamerasResult, decltype(&ufeel_free_cameras_result)> cameras(
+        ufeel_create_cameras_result(), &ufeel_free_cameras_result
+    );
+
+    ASSERT_EQ(ufeel_get_cameras_result(&test.processor, cameras.get()), UFEEL_STATUS_OK);
+    ASSERT_EQ(cameras->count, 2);
+    EXPECT_STREQ(cameras->cameras[0].id, "/dev/v4l/by-id/usb-Webcam-video-index0");
+    EXPECT_STREQ(cameras->cameras[1].name, "IR Camera");
+    EXPECT_EQ(cameras->cameras[1].isInfrared, 1);
+    EXPECT_EQ(cameras->cameras[0].isDefault, 1);
+    EXPECT_EQ(cameras->cameras[1].isDefault, 0);
+
+    EXPECT_EQ(
+        ufeel_select_camera(&test.processor, "/dev/video2", 1280, 720, UFEEL_CAMERA_FORMAT_MJPG),
+        UFEEL_STATUS_OK
+    );
+    EXPECT_EQ(test.backend->selectedCamera.path, "/dev/video2");
+    EXPECT_EQ(test.backend->selectedCamera.format, CameraFormat::Mjpg);
+    EXPECT_EQ(
+        ufeel_select_camera(&test.processor, nullptr, 0, 0, 7), UFEEL_STATUS_INVALID_ARGUMENT
+    );
+    test.backend->selectCameraStatus = DataProcessorStatus::InvalidState;
+    EXPECT_EQ(ufeel_select_camera(&test.processor, nullptr, 0, 0, 0), UFEEL_STATUS_INVALID_STATE);
+    EXPECT_EQ(ufeel_get_cameras_result(nullptr, cameras.get()), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_EQ(cameras->count, 0);
+}
+
+TEST(
+    WrapperBehaviorTest, ReportsTheHeartRateVariability
+)
+{
+    TestProcessor test;
+    float rmssd = 0.0F;
+
+    EXPECT_EQ(ufeel_get_heart_rate_variability(&test.processor, &rmssd), UFEEL_STATUS_NO_HEARTRATE);
+    test.backend->variability = 38.5;
+    EXPECT_EQ(ufeel_get_heart_rate_variability(&test.processor, &rmssd), UFEEL_STATUS_OK);
+    EXPECT_FLOAT_EQ(rmssd, 38.5F);
+    EXPECT_EQ(
+        ufeel_get_heart_rate_variability(&test.processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT
+    );
 }

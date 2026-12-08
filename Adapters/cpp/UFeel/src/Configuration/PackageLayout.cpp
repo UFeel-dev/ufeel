@@ -14,6 +14,16 @@ namespace ufeel
 namespace
 {
 
+#ifdef _WIN32
+constexpr std::string_view kPlatformDirectory = "windows";
+#else
+#ifdef __APPLE__
+constexpr std::string_view kPlatformDirectory = "macos";
+#else
+constexpr std::string_view kPlatformDirectory = "linux";
+#endif
+#endif
+
 auto languageCode(
     SpeechLanguage language
 ) -> std::u8string_view
@@ -97,6 +107,25 @@ auto PackageLayout::fromRoot(
         .modelDirectory = std::move(models),
         .speechModelPath = std::move(speechModel),
     };
+}
+
+auto PackageLayout::fromRelease(
+    const std::filesystem::path& releaseDirectory, SpeechLanguage language
+) -> PackageLayout
+{
+    if (releaseDirectory.empty())
+    {
+        throw std::invalid_argument("A release directory is required.");
+    }
+
+    return fromRoot(releaseDirectory / kPlatformDirectory, language);
+}
+
+auto PackageLayout::speechModelPathFor(
+    SpeechLanguage language
+) const -> std::filesystem::path
+{
+    return findSpeechModel(modelDirectory, language).value_or(std::filesystem::path());
 }
 
 } // namespace ufeel

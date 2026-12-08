@@ -4,15 +4,19 @@ Engine-agnostic C# binding for `libufeel_wrapper`. Limited to C# 9 / netstandard
 
 ## Install
 
+`./build.sh all --adapter csharp` packages this folder as `package/release/adapters/csharp/UFeel.Core`, the compiled assembly as `package/release/adapters/csharp/lib/UFeel.Core.dll`, and the package of the platform in `package/release/adapters/csharp/linux` or `windows`. The release archive `ufeel-v<VERSION>-adapter-csharp-x86_64.zip` holds `adapters/csharp/` with every platform.
+
 - **Unity:** copy this folder into a package. `UFeel.Core.asmdef` defines the assembly.
-- **Other .NET hosts:** compile the folder, or reference `UFeel.Core.csproj` from the ufeel repo.
-- `libufeel_wrapper` must be loadable (engine plugin, `NativeLibrary.SetDllImportResolver` or `LD_LIBRARY_PATH`), with `dependencies/` next to it.
+- **Other .NET hosts:** compile the folder, reference `lib/UFeel.Core.dll`, or reference `UFeel.Core.csproj` from the ufeel repo.
+- `UFeelPackageLayout.FromRelease(adapterDirectory)` uses the package of the platform (`linux/`, `windows/` or `macos/`) in that folder. `FromRoot(packageDirectory)` takes one package. Both load the package library by its full path, so its dependencies are found next to it: create the layout before any other UFeel call. A package without the library, such as models moved apart from a Unity plugin, needs the library loadable by name.
 
 ## Use
 
 ```csharp
-var processor = new UFeelProcessor(UFeelPackageLayout.FromRoot(packageDirectory)); // camera 0
-// or FrameSource.Camera(1), FrameSource.VideoFile("demo.mp4"), FrameSource.External() with session.SubmitFrame(frame)
+var layout = UFeelPackageLayout.FromRelease(releaseDirectory); // French speech model by default, loads the library
+UFeelLog.SetHandler((level, message) => Console.WriteLine($"{level}: {message}")); // any thread, null: stderr
+var processor = new UFeelProcessor(layout); // camera 0, throws with the reason
+// or FrameSource.Camera(1), FrameSource.VideoFile("demo.avi"), FrameSource.External() with session.SubmitFrame(frame)
 var eyeTrackingProfiles = EyeTrackingCalibrationProfileStore.CreateDefault();
 var emotionProfiles = EmotionCalibrationProfileStore.CreateDefault();
 eyeTrackingProfiles.Load(processor); // before Start()
@@ -23,13 +27,23 @@ session.Start();
 
 session.Demand.Request(DetectionType.Emotions); // each frame you read it (or Demand.Pin once)
 EmotionType? dominant = session.Latest.Emotions.Dominant;
+bool cameraLost = session.Latest.FrameStatus == UFeelStatus.CameraUnavailable; // reopened every second
+TimeSpan latency = Clock.Since(session.Latest.EmotionsTiming.CapturedAt); // also ProcessingTime
 
+IReadOnlyList<CameraDevice> cameras = await session.GetCamerasAsync(); // Id, Name, IsInfrared
+await session.SelectCameraAsync(cameras[0].Id, 1280, 720, CameraFormat.Mjpg); // null: camera of the frame source
 IReadOnlyList<MicrophoneDevice> microphones = await session.GetMicrophonesAsync();
 await session.SelectMicrophoneAsync(microphones[0].Id); // null: default microphone
 session.MicrophonesChanged += RefreshMicrophoneList; // plugged, unplugged or new system default
 await session.ExecuteAsync(p => p.SetSpeechVocabulary(new[] { "ouvre la porte", "allume la lumière" })); // false: no known word
 await session.ExecuteAsync(p => p.SetSpeechClearDelay(TimeSpan.FromSeconds(1)));
+await session.SetSpeechModelAsync(layout.SpeechModelPathFor(SpeechLanguage.English)!); // false: cannot load, clears the vocabulary
 await session.SetSpeechToTextEnabledAsync(true);
+await session.SetSpeechEndpointerAsync(new SpeechEndpointer(SpeechEndpointerMode.Fast, 0.25f)); // utterance ends after 0.25 s of silence
+bool known = await session.IsSpeechWordKnownAsync("porte");
+while (session.TryDequeueSpeechUtterance(out SpeechUtterance? utterance)) // each frame: partials, then one final per Id
+    Handle(utterance.IsFinal, utterance.Words); // SpeechWord: Text, Confidence, IsUnknown
+await session.ExecuteAsync(p => p.SetHeartRatePairingCode("4821")); // code entered in the watch app
 await new EyeTrackingCalibration(session, eyeTrackingPresenter, eyeTrackingProfiles).RunAsync(token);
 await new EmotionCalibration(session, emotionPresenter, emotionProfiles).RunAsync(token); // about one minute
 await session.ExecuteAsync(p => p.ClearEmotionCalibration()); // back to the general model

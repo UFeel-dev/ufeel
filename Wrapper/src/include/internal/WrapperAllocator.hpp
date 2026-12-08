@@ -29,6 +29,9 @@ public:
     [[nodiscard]] virtual auto allocateEmotionPairs(std::size_t count) noexcept -> UFeelPair* = 0;
     [[nodiscard]] virtual auto allocateMicrophones(std::size_t count) noexcept
         -> UFeelMicrophone* = 0;
+    [[nodiscard]] virtual auto allocateCameras(std::size_t count) noexcept -> UFeelCamera* = 0;
+    [[nodiscard]] virtual auto allocateSpeechWords(std::size_t count) noexcept
+        -> UFeelSpeechWord* = 0;
     [[nodiscard]] virtual auto duplicateString(const std::string& value) noexcept -> char* = 0;
 };
 
@@ -60,6 +63,20 @@ public:
     ) noexcept -> UFeelMicrophone* override
     {
         return new (std::nothrow) UFeelMicrophone[count]{};
+    }
+
+    [[nodiscard]] auto allocateCameras(
+        std::size_t count
+    ) noexcept -> UFeelCamera* override
+    {
+        return new (std::nothrow) UFeelCamera[count]{};
+    }
+
+    [[nodiscard]] auto allocateSpeechWords(
+        std::size_t count
+    ) noexcept -> UFeelSpeechWord* override
+    {
+        return new (std::nothrow) UFeelSpeechWord[count]{};
     }
 
     [[nodiscard]] auto duplicateString(

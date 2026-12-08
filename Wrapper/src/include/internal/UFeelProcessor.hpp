@@ -8,6 +8,8 @@
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
+#include "Utils/CameraList.hpp"
 #include "Utils/FrameSource.hpp"
 #include "WrapperAllocator.hpp"
 #include "opencv2/core/mat.hpp"
@@ -16,6 +18,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -40,6 +43,9 @@ public:
     virtual auto updateFromFrame(std::uint32_t detectionType, const cv::Mat& frame)
         -> DataProcessorStatus = 0;
     virtual auto updateFromCurrentFrame(std::uint32_t detectionType) -> DataProcessorStatus = 0;
+    [[nodiscard]] virtual auto cameras() const -> std::vector<CameraInfo> = 0;
+    virtual auto selectCamera(const std::string& id, int width, int height, CameraFormat format)
+        -> DataProcessorStatus = 0;
     virtual auto updateFrame() -> DataProcessorStatus = 0;
     virtual auto setFrame(const cv::Mat& frame) -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getFrame() const -> cv::Mat = 0;
@@ -62,6 +68,12 @@ public:
     virtual auto setSpeechVocabulary(const std::vector<std::string>& phrases)
         -> DataProcessorStatus = 0;
     virtual auto setSpeechClearDelay(std::chrono::milliseconds delay) -> DataProcessorStatus = 0;
+    virtual auto setSpeechModel(const std::string& modelPath) -> DataProcessorStatus = 0;
+    virtual auto setSpeechEndpointer(const SpeechEndpointer& endpointer) -> DataProcessorStatus = 0;
+    virtual auto pollSpeechUtterance(std::optional<SpeechUtterance>& utterance)
+        -> DataProcessorStatus = 0;
+    virtual auto isSpeechWordKnown(const std::string& word, bool& known) const
+        -> DataProcessorStatus = 0;
     virtual auto updateMicrophones() -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getMicrophones() const -> const std::vector<Microphone>& = 0;
     virtual auto selectMicrophone(const std::string& id) -> DataProcessorStatus = 0;
@@ -70,12 +82,16 @@ public:
 
     virtual auto updateHeartRate() -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getHeartRate() const -> HeartRateResult = 0;
+    virtual auto setHeartRatePairingCode(const std::string& code) -> DataProcessorStatus = 0;
+    [[nodiscard]] virtual auto getHeartRateVariability() const -> std::optional<double> = 0;
 
     virtual void beginEyeTrackingCalibration() = 0;
     [[nodiscard]] virtual auto setEyeTrackingCalibrationTarget(float x, float y) -> bool = 0;
     [[nodiscard]] virtual auto finishEyeTrackingCalibration() -> bool = 0;
     virtual void cancelEyeTrackingCalibration() = 0;
     virtual void setEyeTrackingHeadWeight(float weight) = 0;
+    [[nodiscard]] virtual auto correctEyeTrackingDrift(float x, float y) -> bool = 0;
+    virtual void resetEyeTrackingDriftCorrection() = 0;
     [[nodiscard]] virtual auto getEyeTrackingCalibrationProgress() const
         -> EyeTrackingCalibrationProgress = 0;
     [[nodiscard]] virtual auto getEyeTrackingCalibrationDiagnostics() const
@@ -115,6 +131,10 @@ constexpr auto toUFeelStatus(
         return UFEEL_STATUS_INVALID_ARGUMENT;
     case DataProcessorStatus::UnsupportedFeature:
         return UFEEL_STATUS_UNSUPPORTED_FEATURE;
+    case DataProcessorStatus::CameraUnavailable:
+        return UFEEL_STATUS_CAMERA_UNAVAILABLE;
+    case DataProcessorStatus::InvalidState:
+        return UFEEL_STATUS_INVALID_STATE;
     }
 
     return UFEEL_STATUS_INTERNAL_ERROR;

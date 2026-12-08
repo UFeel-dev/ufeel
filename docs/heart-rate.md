@@ -2,9 +2,17 @@
 
 > [<- Back to README](../README.md)
 
-UFeel reads heart rate from a smartwatch or a dedicated sensor.
+UFeel reads heart rate from a Bluetooth strap or watch, a watch running the ufeel-watch app, or a dedicated sensor.
 
-## Smartwatch
+A smartwatch works in one of three ways:
+
+- Its built-in heart-rate broadcast, often in the settings of Garmin, Polar, Coros and Suunto watches. See [Bluetooth strap or watch](#bluetooth-strap-or-watch).
+- A heart-rate broadcast app installed from the watch's store, for watches without the built-in option (most Wear OS watches). Same section.
+- The [ufeel-watch](https://github.com/UFeel-dev/ufeel-watch) app over Wi-Fi, installed by sideloading. See [Smartwatch app](#smartwatch-app).
+
+Bluetooth also gives heart-rate variability.
+
+## Smartwatch app
 
 1. Install the [ufeel-watch](https://github.com/UFeel-dev/ufeel-watch) app on your watch.
 2. Connect the watch and your computer to the same Wi-Fi.
@@ -15,9 +23,28 @@ sudo ufw allow 9999/udp                                                         
 sudo firewall-cmd --permanent --add-port=9999/udp && sudo firewall-cmd --reload   # Fedora
 ```
 
+On Windows, in an administrator PowerShell:
+
+```powershell
+New-NetFirewallRule -DisplayName "UFeel watch" -Direction Inbound -Protocol UDP -LocalPort 9999 -Action Allow
+```
+
 4. Tap **Start** in the watch app and keep the watch on your wrist. The first reading usually takes 10-20 seconds.
 
-The watch sends the BPM as plain text (e.g. `72`) in a UDP packet to port `9999`. There is no authentication or encryption yet: use trusted networks only.
+The watch sends the BPM as plain text in a UDP packet to port `9999`: `72`, or `4821:72` with a pairing code.
+
+### Pairing
+
+After `ufeel_set_heart_rate_pairing_code(processor, "4821")`, only `4821:BPM` packets are read, and only from the first watch that sends one, until it is silent for 10 seconds. Enter the same code in the watch app. Without a code, every packet is read. Packets are not encrypted: anyone on the network can read the code.
+
+## Bluetooth strap or watch
+
+Any device with the standard Heart Rate Service (0x180D): chest straps, arm bands, and watches in heart-rate broadcast mode. On a watch, turn on its built-in heart-rate broadcast, or install a heart-rate broadcast app from its store and start it.
+
+1. Pair it once in the system Bluetooth settings. UFeel does not scan, so other Bluetooth devices (headsets) are not disturbed.
+2. Wear it. UFeel connects to it within 30 s, and reconnects when it comes back in range.
+
+These devices also send the RR intervals (time between beats). `ufeel_get_heart_rate_variability()` gives their RMSSD over the last minute, which drops under stress.
 
 ## Dedicated sensor
 
@@ -31,9 +58,10 @@ A local HTTP server at `http://localhost:8000` must answer with:
 
 | Value | Behavior |
 | --- | --- |
-| `Auto` (default) | Uses the sensor if available, otherwise the watch |
+| `Auto` (default) | Uses the sensor if available, otherwise the watch app, otherwise a Bluetooth device |
 | `Sensor` | Dedicated sensor only |
-| `Watch` | Smartwatch only |
+| `Watch` | Smartwatch app only |
+| `Bluetooth` | Bluetooth Heart Rate Service only |
 
 ```cpp
 HeartRateSensorDetector detector(HeartRateSourceType::Watch);
@@ -65,4 +93,5 @@ Always `NoData` with the watch:
 
 - Check that UDP port `9999` is open and both devices are on the same network.
 - If your router blocks broadcast, set `TARGET` to your computer's IP in the watch app.
-- Test the receiver without the watch: `echo 72 | nc -u -w0 127.0.0.1 9999`
+- Check that the watch app holds the pairing code shown by the game.
+- Test the receiver without the watch: `echo 72 | nc -u -w0 127.0.0.1 9999` (`echo 4821:72` with a pairing code)

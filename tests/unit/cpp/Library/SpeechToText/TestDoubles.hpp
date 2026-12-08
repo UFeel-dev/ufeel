@@ -14,6 +14,7 @@ struct FakeInputDevice
     std::string name = "Fake input device";
     int inputChannels = 2;
     std::vector<double> sampleRates;
+    bool loopback = false;
 };
 
 class PortAudioFake final
@@ -52,7 +53,11 @@ public:
     static void setPartialResultNull(bool isNull);
     static void setWaveformResult(int result);
     static void setRecognizerCreationSucceeds(bool succeeds);
+    static void setModelCreationSucceeds(bool succeeds);
     static auto recognizerSampleRate() -> float;
+    static auto modelFreed() -> bool;
+    static auto grammar() -> std::string;
+    static auto wordsEnabled() -> bool;
 };
 
 } // namespace speech_to_text_test

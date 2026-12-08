@@ -5,6 +5,7 @@
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
+#include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
@@ -66,6 +67,57 @@ TEST(
 
     // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move)
     EXPECT_THROW(static_cast<void>(processor.heartRate()), std::logic_error);
+}
+
+TEST(
+    ProcessorTest, ForwardsTheHeartRatePairingCode
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    processor.setHeartRatePairingCode("4821");
+    EXPECT_EQ(backend->pairingCode, "4821");
+
+    backend->heartRateStatus = DataProcessorStatus::InvalidArgument;
+    EXPECT_EQ(
+        errorStatus([&processor] -> void { processor.setHeartRatePairingCode("4:8"); }),
+        ufeel::Status::InvalidArgument
+    );
+}
+
+TEST(
+    ProcessorTest, ReadsTheHeartRateVariabilityWhenTheSourceGivesIt
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    EXPECT_FALSE(processor.heartRate().variabilityMilliseconds.has_value());
+    backend->variability = 41.0;
+    EXPECT_FLOAT_EQ(processor.heartRate().variabilityMilliseconds.value_or(0.0F), 41.0F);
+}
+
+TEST(
+    ProcessorTest, ListsAndSelectsCameras
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    const auto cameras = processor.cameras();
+    ASSERT_EQ(cameras.size(), 2U);
+    EXPECT_EQ(cameras.at(0).name, "Webcam");
+    EXPECT_TRUE(cameras.at(1).isInfrared);
+
+    EXPECT_TRUE(processor.selectCamera(
+        {.id = "/dev/video2", .width = 1280, .height = 720, .format = ufeel::CameraFormat::Mjpg}
+    ));
+    EXPECT_EQ(backend->selectedCamera.width, 1280);
+    backend->selectCameraStatus = DataProcessorStatus::InvalidArgument;
+    EXPECT_FALSE(processor.selectCamera({.id = "missing"}));
+    backend->selectCameraStatus = DataProcessorStatus::InvalidState;
+    EXPECT_EQ(
+        errorStatus([&processor] -> void { static_cast<void>(processor.selectCamera({})); }),
+        ufeel::Status::InvalidState
+    );
 }
 
 TEST(
@@ -301,6 +353,29 @@ TEST(
 }
 
 TEST(
+    ProcessorTest, CorrectsAndResetsEyeTrackingDrift
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    EXPECT_TRUE(processor.correctEyeTrackingDrift(0.25F, 0.75F));
+    EXPECT_FLOAT_EQ(backend->driftX, 0.25F);
+    EXPECT_FLOAT_EQ(backend->driftY, 0.75F);
+
+    backend->driftCorrected = false;
+    EXPECT_FALSE(processor.correctEyeTrackingDrift(0.5F, 0.5F));
+    EXPECT_EQ(
+        errorStatus([&processor] -> void {
+            static_cast<void>(processor.correctEyeTrackingDrift(2.0F, 0.5F));
+        }),
+        ufeel::Status::InvalidArgument
+    );
+
+    processor.resetEyeTrackingDriftCorrection();
+    EXPECT_EQ(backend->driftResets, 1);
+}
+
+TEST(
     ProcessorTest, ListsAndSelectsMicrophones
 )
 {
@@ -528,4 +603,12 @@ TEST(
     EXPECT_THROW(
         processor.setSpeechClearDelay(std::chrono::milliseconds(-1)), std::invalid_argument
     );
+
+    EXPECT_TRUE(processor.setSpeechModel("models/vosk-model-small-en-us-0.15"));
+    EXPECT_EQ(backend->speechModelPath, "models/vosk-model-small-en-us-0.15");
+    EXPECT_THROW(static_cast<void>(processor.setSpeechModel({})), std::invalid_argument);
+    backend->speechModelStatus = DataProcessorStatus::InvalidArgument;
+    EXPECT_FALSE(processor.setSpeechModel("missing"));
+    backend->speechModelStatus = DataProcessorStatus::UnsupportedFeature;
+    EXPECT_THROW(static_cast<void>(processor.setSpeechModel("models/fr")), ufeel::Error);
 }

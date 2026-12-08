@@ -116,3 +116,23 @@ TEST_F(
     EXPECT_FLOAT_EQ(detection.score, 0.9f);
     EXPECT_FLOAT_EQ(detection.roi.width, 0.0f);
 }
+
+TEST_F(
+    TestDetectionPostProcess, DecodesKeypointsOfTheBestDetection
+)
+{
+    std::vector<float> rawBoxes(kRawBoxValueCount, 0.0f);
+    std::vector<float> scores(NUM_BOXES, 0.0f);
+
+    scores.at(1) = 0.9f;
+    rawBoxes.at(NUM_COORD + 4) = -12.8f;
+    rawBoxes.at(NUM_COORD + 5) = 6.4f;
+    rawBoxes.at(NUM_COORD + 6) = 12.8f;
+
+    auto const detection = postProcess_.getHighestScoreDetection(rawBoxes, scores);
+
+    EXPECT_FLOAT_EQ(detection.keypoints.at(0).x, 0.03125f - 0.1f);
+    EXPECT_FLOAT_EQ(detection.keypoints.at(0).y, 0.03125f + 0.05f);
+    EXPECT_FLOAT_EQ(detection.keypoints.at(1).x, 0.03125f + 0.1f);
+    EXPECT_FLOAT_EQ(detection.keypoints.at(5).x, 0.03125f);
+}

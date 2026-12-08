@@ -364,6 +364,36 @@ TEST(
 }
 
 TEST(
+    DataProcessorFixtureTest, SwapsTheSpeechModelWhileListening
+)
+{
+    auto audioSource =
+        std::make_unique<WavAudioSource>(readWav(resourcePath("turn_on_the_light.wav")));
+    auto* audio = audioSource.get();
+    auto processor = createProcessor(frameSequence({}), std::move(audioSource), watchSources());
+    processor.toggleSpeechToText(true);
+
+    ASSERT_EQ(
+        processor.setSpeechModel(UFEEL_TEST_FRENCH_SPEECH_MODEL_DIR), DataProcessorStatus::Ok
+    );
+    EXPECT_EQ(processor.setSpeechVocabulary({"ouvre la porte"}), DataProcessorStatus::Ok);
+    EXPECT_EQ(
+        processor.setSpeechModel("missing-speech-model"), DataProcessorStatus::InvalidArgument
+    );
+    EXPECT_EQ(processor.setSpeechModel(""), DataProcessorStatus::InvalidArgument);
+    ASSERT_EQ(processor.setSpeechModel(UFEEL_TEST_SPEECH_MODEL_DIR), DataProcessorStatus::Ok);
+    ASSERT_EQ(
+        processor.setSpeechVocabulary({"open the door", "turn on the light"}),
+        DataProcessorStatus::Ok
+    );
+
+    ASSERT_TRUE(audio->waitUntilDrained());
+    EXPECT_EQ(processor.updateSpeechToText(), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getSpeechToText().text, "turn on the light");
+    processor.toggleSpeechToText(false);
+}
+
+TEST(
     DataProcessorFixtureTest, RejectsAVocabularyWithoutKnownWords
 )
 {
@@ -396,6 +426,10 @@ TEST(
     );
     EXPECT_EQ(
         processor.setSpeechClearDelay(std::chrono::milliseconds(500)),
+        DataProcessorStatus::UnsupportedFeature
+    );
+    EXPECT_EQ(
+        processor.setSpeechModel(UFEEL_TEST_SPEECH_MODEL_DIR),
         DataProcessorStatus::UnsupportedFeature
     );
 }
@@ -457,20 +491,23 @@ TEST(
 )
 {
     const auto path = smallFaceVideo("ufeel-test-video-rate.avi");
-    auto processor = createProcessor(
-        FrameSource{.kind = FrameSourceKind::VideoFile, .videoPath = path.string(), .loop = false}
-    );
-
-    const auto start = std::chrono::steady_clock::now();
-    for (int frame = 0; frame < 3; ++frame)
     {
-        ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
-    }
-    const auto elapsed = std::chrono::steady_clock::now() - start;
+        auto processor = createProcessor(
+            FrameSource{
+                .kind = FrameSourceKind::VideoFile, .videoPath = path.string(), .loop = false}
+        );
 
-    EXPECT_GE(elapsed, std::chrono::milliseconds(90));
-    EXPECT_EQ(processor.getFrame().size(), cv::Size(128, 128));
-    EXPECT_EQ(processor.updateFrame(), DataProcessorStatus::FrameUnavailable);
+        const auto start = std::chrono::steady_clock::now();
+        for (int frame = 0; frame < 3; ++frame)
+        {
+            ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+        }
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+
+        EXPECT_GE(elapsed, std::chrono::milliseconds(90));
+        EXPECT_EQ(processor.getFrame().size(), cv::Size(128, 128));
+        EXPECT_EQ(processor.updateFrame(), DataProcessorStatus::FrameUnavailable);
+    }
     std::filesystem::remove(path);
 }
 
@@ -479,13 +516,16 @@ TEST(
 )
 {
     const auto path = smallFaceVideo("ufeel-test-video-loop.avi");
-    auto processor = createProcessor(
-        FrameSource{.kind = FrameSourceKind::VideoFile, .videoPath = path.string(), .loop = true}
-    );
-
-    for (int frame = 0; frame < 7; ++frame)
     {
-        ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+        auto processor = createProcessor(
+            FrameSource{
+                .kind = FrameSourceKind::VideoFile, .videoPath = path.string(), .loop = true}
+        );
+
+        for (int frame = 0; frame < 7; ++frame)
+        {
+            ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+        }
     }
     std::filesystem::remove(path);
 }

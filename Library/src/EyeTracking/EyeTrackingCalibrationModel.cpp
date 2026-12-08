@@ -1,11 +1,14 @@
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 
 #include "EyeTracking/EyeGazeDirection.hpp"
+#include "EyeTracking/EyeTrackingGeometry.hpp"
 #include "Utils/ProfileFile.hpp"
+#include "Utils/Utf8Path.hpp"
 #include "opencv2/core.hpp"
 #include "opencv2/core/base.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
+#include "opencv2/core/matx.hpp"
 #include "opencv2/core/types.hpp"
 
 #include <algorithm>
@@ -13,13 +16,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
-#include <ios>
 #include <istream>
+#include <iterator>
 #include <limits>
 #include <numeric>
 #include <optional>
 #include <ostream>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -30,123 +33,69 @@ namespace
 
 constexpr std::size_t MINIMUM_RETAINED_SAMPLES_PER_TARGET = 8;
 constexpr double MEDIAN_DEVIATION_TO_STANDARD_DEVIATION = 1.4826;
-constexpr double MEAN_DEVIATION_TO_STANDARD_DEVIATION = 1.2533;
 constexpr double MAXIMUM_SAMPLE_DEVIATION = 3.0;
+constexpr double MINIMUM_ANGLE_DEVIATION = 0.004;
+constexpr double MAXIMUM_GAIN_SAMPLE_DEVIATION = 5.0;
+constexpr double GAIN_PRIOR_WEIGHT = 0.5;
+constexpr double MINIMUM_EYE_GAIN = 0.4;
+constexpr double MAXIMUM_EYE_GAIN = 2.5;
 constexpr std::size_t SPATIAL_GRID_BAND_COUNT = 3;
-constexpr double RIDGE_PENALTY = 0.08;
-constexpr double INTERCEPT_PENALTY = 1.0e-8;
+constexpr double MINIMUM_TARGET_SPAN = 0.3;
+constexpr double MINIMUM_PLANE_SPREAD = 1.0e-4;
+constexpr double MINIMUM_RAY_ROTATION = 1.0e-9;
+constexpr double MINIMUM_PLANE_DEPTH = 0.05;
+constexpr std::array<double, EyeTrackingCalibrationModel::TERM_COUNT> TERM_PENALTIES{
+    1.0e-8,
+    1.0e-3,
+    1.0e-3,
+    0.15,
+    0.15,
+    0.15,
+};
 constexpr double MAXIMUM_MEAN_CALIBRATION_ERROR = 0.4;
 constexpr double MAXIMUM_TARGET_CALIBRATION_ERROR = 0.60;
+constexpr double MAXIMUM_PROFILE_VALUE = 1.0e6;
 constexpr std::string_view PROFILE_SIGNATURE = "UFEEL_GAZE_PROFILE";
+constexpr std::uint32_t PROFILE_VERSION = 7;
 
-constexpr std::uint32_t PROFILE_VERSION = 6;
-
-template <typename Values>
 [[nodiscard]] auto median(
-    Values values
+    std::vector<double> values
 ) -> double
 {
     if (values.empty())
     {
         return 0.0;
     }
-
-    std::ranges::sort(values);
-    auto const middle = values.size() / 2;
-
-    if (values.size() % 2 == 0)
+    auto const middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
+    std::ranges::nth_element(values, middle);
+    if (values.size() % 2 != 0)
     {
-        return (values.at(middle - 1) + values.at(middle)) * 0.5;
+        return *middle;
     }
+    return (*middle + *std::ranges::max_element(values.begin(), middle)) * 0.5;
+}
 
-    return values.at(middle);
+[[nodiscard]] auto robustSpread(
+    const std::vector<double>& values, double center
+) -> double
+{
+    std::vector<double> deviations;
+    deviations.reserve(values.size());
+    for (double const value : values)
+    {
+        deviations.push_back(std::abs(value - center));
+    }
+    return MEDIAN_DEVIATION_TO_STANDARD_DEVIATION * median(std::move(deviations));
 }
 
 [[nodiscard]] auto isFinite(
-    const EyeTrackingFeatureVector& features
+    const EyeTrackingFeatures& features
 ) -> bool
 {
-    return std::ranges::all_of(features, [](double value) -> bool { return std::isfinite(value); });
-}
-
-[[nodiscard]] auto robustSamples(
-    const EyeTrackingCalibrationTarget& target
-) -> std::vector<EyeTrackingFeatureVector>
-{
-    std::vector<EyeTrackingFeatureVector> finiteSamples;
-    finiteSamples.reserve(target.samples.size());
-
-    for (auto const& sample : target.samples)
-    {
-        if (isFinite(sample))
-        {
-            finiteSamples.push_back(sample);
-        }
-    }
-
-    std::vector<EyeTrackingFeatureVector> retained;
-    if (finiteSamples.empty())
-    {
-        return retained;
-    }
-
-    std::array<double, GAZE_FEATURE_COUNT> centers{};
-    std::array<double, GAZE_FEATURE_COUNT> spreads{};
-
-    for (std::size_t feature = 0; feature < GAZE_FEATURE_COUNT; ++feature)
-    {
-        std::vector<double> values;
-        values.reserve(finiteSamples.size());
-
-        for (auto const& sample : finiteSamples)
-        {
-            values.push_back(sample.at(feature));
-        }
-
-        centers.at(feature) = median(values);
-
-        std::vector<double> deviations;
-        deviations.reserve(values.size());
-
-        for (auto value : values)
-        {
-            deviations.push_back(std::abs(value - centers.at(feature)));
-        }
-
-        double const medianDeviation = median(deviations);
-        spreads.at(feature) = medianDeviation > 0.0
-                                  ? MEDIAN_DEVIATION_TO_STANDARD_DEVIATION * medianDeviation
-                                  : MEAN_DEVIATION_TO_STANDARD_DEVIATION *
-                                        std::accumulate(deviations.begin(), deviations.end(), 0.0) /
-                                        static_cast<double>(deviations.size());
-    }
-
-    retained.reserve(finiteSamples.size());
-
-    for (auto const& sample : finiteSamples)
-    {
-        double squaredDeviation = 0.0;
-        std::size_t varyingFeatures = 0;
-
-        for (std::size_t feature = 0; feature < GAZE_FEATURE_COUNT; ++feature)
-        {
-            if (spreads.at(feature) > 0.0)
-            {
-                double const deviation =
-                    (sample.at(feature) - centers.at(feature)) / spreads.at(feature);
-                squaredDeviation += deviation * deviation;
-                ++varyingFeatures;
-            }
-        }
-
-        if (squaredDeviation <= MAXIMUM_SAMPLE_DEVIATION * MAXIMUM_SAMPLE_DEVIATION *
-                                    static_cast<double>(varyingFeatures))
-        {
-            retained.push_back(sample);
-        }
-    }
-
-    return retained;
+    return std::isfinite(features.eyeX) && std::isfinite(features.eyeY) &&
+           std::isfinite(features.headX) && std::isfinite(features.headY) &&
+           std::isfinite(features.rayX) && std::isfinite(features.rayY) &&
+           std::isfinite(features.scale) && features.scale > 0.0;
 }
 
 [[nodiscard]] auto targetHasValidCoordinates(
@@ -156,6 +105,126 @@ template <typename Values>
     return std::isfinite(target.target.x) && std::isfinite(target.target.y) &&
            target.target.x >= 0.0F && target.target.x <= 1.0F && target.target.y >= 0.0F &&
            target.target.y <= 1.0F;
+}
+
+[[nodiscard]] auto finiteSamples(
+    const EyeTrackingCalibrationTarget& target
+) -> std::vector<EyeTrackingFeatures>
+{
+    std::vector<EyeTrackingFeatures> samples;
+    samples.reserve(target.samples.size());
+    std::ranges::copy_if(target.samples, std::back_inserter(samples), isFinite);
+    return samples;
+}
+
+[[nodiscard]] auto referenceScaleOf(
+    const std::vector<EyeTrackingCalibrationTarget>& targets
+) -> double
+{
+    std::vector<double> scales;
+    for (auto const& target : targets)
+    {
+        for (auto const& sample : finiteSamples(target))
+        {
+            scales.push_back(sample.scale);
+        }
+    }
+    return median(std::move(scales));
+}
+
+[[nodiscard]] auto estimateEyeGain(
+    const std::vector<EyeTrackingCalibrationTarget>& targets, int axis
+) -> double
+{
+    auto const eye = [axis](const EyeTrackingFeatures& sample) -> double {
+        return axis == 0 ? sample.eyeX : sample.eyeY;
+    };
+    auto const head = [axis](const EyeTrackingFeatures& sample) -> double {
+        return axis == 0 ? sample.headX : sample.headY;
+    };
+
+    double covariance = 0.0;
+    double variance = 0.0;
+    for (auto const& target : targets)
+    {
+        auto const samples = finiteSamples(target);
+        if (samples.size() < MINIMUM_RETAINED_SAMPLES_PER_TARGET)
+        {
+            continue;
+        }
+        std::vector<double> eyes;
+        std::vector<double> heads;
+        for (auto const& sample : samples)
+        {
+            eyes.push_back(eye(sample));
+            heads.push_back(head(sample));
+        }
+        double const eyeCenter = median(eyes);
+        double const headCenter = median(heads);
+        double const eyeLimit = MAXIMUM_GAIN_SAMPLE_DEVIATION *
+                                std::max(robustSpread(eyes, eyeCenter), MINIMUM_ANGLE_DEVIATION);
+        double const headLimit = MAXIMUM_GAIN_SAMPLE_DEVIATION *
+                                 std::max(robustSpread(heads, headCenter), MINIMUM_ANGLE_DEVIATION);
+        for (std::size_t index = 0; index < samples.size(); ++index)
+        {
+            double const eyeDeviation = eyes.at(index) - eyeCenter;
+            double const headDeviation = heads.at(index) - headCenter;
+            if (std::abs(eyeDeviation) <= eyeLimit && std::abs(headDeviation) <= headLimit)
+            {
+                covariance -= eyeDeviation * headDeviation;
+                variance += headDeviation * headDeviation;
+            }
+        }
+    }
+
+    double const slope = (covariance + GAIN_PRIOR_WEIGHT) / (variance + GAIN_PRIOR_WEIGHT);
+    if (!std::isfinite(slope) || slope <= 0.0)
+    {
+        return 1.0;
+    }
+    return std::clamp(1.0 / slope, MINIMUM_EYE_GAIN, MAXIMUM_EYE_GAIN);
+}
+
+[[nodiscard]] auto solveRidge(
+    const std::vector<std::array<double, EyeTrackingCalibrationModel::TERM_COUNT>>& rows,
+    const std::vector<double>& values
+) -> std::optional<std::array<double, EyeTrackingCalibrationModel::TERM_COUNT>>
+{
+    constexpr int columns = static_cast<int>(EyeTrackingCalibrationModel::TERM_COUNT);
+    auto const rowCount = static_cast<int>(rows.size());
+    cv::Mat design(rowCount + columns, columns, CV_64F, cv::Scalar(0.0));
+    cv::Mat targets(rowCount + columns, 1, CV_64F, cv::Scalar(0.0));
+    for (int row = 0; row < rowCount; ++row)
+    {
+        for (int column = 0; column < columns; ++column)
+        {
+            design.at<double>(row, column) =
+                rows.at(static_cast<std::size_t>(row)).at(static_cast<std::size_t>(column));
+        }
+        targets.at<double>(row, 0) = values.at(static_cast<std::size_t>(row));
+    }
+    for (int column = 0; column < columns; ++column)
+    {
+        design.at<double>(rowCount + column, column) =
+            std::sqrt(TERM_PENALTIES.at(static_cast<std::size_t>(column)));
+    }
+
+    cv::Mat solution;
+    if (!cv::solve(design, targets, solution, cv::DECOMP_SVD) || solution.rows != columns)
+    {
+        return std::nullopt;
+    }
+    std::array<double, EyeTrackingCalibrationModel::TERM_COUNT> coefficients{};
+    for (int column = 0; column < columns; ++column)
+    {
+        double const value = solution.at<double>(column, 0);
+        if (!std::isfinite(value))
+        {
+            return std::nullopt;
+        }
+        coefficients.at(static_cast<std::size_t>(column)) = value;
+    }
+    return coefficients;
 }
 
 } // namespace
@@ -205,8 +274,12 @@ auto EyeTrackingCalibrationModel::fit(
     report.inputTargetCount = targets.size();
     report.minimumRetainedSamples = std::numeric_limits<std::size_t>::max();
 
-    std::vector<EyeTrackingCalibrationTarget> validTargets;
-    validTargets.reserve(targets.size());
+    EyeTrackingCalibrationModel model;
+    model.referenceScale_ = referenceScaleOf(targets);
+    model.eyeGain_ = {estimateEyeGain(targets, 0), estimateEyeGain(targets, 1)};
+
+    std::vector<TargetMean> means;
+    means.reserve(targets.size());
 
     for (auto const& target : targets)
     {
@@ -217,7 +290,6 @@ auto EyeTrackingCalibrationModel::fit(
         }
 
         bool const enoughRawSamples = target.samples.size() >= GAZE_MINIMUM_SAMPLES_PER_TARGET;
-
         if (enoughRawSamples)
         {
             ++report.targetsWithEnoughRawSamples;
@@ -227,21 +299,50 @@ auto EyeTrackingCalibrationModel::fit(
             ++report.targetsWithInsufficientRawSamples;
         }
 
-        auto retained = robustSamples(target);
+        std::vector<double> horizontal;
+        std::vector<double> vertical;
+        for (auto const& sample : finiteSamples(target))
+        {
+            if (auto const plane = model.planePoint(sample))
+            {
+                horizontal.push_back(plane->x);
+                vertical.push_back(plane->y);
+            }
+        }
+        double const centerX = median(horizontal);
+        double const centerY = median(vertical);
+        double const limitX = MAXIMUM_SAMPLE_DEVIATION *
+                              std::max(robustSpread(horizontal, centerX), MINIMUM_ANGLE_DEVIATION);
+        double const limitY = MAXIMUM_SAMPLE_DEVIATION *
+                              std::max(robustSpread(vertical, centerY), MINIMUM_ANGLE_DEVIATION);
+        cv::Point2d sum;
+        std::size_t retained = 0;
+        for (std::size_t index = 0; index < horizontal.size(); ++index)
+        {
+            if (std::abs(horizontal.at(index) - centerX) <= limitX &&
+                std::abs(vertical.at(index) - centerY) <= limitY)
+            {
+                sum += cv::Point2d(horizontal.at(index), vertical.at(index));
+                ++retained;
+            }
+        }
 
-        if (retained.size() < MINIMUM_RETAINED_SAMPLES_PER_TARGET)
+        if (retained < MINIMUM_RETAINED_SAMPLES_PER_TARGET)
         {
             ++report.targetsWithInsufficientRetainedSamples;
             continue;
         }
 
         ++report.targetsWithEnoughRetainedSamples;
-        report.minimumRetainedSamples = std::min(report.minimumRetainedSamples, retained.size());
-        report.maximumRetainedSamples = std::max(report.maximumRetainedSamples, retained.size());
+        report.minimumRetainedSamples = std::min(report.minimumRetainedSamples, retained);
+        report.maximumRetainedSamples = std::max(report.maximumRetainedSamples, retained);
 
         if (enoughRawSamples)
         {
-            validTargets.push_back(target);
+            means.push_back(
+                {.target = cv::Point2d(target.target.x, target.target.y),
+                 .plane = sum * (1.0 / static_cast<double>(retained))}
+            );
         }
     }
 
@@ -250,9 +351,9 @@ auto EyeTrackingCalibrationModel::fit(
         report.minimumRetainedSamples = 0;
     }
 
-    report.validTargetCount = validTargets.size();
+    report.validTargetCount = means.size();
 
-    if (validTargets.size() < GAZE_MINIMUM_CALIBRATION_TARGETS)
+    if (means.size() < GAZE_MINIMUM_CALIBRATION_TARGETS)
     {
         report.failureReason = report.targetsWithInsufficientRawSamples > 0 ||
                                        report.targetsWithInsufficientRetainedSamples > 0
@@ -261,28 +362,23 @@ auto EyeTrackingCalibrationModel::fit(
         return std::nullopt;
     }
 
-    auto const [minimumX, maximumX] = std::ranges::minmax_element(
-        validTargets, {}, [](EyeTrackingCalibrationTarget const& target) -> float {
-            return target.target.x;
-        }
-    );
+    auto const [minimumX, maximumX] =
+        std::ranges::minmax(means | std::views::transform([](const TargetMean& mean) -> double {
+                                return mean.target.x;
+                            }));
+    auto const [minimumY, maximumY] =
+        std::ranges::minmax(means | std::views::transform([](const TargetMean& mean) -> double {
+                                return mean.target.y;
+                            }));
+    report.horizontalSpan = maximumX - minimumX;
+    report.verticalSpan = maximumY - minimumY;
 
-    auto const [minimumY, maximumY] = std::ranges::minmax_element(
-        validTargets, {}, [](EyeTrackingCalibrationTarget const& target) -> float {
-            return target.target.y;
-        }
-    );
-
-    report.horizontalSpan = static_cast<double>(maximumX->target.x - minimumX->target.x);
-    report.verticalSpan = static_cast<double>(maximumY->target.y - minimumY->target.y);
-
-    if (report.horizontalSpan < 0.3)
+    if (report.horizontalSpan < MINIMUM_TARGET_SPAN)
     {
         report.failureReason = EyeTrackingCalibrationFailureReason::InsufficientHorizontalCoverage;
         return std::nullopt;
     }
-
-    if (report.verticalSpan < 0.3)
+    if (report.verticalSpan < MINIMUM_TARGET_SPAN)
     {
         report.failureReason = EyeTrackingCalibrationFailureReason::InsufficientVerticalCoverage;
         return std::nullopt;
@@ -290,23 +386,17 @@ auto EyeTrackingCalibrationModel::fit(
 
     std::array<std::size_t, SPATIAL_GRID_BAND_COUNT> horizontalBands{};
     std::array<std::size_t, SPATIAL_GRID_BAND_COUNT> verticalBands{};
-
-    for (auto const& target : validTargets)
+    for (auto const& mean : means)
     {
-        auto const horizontalBand = std::min(
-            static_cast<std::size_t>(target.target.x * SPATIAL_GRID_BAND_COUNT),
-            SPATIAL_GRID_BAND_COUNT - 1
-        );
-
-        auto const verticalBand = std::min(
-            static_cast<std::size_t>(target.target.y * SPATIAL_GRID_BAND_COUNT),
-            SPATIAL_GRID_BAND_COUNT - 1
-        );
-
-        ++horizontalBands.at(horizontalBand);
-        ++verticalBands.at(verticalBand);
+        auto const band = [](double coordinate) -> std::size_t {
+            return std::min(
+                static_cast<std::size_t>(coordinate * SPATIAL_GRID_BAND_COUNT),
+                SPATIAL_GRID_BAND_COUNT - 1
+            );
+        };
+        ++horizontalBands.at(band(mean.target.x));
+        ++verticalBands.at(band(mean.target.y));
     }
-
     if (std::ranges::any_of(horizontalBands, [](std::size_t count) -> bool { return count < 2; }) ||
         std::ranges::any_of(verticalBands, [](std::size_t count) -> bool { return count < 2; }))
     {
@@ -314,56 +404,56 @@ auto EyeTrackingCalibrationModel::fit(
         return std::nullopt;
     }
 
-    std::vector<double> targetErrors;
-    targetErrors.reserve(validTargets.size());
-
-    for (std::size_t heldOut = 0; heldOut < validTargets.size(); ++heldOut)
+    for (int axis = 0; axis < 2; ++axis)
     {
-        std::vector<EyeTrackingCalibrationTarget> trainingTargets;
-        trainingTargets.reserve(validTargets.size() - 1);
+        auto const coordinate = [axis](const TargetMean& mean) -> double {
+            return axis == 0 ? mean.plane.x : mean.plane.y;
+        };
+        double mean = 0.0;
+        for (auto const& target : means)
+        {
+            mean += coordinate(target);
+        }
+        mean /= static_cast<double>(means.size());
+        double variance = 0.0;
+        for (auto const& target : means)
+        {
+            variance += (coordinate(target) - mean) * (coordinate(target) - mean);
+        }
+        double const spread = std::sqrt(variance / static_cast<double>(means.size()));
+        if (!std::isfinite(spread) || spread < MINIMUM_PLANE_SPREAD)
+        {
+            ++report.regressionFailures;
+            report.failureReason = EyeTrackingCalibrationFailureReason::RegressionFailed;
+            return std::nullopt;
+        }
+        model.planeMean_.at(static_cast<std::size_t>(axis)) = mean;
+        model.planeSpread_.at(static_cast<std::size_t>(axis)) = spread;
+    }
 
-        for (std::size_t index = 0; index < validTargets.size(); ++index)
+    std::vector<double> targetErrors;
+    targetErrors.reserve(means.size());
+    for (std::size_t heldOut = 0; heldOut < means.size(); ++heldOut)
+    {
+        std::vector<TargetMean> training;
+        training.reserve(means.size() - 1);
+        for (std::size_t index = 0; index < means.size(); ++index)
         {
             if (index != heldOut)
             {
-                trainingTargets.push_back(validTargets.at(index));
+                training.push_back(means.at(index));
             }
         }
 
-        auto trainingModel = fitRegression(trainingTargets);
-
-        if (!trainingModel)
+        auto trainingModel = model;
+        if (!trainingModel.fitMapping(training))
         {
             ++report.regressionFailures;
             report.failureReason = EyeTrackingCalibrationFailureReason::RegressionFailed;
             return std::nullopt;
         }
 
-        auto const heldOutSamples = robustSamples(validTargets.at(heldOut));
-
-        if (heldOutSamples.size() < MINIMUM_RETAINED_SAMPLES_PER_TARGET)
-        {
-            report.failureReason = EyeTrackingCalibrationFailureReason::InsufficientSamples;
-            return std::nullopt;
-        }
-
-        EyeTrackingFeatureVector medianFeatures{};
-
-        for (std::size_t feature = 0; feature < GAZE_FEATURE_COUNT; ++feature)
-        {
-            std::vector<double> values;
-            values.reserve(heldOutSamples.size());
-
-            for (auto const& sample : heldOutSamples)
-            {
-                values.push_back(sample.at(feature));
-            }
-
-            medianFeatures.at(feature) = median(values);
-        }
-
-        auto const prediction = trainingModel->predict(medianFeatures);
-
+        auto const prediction = trainingModel.mapPlane(means.at(heldOut).plane);
         if (!prediction)
         {
             report.failureReason = EyeTrackingCalibrationFailureReason::RegressionFailed;
@@ -371,10 +461,9 @@ auto EyeTrackingCalibrationModel::fit(
         }
 
         double const error = std::hypot(
-            static_cast<double>(prediction->x) - validTargets.at(heldOut).target.x,
-            static_cast<double>(prediction->y) - validTargets.at(heldOut).target.y
+            static_cast<double>(prediction->x) - means.at(heldOut).target.x,
+            static_cast<double>(prediction->y) - means.at(heldOut).target.y
         );
-
         if (!std::isfinite(error))
         {
             report.failureReason =
@@ -386,27 +475,12 @@ auto EyeTrackingCalibrationModel::fit(
         report.crossValidationTargetsEvaluated = targetErrors.size();
     }
 
-    if (targetErrors.empty())
-    {
-        report.failureReason = EyeTrackingCalibrationFailureReason::InvalidCrossValidationResult;
-        return std::nullopt;
-    }
-
     report.meanCrossValidationError =
         std::accumulate(targetErrors.begin(), targetErrors.end(), 0.0) /
         static_cast<double>(targetErrors.size());
-
     report.maximumCrossValidationError = *std::ranges::max_element(targetErrors);
 
-    if (!std::isfinite(report.meanCrossValidationError) ||
-        !std::isfinite(report.maximumCrossValidationError))
-    {
-        report.failureReason = EyeTrackingCalibrationFailureReason::InvalidCrossValidationResult;
-        return std::nullopt;
-    }
-
     report.meanErrorExceeded = report.meanCrossValidationError > MAXIMUM_MEAN_CALIBRATION_ERROR;
-
     report.maximumErrorExceeded =
         report.maximumCrossValidationError > MAXIMUM_TARGET_CALIBRATION_ERROR;
 
@@ -419,220 +493,136 @@ auto EyeTrackingCalibrationModel::fit(
         return std::nullopt;
     }
 
-    auto model = fitRegression(validTargets);
-
-    if (!model)
+    if (!model.fitMapping(means))
     {
         ++report.regressionFailures;
         report.failureReason = EyeTrackingCalibrationFailureReason::RegressionFailed;
         return std::nullopt;
     }
 
-    model->crossValidationError_ = report.meanCrossValidationError;
-    report.failureReason = EyeTrackingCalibrationFailureReason::None;
-
-    return model;
-}
-
-auto EyeTrackingCalibrationModel::fitRegression(
-    const std::vector<EyeTrackingCalibrationTarget>& targets
-) -> std::optional<EyeTrackingCalibrationModel>
-{
-    if (targets.empty())
-    {
-        return std::nullopt;
-    }
-
-    std::vector<std::vector<EyeTrackingFeatureVector>> samplesByTarget;
-    samplesByTarget.reserve(targets.size());
-
-    std::size_t rowCount = 0;
-
-    for (auto const& target : targets)
-    {
-        if (!targetHasValidCoordinates(target))
-        {
-            return std::nullopt;
-        }
-
-        auto samples = robustSamples(target);
-
-        if (samples.size() < MINIMUM_RETAINED_SAMPLES_PER_TARGET)
-        {
-            return std::nullopt;
-        }
-
-        if (samples.size() > std::numeric_limits<std::size_t>::max() - rowCount)
-        {
-            return std::nullopt;
-        }
-
-        rowCount += samples.size();
-        samplesByTarget.push_back(std::move(samples));
-    }
-
-    constexpr int columnCount = static_cast<int>(GAZE_FEATURE_COUNT + 1);
-
-    if (rowCount > static_cast<std::size_t>(std::numeric_limits<int>::max() - columnCount))
-    {
-        return std::nullopt;
-    }
-
-    EyeTrackingCalibrationModel model;
-
-    for (auto const& samples : samplesByTarget)
-    {
-        double const sampleWeight = 1.0 / (static_cast<double>(samples.size()) *
-                                           static_cast<double>(samplesByTarget.size()));
-
-        for (auto const& sample : samples)
-        {
-            for (std::size_t feature = 0; feature < GAZE_FEATURE_COUNT; ++feature)
-            {
-                model.means_.at(feature) += sample.at(feature) * sampleWeight;
-            }
-        }
-    }
-
-    for (std::size_t feature = 0; feature < GAZE_FEATURE_COUNT; ++feature)
-    {
-        double variance = 0.0;
-
-        for (auto const& samples : samplesByTarget)
-        {
-            double const sampleWeight = 1.0 / (static_cast<double>(samples.size()) *
-                                               static_cast<double>(samplesByTarget.size()));
-
-            for (auto const& sample : samples)
-            {
-                double const difference = sample.at(feature) - model.means_.at(feature);
-                variance += difference * difference * sampleWeight;
-            }
-        }
-
-        double const standardDeviation = std::sqrt(variance);
-
-        model.scales_.at(feature) = std::isfinite(standardDeviation) && standardDeviation > 1.0e-5
-                                        ? standardDeviation
-                                        : 1.0;
-    }
-
-    auto const augmentedRowCount = rowCount + static_cast<std::size_t>(columnCount);
-
-    cv::Mat design(static_cast<int>(augmentedRowCount), columnCount, CV_64F, cv::Scalar(0.0));
-
-    cv::Mat targetValues(static_cast<int>(augmentedRowCount), 2, CV_64F, cv::Scalar(0.0));
-
-    std::size_t row = 0;
-
-    for (std::size_t targetIndex = 0; targetIndex < samplesByTarget.size(); ++targetIndex)
-    {
-        auto const& samples = samplesByTarget.at(targetIndex);
-        double const balanceWeight = 1.0 / std::sqrt(static_cast<double>(samples.size()));
-
-        for (auto const& sample : samples)
-        {
-            design.at<double>(static_cast<int>(row), 0) = balanceWeight;
-
-            for (std::size_t feature = 0; feature < GAZE_FEATURE_COUNT; ++feature)
-            {
-                double const standardized =
-                    (sample.at(feature) - model.means_.at(feature)) / model.scales_.at(feature);
-
-                design.at<double>(static_cast<int>(row), static_cast<int>(feature + 1)) =
-                    balanceWeight * standardized;
-            }
-
-            targetValues.at<double>(static_cast<int>(row), 0) =
-                static_cast<double>(targets.at(targetIndex).target.x) * balanceWeight;
-
-            targetValues.at<double>(static_cast<int>(row), 1) =
-                static_cast<double>(targets.at(targetIndex).target.y) * balanceWeight;
-
-            ++row;
-        }
-    }
-
-    for (int column = 0; column < columnCount; ++column)
-    {
-        double const penalty = column == 0 ? INTERCEPT_PENALTY : RIDGE_PENALTY;
-        design.at<double>(static_cast<int>(row) + column, column) = std::sqrt(penalty);
-    }
-
-    cv::Mat solution;
-
-    if (!cv::solve(design, targetValues, solution, cv::DECOMP_SVD))
-    {
-        return std::nullopt;
-    }
-
-    if (solution.rows != columnCount || solution.cols != 2)
-    {
-        return std::nullopt;
-    }
-
-    for (int feature = 0; feature < columnCount; ++feature)
-    {
-        for (int coordinate = 0; coordinate < 2; ++coordinate)
-        {
-            double const coefficient = solution.at<double>(feature, coordinate);
-
-            if (!std::isfinite(coefficient))
-            {
-                return std::nullopt;
-            }
-
-            model.coefficients_.at(static_cast<std::size_t>(coordinate))
-                .at(static_cast<std::size_t>(feature)) = coefficient;
-        }
-    }
-
+    model.crossValidationError_ = report.meanCrossValidationError;
     model.valid_ = true;
+    report.failureReason = EyeTrackingCalibrationFailureReason::None;
     return model;
 }
 
-auto EyeTrackingCalibrationModel::predict(
-    const EyeTrackingFeatureVector& features
+auto EyeTrackingCalibrationModel::gazeAngle(
+    const EyeTrackingFeatures& features
+) const -> cv::Point2d
+{
+    return {
+        (eyeGain_.at(0) * features.eyeX) + features.headX,
+        (eyeGain_.at(1) * features.eyeY) + features.headY};
+}
+
+auto EyeTrackingCalibrationModel::planePoint(
+    const EyeTrackingFeatures& features
+) const -> std::optional<cv::Point2d>
+{
+    if (!isFinite(features) || !std::isfinite(referenceScale_) || referenceScale_ <= 0.0)
+    {
+        return std::nullopt;
+    }
+    auto const angle = gazeAngle(features);
+    cv::Vec3d const gaze = directionOf(angle.x, angle.y);
+    cv::Vec3d const ray = cv::normalize(cv::Vec3d(features.rayX, features.rayY, 1.0));
+    cv::Vec3d const axis = cv::Vec3d(0.0, 0.0, 1.0).cross(ray);
+    double const sine = cv::norm(axis);
+    cv::Vec3d direction = gaze;
+    if (sine > MINIMUM_RAY_ROTATION)
+    {
+        cv::Vec3d const unit = axis * (1.0 / sine);
+        double const cosine = ray(2);
+        direction = (gaze * cosine) + (unit.cross(gaze) * sine) +
+                    (unit * (unit.dot(gaze) * (1.0 - cosine)));
+    }
+    if (!(direction(2) < -MINIMUM_PLANE_DEPTH))
+    {
+        return std::nullopt;
+    }
+    double const distance = referenceScale_ / features.scale;
+    cv::Point2d const plane(
+        distance * (features.rayX - (direction(0) / direction(2))),
+        distance * (features.rayY - (direction(1) / direction(2)))
+    );
+    if (!std::isfinite(plane.x) || !std::isfinite(plane.y))
+    {
+        return std::nullopt;
+    }
+    return plane;
+}
+
+auto EyeTrackingCalibrationModel::terms(
+    cv::Point2d plane
+) const -> Terms
+{
+    double const x = (plane.x - planeMean_.at(0)) / planeSpread_.at(0);
+    double const y = (plane.y - planeMean_.at(1)) / planeSpread_.at(1);
+    return {1.0, x, y, x * x, x * y, y * y};
+}
+
+auto EyeTrackingCalibrationModel::mapPlane(
+    cv::Point2d plane
 ) const -> std::optional<cv::Point2f>
 {
-    if (!valid_ || !isFinite(features))
+    auto const values = terms(plane);
+    std::array<double, 2> screen{};
+    for (std::size_t axis = 0; axis < screen.size(); ++axis)
     {
-        return std::nullopt;
+        screen.at(axis) =
+            std::inner_product(values.begin(), values.end(), coefficients_.at(axis).begin(), 0.0);
     }
-
-    double const x = predictCoordinate(features, 0);
-    double const y = predictCoordinate(features, 1);
-
+    auto const x = static_cast<float>(screen.at(0));
+    auto const y = static_cast<float>(screen.at(1));
     if (!std::isfinite(x) || !std::isfinite(y))
     {
         return std::nullopt;
     }
+    return cv::Point2f(x, y);
+}
 
-    auto const floatX = static_cast<float>(x);
-    auto const floatY = static_cast<float>(y);
+auto EyeTrackingCalibrationModel::fitMapping(
+    const std::vector<TargetMean>& means
+) -> bool
+{
+    std::vector<Terms> rows;
+    rows.reserve(means.size());
+    for (auto const& mean : means)
+    {
+        rows.push_back(terms(mean.plane));
+    }
+    for (std::size_t axis = 0; axis < coefficients_.size(); ++axis)
+    {
+        std::vector<double> values;
+        values.reserve(means.size());
+        for (auto const& mean : means)
+        {
+            values.push_back(axis == 0 ? mean.target.x : mean.target.y);
+        }
+        auto const coefficients = solveRidge(rows, values);
+        if (!coefficients)
+        {
+            return false;
+        }
+        coefficients_.at(axis) = *coefficients;
+    }
+    return true;
+}
 
-    if (!std::isfinite(floatX) || !std::isfinite(floatY))
+auto EyeTrackingCalibrationModel::predict(
+    const EyeTrackingFeatures& features
+) const -> std::optional<cv::Point2f>
+{
+    if (!valid_)
     {
         return std::nullopt;
     }
-
-    return cv::Point2f(floatX, floatY);
-}
-
-auto EyeTrackingCalibrationModel::predictCoordinate(
-    const EyeTrackingFeatureVector& features, int coordinate
-) const -> double
-{
-    auto const& coefficients = coefficients_.at(static_cast<std::size_t>(coordinate));
-    double result = coefficients.at(0);
-
-    for (std::size_t feature = 0; feature < GAZE_FEATURE_COUNT; ++feature)
+    auto const plane = planePoint(features);
+    if (!plane)
     {
-        result += ((features.at(feature) - means_.at(feature)) / scales_.at(feature)) *
-                  coefficients.at(feature + 1);
+        return std::nullopt;
     }
-
-    return result;
+    return mapPlane(*plane);
 }
 
 auto EyeTrackingCalibrationModel::isValid() const -> bool
@@ -650,6 +640,11 @@ auto EyeTrackingCalibrationModel::confidence() const -> float
     return static_cast<float>(std::exp(-2.5 * crossValidationError_));
 }
 
+auto EyeTrackingCalibrationModel::eyeGain() const -> const std::array<double, 2>&
+{
+    return eyeGain_;
+}
+
 auto EyeTrackingCalibrationModel::gazeRange() const -> const std::optional<EyeGazeRange>&
 {
     return gazeRange_;
@@ -662,63 +657,40 @@ void EyeTrackingCalibrationModel::setGazeRange(
     gazeRange_ = range;
 }
 
+auto EyeTrackingCalibrationModel::isUsable() const -> bool
+{
+    auto const finite = [](double value) -> bool {
+        return std::isfinite(value) && std::abs(value) <= MAXIMUM_PROFILE_VALUE;
+    };
+    auto const positive = [&finite](double value) -> bool { return finite(value) && value > 0.0; };
+    return std::isfinite(crossValidationError_) && crossValidationError_ >= 0.0 &&
+           crossValidationError_ <= MAXIMUM_MEAN_CALIBRATION_ERROR && positive(referenceScale_) &&
+           std::ranges::all_of(eyeGain_, positive) && std::ranges::all_of(planeMean_, finite) &&
+           std::ranges::all_of(planeSpread_, positive) &&
+           std::ranges::all_of(coefficients_, [&finite](const Terms& axis) -> bool {
+               return std::ranges::all_of(axis, finite);
+           });
+}
+
 auto EyeTrackingCalibrationModel::save(
     const std::string& path
 ) const -> bool
 {
-    if (!valid_ || path.empty() || !std::isfinite(crossValidationError_) ||
-        crossValidationError_ < 0.0 || crossValidationError_ > MAXIMUM_MEAN_CALIBRATION_ERROR)
+    if (!valid_ || path.empty() || !isUsable())
     {
         return false;
     }
 
-    for (auto value : means_)
-    {
-        if (!std::isfinite(value))
-        {
-            return false;
-        }
-    }
-
-    for (auto value : scales_)
-    {
-        if (!std::isfinite(value) || value <= 0.0)
-        {
-            return false;
-        }
-    }
-
-    for (auto const& coordinate : coefficients_)
-    {
-        for (auto value : coordinate)
-        {
-            if (!std::isfinite(value))
-            {
-                return false;
-            }
-        }
-    }
-
-    return writeProfileFile(path, [this](std::ostream& output) -> void {
+    return writeProfileFile(pathFromUtf8(path), [this](std::ostream& output) -> void {
         output.precision(17);
-        output << PROFILE_SIGNATURE << ' ' << PROFILE_VERSION << ' ' << GAZE_FEATURE_COUNT << ' '
-               << crossValidationError_ << '\n';
-
-        for (auto value : means_)
+        output << PROFILE_SIGNATURE << ' ' << PROFILE_VERSION << ' ' << crossValidationError_
+               << '\n';
+        output << referenceScale_ << ' ' << eyeGain_.at(0) << ' ' << eyeGain_.at(1) << '\n';
+        output << planeMean_.at(0) << ' ' << planeMean_.at(1) << ' ' << planeSpread_.at(0) << ' '
+               << planeSpread_.at(1) << '\n';
+        for (auto const& axis : coefficients_)
         {
-            output << value << ' ';
-        }
-        output << '\n';
-
-        for (auto value : scales_)
-        {
-            output << value << ' ';
-        }
-        output << '\n';
-
-        for (auto const& coordinate : coefficients_)
-        {
-            for (auto value : coordinate)
+            for (double const value : axis)
             {
                 output << value << ' ';
             }
@@ -746,46 +718,33 @@ auto EyeTrackingCalibrationModel::load(
         return false;
     }
 
-    auto readModel = [](std::istream& input, EyeTrackingCalibrationModel& loadedModel) -> bool {
+    auto readModel = [](std::istream& input, EyeTrackingCalibrationModel& model) -> bool {
         std::string signature;
         std::uint32_t version = 0;
-        std::size_t featureCount = 0;
-
-        if (!(input >> signature >> version >> featureCount >> loadedModel.crossValidationError_) ||
-            signature != PROFILE_SIGNATURE || version != PROFILE_VERSION ||
-            featureCount != GAZE_FEATURE_COUNT ||
-            !std::isfinite(loadedModel.crossValidationError_) ||
-            loadedModel.crossValidationError_ < 0.0 ||
-            loadedModel.crossValidationError_ > MAXIMUM_MEAN_CALIBRATION_ERROR)
+        if (!(input >> signature >> version >> model.crossValidationError_) ||
+            signature != PROFILE_SIGNATURE || version != PROFILE_VERSION)
         {
             return false;
         }
-
-        for (auto& value : loadedModel.means_)
+        if (!(input >> model.referenceScale_ >> model.eyeGain_.at(0) >> model.eyeGain_.at(1) >>
+              model.planeMean_.at(0) >> model.planeMean_.at(1) >> model.planeSpread_.at(0) >>
+              model.planeSpread_.at(1)))
         {
-            if (!(input >> value) || !std::isfinite(value) || std::abs(value) > 1.0e6)
-            {
-                return false;
-            }
+            return false;
         }
-
-        for (auto& value : loadedModel.scales_)
+        for (auto& axis : model.coefficients_)
         {
-            if (!(input >> value) || !std::isfinite(value) || value <= 0.0 || value > 1.0e6)
+            for (auto& value : axis)
             {
-                return false;
-            }
-        }
-
-        for (auto& coordinate : loadedModel.coefficients_)
-        {
-            for (auto& value : coordinate)
-            {
-                if (!(input >> value) || !std::isfinite(value) || std::abs(value) > 1.0e6)
+                if (!(input >> value))
                 {
                     return false;
                 }
             }
+        }
+        if (!model.isUsable())
+        {
+            return false;
         }
 
         int hasGazeRange = 0;
@@ -803,21 +762,20 @@ auto EyeTrackingCalibrationModel::load(
             {
                 return false;
             }
-            loadedModel.gazeRange_ = range;
+            model.gazeRange_ = range;
         }
 
         std::string extraData;
-
         if (input >> extraData)
         {
             return false;
         }
 
-        loadedModel.valid_ = true;
+        model.valid_ = true;
         return true;
     };
 
-    return readProfileFile(path, [this, &readModel](std::istream& input) -> bool {
+    return readProfileFile(pathFromUtf8(path), [this, &readModel](std::istream& input) -> bool {
         EyeTrackingCalibrationModel loadedModel;
         if (!readModel(input, loadedModel))
         {

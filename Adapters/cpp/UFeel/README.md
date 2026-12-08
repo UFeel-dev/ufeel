@@ -4,22 +4,25 @@ C++20 binding for `libufeel_wrapper`, with the same components as the [C# adapte
 
 ## Install
 
-`./build.sh all --adapter cpp` packages this folder as `adapters/cpp/UFeel`. In CMake:
+`./build.sh all --adapter cpp` packages this folder as `package/release/adapters/cpp/UFeel`, with the package of the platform in `package/release/adapters/cpp/linux` or `windows`. The release archive `ufeel-v<VERSION>-adapter-cpp-x86_64.zip` holds `adapters/cpp/` with every platform. In CMake:
 
 ```cmake
-add_subdirectory(path/to/package/adapters/cpp/UFeel ufeel)
+add_subdirectory(path/to/adapters/cpp/UFeel ufeel)
 target_link_libraries(my_app PRIVATE ufeel::ufeel)
 ```
 
-`ufeel::ufeel` brings the headers and `libufeel_wrapper`. Outside the package, set `UFEEL_PACKAGE_DIR` to the package root. At runtime, `libufeel_wrapper.so` must be loadable, with `dependencies/` next to it.
+`ufeel::ufeel` brings the headers and `libufeel_wrapper` of the package of the platform next to `UFeel/` (`linux/`, `windows/` or `macos/`). Elsewhere, set `UFEEL_PACKAGE_DIR` to the package root. `-DUFEEL_CPP_PREBUILT=ON` links the adapter prebuilt in the package `lib/` instead of building it: it was built in Release with Clang 22 (libstdc++ on Linux, the dynamic MSVC runtime on Windows), so the project must use a compatible toolchain. At runtime, `libufeel_wrapper.so` must be loadable, with `dependencies/` next to it. On Windows, `ufeel_wrapper.dll` and the DLLs next to it must be in the executable directory or on `PATH`.
 
 ## Use
 
 ```cpp
 #include "ufeel/UFeel.hpp"
 
-ufeel::Processor processor(ufeel::PackageLayout::fromRoot(packageDirectory, ufeel::SpeechLanguage::English)); // camera 0
-// or ufeel::FrameSource::videoFile("demo.mp4"), ufeel::FrameSource::external() with session.submitFrame(frame)
+ufeel::setLogHandler([](ufeel::LogLevel level, std::string_view message) { /* any thread */ }); // empty: stderr
+const auto layout = ufeel::PackageLayout::fromRelease(releaseDirectory, ufeel::SpeechLanguage::English);
+// or ufeel::PackageLayout::fromRoot(packageDirectory) for one package
+ufeel::Processor processor(layout); // camera 0, throws with the reason
+// or ufeel::FrameSource::videoFile("demo.avi"), ufeel::FrameSource::external() with session.submitFrame(frame)
 const auto eyeTrackingProfiles = ufeel::EyeTrackingCalibrationProfileStore::createDefault();
 const auto emotionProfiles = ufeel::EmotionCalibrationProfileStore::createDefault();
 const ufeel::ProfileLoadResult eyeTrackingProfile = eyeTrackingProfiles.load(processor);
@@ -30,11 +33,17 @@ session.start();
 
 session.demand().request(ufeel::DetectionType::Emotions); // each frame you read it (or demand().pin once)
 std::optional<ufeel::Emotion> dominant = session.latest()->emotions.dominant();
+const bool cameraLost = session.latest()->frameStatus == ufeel::Status::CameraUnavailable; // reopened every second
+const auto latency = ufeel::Clock::now() - session.latest()->emotionsTiming.capturedAt; // also processingTime
 
+std::vector<ufeel::Camera> cameras = session.cameras().get(); // id, name, isInfrared
+session.selectCamera({.id = cameras.at(0).id, .width = 1280, .height = 720, .format = ufeel::CameraFormat::Mjpg});
 std::vector<ufeel::Microphone> microphones = session.microphones().get();
 session.selectMicrophone(microphones.at(0).id); // "": default microphone
 session.execute([](ufeel::Processor& processor) { return processor.setSpeechVocabulary({"turn on the light"}); });
+session.setSpeechModel(layout.speechModelPathFor(ufeel::SpeechLanguage::French)); // false: cannot load, clears the vocabulary
 session.setSpeechToTextEnabled(true);
+session.execute([](ufeel::Processor& processor) { processor.setHeartRatePairingCode("4821"); }); // code entered in the watch app
 
 ufeel::EyeTrackingCalibration eyeTrackingCalibration(session, eyeTrackingPresenter, &eyeTrackingProfiles);
 eyeTrackingCalibration.start();
@@ -59,7 +68,7 @@ const bool profileRemoved = emotionProfiles.remove(); // false when a profile fi
 | `EyeTrackingCalibration` | Guided eye-tracking calibration through an `EyeTrackingCalibrationPresenter`, advanced by `update()`. |
 | `EmotionCalibration` | Guided per-player emotion calibration through an `EmotionCalibrationPresenter`, advanced by `update()`. |
 | `EyeTrackingCalibrationProfileStore`, `EmotionCalibrationProfileStore` | Calibration profile files, shared with the C# adapter. |
-| `PackageLayout` | Model paths and speech language of a package. |
+| `PackageLayout` | Model paths and speech language of a package, or of the package of the platform in a release folder. |
 | `RuleSet` | Condition to action rules, evaluated on the main thread. |
 | `ufeel::text` | Display strings for results. |
 

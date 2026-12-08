@@ -7,13 +7,13 @@ UFeel is a native library with a C ABI, consumed from C++, C# and game engines.
 ```mermaid
 flowchart TD
     Host["Host app (C++ / C# / Unity)"]
-    Adapters["Adapters/ · language adapters<br/>(C# UFeel.Core, C++ UFeel)"]
-    Wrapper["Wrapper/ · ufeel_wrapper<br/>(shared library)"]
-    Library["Library/ · ufeel_detection_library<br/>(static library)"]
+    Adapters["Adapters/ - language adapters<br/>(C# UFeel.Core, C++ UFeel)"]
+    Wrapper["Wrapper/ - ufeel_wrapper<br/>(shared library)"]
+    Library["Library/ - ufeel_detection_library<br/>(static library)"]
     Emotions["ufeel_feature_emotions<br/>(OpenCV DNN)"]
     EyeTracking["ufeel_feature_eye_tracking<br/>(TFLite)"]
     SpeechToText["ufeel_feature_speech_to_text<br/>(Vosk, PortAudio, PulseAudio)"]
-    HeartRate["ufeel_feature_heart_rate<br/>(libcurl, UDP/HTTP sources)"]
+    HeartRate["ufeel_feature_heart_rate<br/>(libcurl, libdbus or WinRT, UDP/HTTP/Bluetooth sources)"]
 
     Host -->|"ufeel.h (C ABI)"| Wrapper
     Host -.-> Adapters
@@ -33,7 +33,7 @@ flowchart TD
 | Wrapper | [Wrapper/](../Wrapper) | C ABI over `DataProcessor`. Public header: [ufeel.h](../Wrapper/include/ufeel.h). Exports are restricted by [ufeel.map](../Wrapper/ufeel.map). Internals in `Wrapper/src/include/internal`. |
 | Adapters | [Adapters/](../Adapters) | Language adapters over the C ABI: [C#](../Adapters/csharp/UFeel.Core/README.md), [C++](../Adapters/cpp/UFeel/README.md). |
 | Models | [models/](../models) | Model files per domain, each with its license. Installed into the package. |
-| 3rdparty | [3rdparty/](../3rdparty) | Prebuilt dependencies and submodules. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). |
+| 3rdparty | [3rdparty/](../3rdparty) | Submodules, header-only libraries and licenses of downloaded binaries. `build-deps.sh` builds or downloads the native dependencies into `.cache/deps`. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). |
 
 ## Feature flags
 
@@ -53,10 +53,10 @@ Each domain (emotions, eye tracking, speech to text, heart rate) is toggled by a
 
 ## Adding an adapter
 
-1. Create `Adapters/<name>/` with the sources and a `CMakeLists.txt` that installs them to `adapters/<name>`. It may also build them, so a broken adapter fails the build.
+1. Create `Adapters/<name>/` with the sources and a `CMakeLists.txt` that installs them to `adapters/<name>` in the `adapters` component, with `EXCLUDE_FROM_ALL`, and builds them, so a broken adapter fails the build. Install what is built for a platform to `adapters/<name>/<platform>`. `build.sh` installs that component next to the platform packages and links the package of the platform into `adapters/<name>/<platform>`.
 2. It is packaged only on request: `./build.sh all --adapter <name>` (`-DUFEEL_ADAPTERS=<name>;...`). Unknown names fail at configure time.
 3. Add an interactive harness in `tests/test-harnesses/<name>`, run by `./build.sh test-harness --adapter <name>`.
 
 ## Output
 
-`./build.sh all` builds in `build/` and installs the package to `package/release` (or `package/debug`). The package holds `libufeel_wrapper.so`, its debug info in `.debug/`, `include/ufeel.h`, `models/`, `dependencies/` and, when requested, `adapters/<name>/`.
+`./build.sh all` builds in `build/` and installs the package to `package/release/<platform>` (or `package/debug/<platform>`), where `<platform>` is `linux` or `windows`. The package holds `libufeel_wrapper.so`, its debug info in `.debug/`, `include/ufeel.h`, `models/` and `dependencies/`. On Windows, `ufeel_wrapper.dll` sits next to the DLLs it loads, with its import library in `lib/` and its symbols in `.debug/ufeel_wrapper.pdb`. Requested adapters go to `package/release/adapters/<name>/` (or `package/debug/adapters/<name>/`), each with a hard-linked copy of the package of the platform in `<platform>/`, where it finds it. The C++ adapter adds its prebuilt library to `<platform>/lib/`, the C# adapter its assembly to `lib/`.

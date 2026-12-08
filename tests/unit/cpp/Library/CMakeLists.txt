@@ -1,10 +1,19 @@
 add_executable(
     run_library_unit_tests
 
+    $<$<PLATFORM_ID:Linux>:Utils/TestCameraList.cpp>
+    $<$<PLATFORM_ID:Windows>:Utils/TestCameraListWindows.cpp>
+    Utils/TestCameraReader.cpp
     Utils/TestFrameChecker.cpp
     Utils/TestFrameFormat.cpp
+    Utils/TestLog.cpp
     Utils/TestProfileFile.cpp
+    Utils/TestUtf8Path.cpp
 )
+
+if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
+    target_sources(run_library_unit_tests PRIVATE Utils/TestVideoFileReader.cpp)
+endif()
 
 if(NOT UFEEL_ENABLE_EMOTIONS AND NOT UFEEL_ENABLE_EYE_TRACKING AND
    NOT UFEEL_ENABLE_SPEECH_TO_TEXT AND NOT UFEEL_ENABLE_HEART_RATE)
@@ -40,7 +49,9 @@ if(UFEEL_ENABLE_EYE_TRACKING)
         EyeTracking/TestEyeGazeDirection.cpp
         EyeTracking/TestEyeTrackingCalibrationModel.cpp
         EyeTracking/TestEyeTrackingDetector.cpp
-        EyeTracking/TestEyeTrackingKalmanFilter.cpp
+        EyeTracking/TestEyeTrackingDriftCorrection.cpp
+        EyeTracking/TestEyeTrackingFilter.cpp
+        EyeTracking/TestEyeTrackingGeometry.cpp
     )
 endif()
 
@@ -55,6 +66,7 @@ endif()
 if(UFEEL_ENABLE_HEART_RATE)
     target_sources(run_library_unit_tests PRIVATE
         HeartRate/TestHeartRateDetector.cpp
+        HeartRate/TestHeartRateMeasurement.cpp
         HeartRate/TestHeartRateSource.cpp
         HeartRate/TestSensorHeartRateSource.cpp
         HeartRate/TestWatchHeartRateSource.cpp
@@ -72,7 +84,7 @@ if(UFEEL_ENABLE_EYE_TRACKING)
     target_link_libraries(
         run_library_unit_tests
         PRIVATE
-            "$<LINK_GROUP:RESCAN,ufeel_feature_eye_tracking,${TFLITE_STATIC_LIBRARIES}>"
+            ${EYE_TRACKING_LINK_LIBRARIES}
     )
 endif()
 
@@ -104,7 +116,5 @@ if(UFEEL_ENABLE_COVERAGE)
         -fcoverage-mapping
     )
 
-    target_link_options(run_library_unit_tests PRIVATE
-        -fprofile-instr-generate
-    )
+    target_link_options(run_library_unit_tests PRIVATE ${COVERAGE_LINK_OPTIONS})
 endif()

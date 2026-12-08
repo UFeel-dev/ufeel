@@ -33,6 +33,17 @@ typedef struct
     uint64_t dataSize;
 } UFeelFrame;
 
+typedef enum
+{
+    UFEEL_LOG_LEVEL_DEBUG = 0,
+    UFEEL_LOG_LEVEL_INFO = 1,
+    UFEEL_LOG_LEVEL_WARNING = 2,
+    UFEEL_LOG_LEVEL_ERROR = 3
+} UFeelLogLevel;
+
+/** level is a UFeelLogLevel value. utf8Message is valid only during the call. */
+typedef void (*UFeelLogCallback)(int32_t level, const char* utf8Message, void* userData);
+
 /** Status returned by functions that can fail. */
 typedef enum
 {
@@ -51,6 +62,7 @@ typedef enum
     UFEEL_STATUS_UNSUPPORTED_FEATURE = 12,
     UFEEL_STATUS_EMOTION_CALIBRATION_FAILED = 13,
     UFEEL_STATUS_EMOTION_PROFILE_FAILED = 14,
+    UFEEL_STATUS_CAMERA_UNAVAILABLE = 15,
 } UFeelStatus;
 
 /** Feature flags for the detectionType parameters and ufeel_get_supported_features(). */
@@ -69,8 +81,9 @@ typedef enum
     UFEEL_FRAME_SOURCE_EXTERNAL = 2
 } UFeelFrameSourceKind;
 
-/** Where image frames come from. CAMERA opens cameraIndex. VIDEO_FILE plays utf8VideoPath at its
- * frame rate, again from the start when loop is non-zero. EXTERNAL opens no device: frames come
+/** Where image frames come from. CAMERA opens cameraIndex. VIDEO_FILE plays utf8VideoPath, an MJPEG
+ * .avi video or an image sequence (frame_000.png or frame_%03d.png), at its frame rate, again from
+ * the start when loop is non-zero. EXTERNAL opens no device: frames come
  * from ufeel_set_frame() or the *_from_frame functions, and ufeel_update_frame() returns
  * UFEEL_STATUS_INVALID_FRAME. */
 typedef struct
@@ -80,6 +93,31 @@ typedef struct
     const char* utf8VideoPath;
     int32_t loop;
 } UFeelFrameSource;
+
+typedef enum
+{
+    UFEEL_CAMERA_FORMAT_ANY = 0,
+    UFEEL_CAMERA_FORMAT_MJPG = 1,
+    UFEEL_CAMERA_FORMAT_YUYV = 2
+} UFeelCameraFormat;
+
+/** A video capture device. id stays the same across runs while the camera stays plugged in the same
+ * port, name is for display. isInfrared marks a camera with grey formats only, like the infrared
+ * camera of many laptops. isDefault marks the camera of the frame source, used when none is
+ * selected. */
+typedef struct
+{
+    char* id;
+    char* name;
+    int32_t isInfrared;
+    int32_t isDefault;
+} UFeelCamera;
+
+typedef struct
+{
+    int32_t count;
+    UFeelCamera* cameras;
+} UFeelCamerasResult;
 
 /** A region of the frame, normalized to 0..1 with the origin at the top-left corner. */
 typedef struct
@@ -278,6 +316,53 @@ typedef struct
     UFeelMicrophone* microphones;
 } UFeelMicrophonesResult;
 
+/** One recognized word. word is "[unk]" for speech outside the vocabulary. confidence is from 0
+ * to 1, start and end are seconds since the utterance began. */
+typedef struct
+{
+    char* word;
+    float confidence;
+    float start;
+    float end;
+} UFeelSpeechWord;
+
+/** A hypothesis of one utterance. Partial events (isFinal 0) of the same utteranceId come while
+ * the player speaks, each with a different text, then one final event. peakLevel and meanLevel
+ * are microphone RMS levels from 0 to 1 over the utterance. timestampMilliseconds is a steady
+ * clock value. */
+typedef struct
+{
+    int64_t utteranceId;
+    int32_t isFinal;
+    int32_t wordCount;
+    char* text;
+    UFeelSpeechWord* words;
+    float peakLevel;
+    float meanLevel;
+    int64_t timestampMilliseconds;
+} UFeelSpeechUtterance;
+
+typedef enum
+{
+    UFEEL_SPEECH_ENDPOINTER_DEFAULT = 0,
+    UFEEL_SPEECH_ENDPOINTER_SHORT = 1,
+    UFEEL_SPEECH_ENDPOINTER_LONG = 2,
+    UFEEL_SPEECH_ENDPOINTER_VERY_LONG = 3
+} UFeelSpeechEndpointerMode;
+
+/** How the recognizer decides an utterance ended. endSilenceSeconds is the silence after the last
+ * word that closes an utterance, 0.5 by default. It is never shorter than the end the speech model
+ * detects by itself, 0.2 s with the bundled models or up to 0.7 s when they are unsure of the last
+ * words. maxSeconds is the longest utterance. mode and startMaxSeconds are accepted but have no
+ * effect. All delays must be positive. */
+typedef struct
+{
+    int32_t mode;
+    float startMaxSeconds;
+    float endSilenceSeconds;
+    float maxSeconds;
+} UFeelSpeechEndpointer;
+
 //? HEARTRATE
 
 typedef enum
@@ -301,14 +386,23 @@ typedef struct
  * string is static. */
 UFEEL_API const char* ufeel_get_version(void);
 
+/** Sends the library messages to callback instead of stderr, from any thread. NULL restores stderr.
+ * Returns once no call to the previous callback runs, so the callback must not call this function.
+ */
+UFEEL_API void ufeel_set_log_callback(UFeelLogCallback callback, void* userData);
+
 /** Creates a processor. utf8SpeechModelPath may be NULL or empty: speech-to-text then reports
  * UFEEL_STATUS_UNSUPPORTED_FEATURE. frameSource may be NULL for camera 0. Returns NULL if
- * initialization fails, including a video file that cannot be opened. */
+ * initialization fails. Use ufeel_get_create_error() to get more information. */
 UFEEL_API UFeelProcessor* ufeel_create(
     const char* utf8ModelDirectory,
     const char* utf8SpeechModelPath,
     const UFeelFrameSource* frameSource
 );
+
+/** Returns why the last ufeel_create() call on this thread returned NULL, "" after a success. The
+ * string stays valid until the next ufeel_create() call on this thread. */
+UFEEL_API const char* ufeel_get_create_error(void);
 
 /** Sets features to the UFeelDetectionType flags this processor can run: built into the library
  * and, for speech-to-text, created with a speech model. Requesting other features returns
@@ -330,7 +424,9 @@ ufeel_update_from_frame(UFeelProcessor* processor, int32_t detectionType, const 
 /** Processes the requested features on the frame from the last ufeel_update_frame() or
  * ufeel_set_frame() call, without capturing or copying it. Returns a UFeelStatus code. */
 UFEEL_API int32_t ufeel_update_from_current_frame(UFeelProcessor* processor, int32_t detectionType);
-/** Captures the next camera frame. Returns a UFeelStatus code. */
+/** Captures the next camera frame. Returns a UFeelStatus code: UFEEL_STATUS_CAMERA_UNAVAILABLE
+ * while the camera cannot be opened or stopped sending frames. The camera is then reopened, at most
+ * once per second. */
 UFEEL_API int32_t ufeel_update_frame(UFeelProcessor* processor);
 
 /** Copies frame into processor-owned storage. dataSize must be at least stride * height bytes.
@@ -362,6 +458,24 @@ UFEEL_API int32_t ufeel_copy_frame_bgra(
     int32_t width,
     int32_t height
 );
+
+/** Lists the cameras into a result created with ufeel_create_cameras_result(). Reusing a result
+ * releases its previous list. */
+UFEEL_API int32_t ufeel_get_cameras_result(UFeelProcessor* processor, UFeelCamerasResult* result);
+
+/** Opens the camera with this id instead of the current one, NULL or "" for the camera of the frame
+ * source. width and height 0 keep the camera's size. format is a UFeelCameraFormat value: MJPG
+ * allows 720p and more at full frame rate on USB 2. Returns UFEEL_STATUS_INVALID_ARGUMENT when no
+ * listed camera has this id, UFEEL_STATUS_INVALID_STATE when the frame source is not a camera. */
+UFEEL_API int32_t ufeel_select_camera(
+    UFeelProcessor* processor, const char* utf8Id, int32_t width, int32_t height, int32_t format
+);
+
+/** Create cameras results. */
+UFEEL_API UFeelCamerasResult* ufeel_create_cameras_result(void);
+
+/** Releases cameras result returned by ufeel_get_cameras_result(). Accepts NULL. */
+UFEEL_API void ufeel_free_cameras_result(UFeelCamerasResult* cameras);
 
 /** Updates emotion detection from the next camera frame. Returns a UFeelStatus code. */
 UFEEL_API int32_t ufeel_update_emotions(UFeelProcessor* processor);
@@ -447,6 +561,16 @@ UFEEL_API int32_t ufeel_cancel_eye_tracking_calibration(UFeelProcessor* processo
  * head. */
 UFEEL_API int32_t ufeel_set_eye_tracking_head_weight(UFeelProcessor* processor, float weight);
 
+/** Tells eye tracking that the player is looking at screenX, screenY (0..1) now, for example at a
+ * target they just selected. Later estimates around it are corrected toward it until the next
+ * calibration. Targets spread over the screen also correct the whole screen.
+ * Returns UFEEL_STATUS_INVALID_STATE without a calibration or an estimate from the last 0.5 s. */
+UFEEL_API int32_t
+ufeel_correct_eye_tracking_drift(UFeelProcessor* processor, float screenX, float screenY);
+
+/** Removes the corrections made by ufeel_correct_eye_tracking_drift(). */
+UFEEL_API int32_t ufeel_reset_eye_tracking_drift_correction(UFeelProcessor* processor);
+
 /** Retrieves the latest eye_tracking estimate and its validity status. */
 UFEEL_API int32_t
 ufeel_get_eye_tracking_result(UFeelProcessor* processor, UFeelEyeTrackingResult* result);
@@ -499,6 +623,13 @@ UFEEL_API int32_t ufeel_set_speech_vocabulary(
 /** Sets how long a recognized text stays in the result after it was heard. */
 UFEEL_API int32_t ufeel_set_speech_clear_delay(UFeelProcessor* processor, int32_t milliseconds);
 
+/** Replaces the speech model, e.g. to change the language, without recreating the processor. The
+ * model loads in the calling thread, a running capture only pauses for the swap. The vocabulary
+ * is cleared. Returns UFEEL_STATUS_INVALID_ARGUMENT when the model cannot be loaded (the current
+ * one stays), UFEEL_STATUS_UNSUPPORTED_FEATURE for a processor created without a speech model. */
+UFEEL_API int32_t
+ufeel_set_speech_model(UFeelProcessor* processor, const char* utf8SpeechModelPath);
+
 /** Retrieves speech and status into a result created with
  * ufeel_create_speech_to_text_result(). Reusing a result releases its previous string. */
 UFEEL_API int32_t
@@ -510,6 +641,27 @@ UFEEL_API UFeelSpeechToTextResult* ufeel_create_speech_to_text_result(void);
 /** Releases speech result returned by ufeel_get_speech_to_text_result(). Accepts NULL. */
 UFEEL_API void ufeel_free_speech_to_text_result(UFeelSpeechToTextResult* speech);
 
+/** Takes the oldest queued utterance event into a result created with
+ * ufeel_create_speech_utterance(). Returns UFEEL_STATUS_OK with an event, UFEEL_STATUS_NO_SPEECH
+ * when none is queued. The queue keeps the 32 latest events and is cleared by
+ * ufeel_set_speech_model(). Reusing a result releases its previous payload. */
+UFEEL_API int32_t
+ufeel_poll_speech_utterance(UFeelProcessor* processor, UFeelSpeechUtterance* utterance);
+
+/** Create speech utterances. */
+UFEEL_API UFeelSpeechUtterance* ufeel_create_speech_utterance(void);
+
+/** Releases an utterance returned by ufeel_poll_speech_utterance(). Accepts NULL. */
+UFEEL_API void ufeel_free_speech_utterance(UFeelSpeechUtterance* utterance);
+
+/** Sets the end-of-utterance detection, kept across model changes. */
+UFEEL_API int32_t
+ufeel_set_speech_endpointer(UFeelProcessor* processor, const UFeelSpeechEndpointer* endpointer);
+
+/** Sets known to 1 when the current speech model can recognize this lowercase word, else 0. */
+UFEEL_API int32_t
+ufeel_is_speech_word_known(UFeelProcessor* processor, const char* utf8Word, int32_t* known);
+
 /** Lists the microphones into a result created with ufeel_create_microphones_result(). Rescanning
  * restarts a running capture. Reusing a result releases its previous list. */
 UFEEL_API int32_t
@@ -520,7 +672,7 @@ ufeel_get_microphones_result(UFeelProcessor* processor, UFeelMicrophonesResult* 
 UFEEL_API int32_t ufeel_set_microphone(UFeelProcessor* processor, const char* utf8Id);
 
 /** Sets changed to 1 once after a microphone was added or removed, or the system default changed,
- * else 0. Always 0 without a PulseAudio or PipeWire server. */
+ * else 0. On Linux, always 0 without a PulseAudio or PipeWire server. */
 UFEEL_API int32_t ufeel_get_microphones_changed(UFeelProcessor* processor, int32_t* changed);
 
 /** Create microphones results. */
@@ -531,6 +683,18 @@ UFEEL_API void ufeel_free_microphones_result(UFeelMicrophonesResult* microphones
 
 /** Updates heart rate. Returns a UFeelStatus code, including UFEEL_STATUS_NO_HEARTRATE. */
 UFEEL_API int32_t ufeel_update_heart_rate(UFeelProcessor* processor);
+
+/** Accepts watch heart-rate packets only when they carry this code, and only from the first watch
+ * that sends it until it is silent for 10 seconds. NULL or "" accepts every packet. Returns
+ * UFEEL_STATUS_INVALID_ARGUMENT for a code longer than 16 bytes or holding ':'. */
+UFEEL_API int32_t
+ufeel_set_heart_rate_pairing_code(UFeelProcessor* processor, const char* utf8Code);
+
+/** Sets rmssdMilliseconds to the heart-rate variability (RMSSD of the RR intervals of the last
+ * minute), a stress signal: it drops under stress. Returns UFEEL_STATUS_NO_HEARTRATE when the
+ * current source sends no RR intervals (only Bluetooth straps and watches do) or too few. */
+UFEEL_API int32_t
+ufeel_get_heart_rate_variability(UFeelProcessor* processor, float* rmssdMilliseconds);
 
 /** Fetches and returns the current heartrate and its validity status. */
 UFEEL_API int32_t

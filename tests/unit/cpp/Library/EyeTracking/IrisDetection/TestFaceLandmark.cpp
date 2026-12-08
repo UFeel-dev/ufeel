@@ -1,9 +1,13 @@
+#include "EyeTracking/IrisDetection/DetectionPostProcess.hpp"
 #include "EyeTracking/IrisDetection/FaceLandmark.hpp"
 #include "EyeTracking/IrisDetection/ModelLoader.hpp"
+#include "opencv2/core.hpp"
+#include "opencv2/core/base.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
 #include "opencv2/imgcodecs.hpp"
+#include "opencv2/imgproc.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -25,14 +29,38 @@
 namespace
 {
 
+constexpr int LANDMARK_COUNT = 468;
+
+auto makeLandmarkOutput() -> std::vector<float>
+{
+    std::vector<float> output;
+    for (int index = 0; index < LANDMARK_COUNT; ++index)
+    {
+        int const column = index % 22;
+        int const row = index / 22;
+        output.push_back(40.0F + (static_cast<float>(column) * 5.0F));
+        output.push_back(40.0F + (static_cast<float>(row) * 5.0F));
+        output.push_back(0.0F);
+    }
+    constexpr std::size_t leftCorner = std::size_t{33} * 3;
+    constexpr std::size_t rightCorner = std::size_t{263} * 3;
+    output.at(leftCorner) = 60.0F;
+    output.at(leftCorner + 1) = 80.0F;
+    output.at(rightCorner) = 130.0F;
+    output.at(rightCorner + 1) = 80.0F;
+    return output;
+}
+
 class FakeModelLoader final : public my::ModelLoader
 {
 public:
 
-    std::vector<int> inputShape{1, 2, 2, 3};
-    std::vector<float> output{0.5F, 0.25F, 0.1F};
+    std::vector<int> inputShape{1, 192, 192, 3};
+    std::vector<float> output = makeLandmarkOutput();
     std::size_t outputSize = output.size() * sizeof(float);
     float* outputData = output.data();
+    mutable float presence = 5.0F;
+    int inferences = 0;
 
     [[nodiscard]] auto getInputShape(
         int /*index*/
@@ -42,17 +70,17 @@ public:
     }
 
     [[nodiscard]] auto getOutputData(
-        int /*index*/
+        int index
     ) const -> float* override
     {
-        return outputData;
+        return index == 1 ? &presence : outputData;
     }
 
     [[nodiscard]] auto getOutputSize(
-        int /*index*/
+        int index
     ) const -> std::size_t override
     {
-        return outputSize;
+        return index == 1 ? sizeof(float) : outputSize;
     }
 
     [[nodiscard]] auto loadOutput(
@@ -60,6 +88,17 @@ public:
     ) const -> std::vector<float> override
     {
         return output;
+    }
+
+    void loadImageToInput(
+        const cv::Mat& /*inputImage*/, int /*index*/
+    ) override
+    {
+    }
+
+    void runInference() override
+    {
+        ++inferences;
     }
 };
 
@@ -74,13 +113,33 @@ public:
     {
     }
 
-    cv::Rect faceRoi{10, 20, 100, 80};
-
-    [[nodiscard]] auto getFaceRoi() const -> cv::Rect override
+    void process()
     {
-        return faceRoi;
+        loadImageToInput(cv::Mat(480, 640, CV_8UC3, cv::Scalar::all(128)), 0);
+        runInference();
+    }
+
+    mutable int detections = 0;
+
+protected:
+
+    [[nodiscard]] auto detectFace(
+        const std::vector<float>& /*regressor*/, const std::vector<float>& /*classificator*/
+    ) const -> my::Detection override
+    {
+        ++detections;
+        return {0.9F, CLASS_ID, cv::Rect2f(0.4F, 0.4F, 0.2F, 0.2F)};
     }
 };
+
+auto makeLandmark(
+    FakeModelLoader** fake
+) -> TestableFaceLandmark
+{
+    auto model = std::make_unique<FakeModelLoader>();
+    *fake = model.get();
+    return TestableFaceLandmark(std::move(model));
+}
 
 class TestFaceLandmark : public ::testing::Test
 {
@@ -194,21 +253,7 @@ TEST_F(
     landmark_->loadImageToInput(image, 0);
 
     EXPECT_NO_THROW(landmark_->runInference());
-}
-
-TEST_F(
-    TestFaceLandmark, ReturnsOriginalImageAfterInference
-)
-{
-    auto const image = createImage();
-
-    landmark_->loadImageToInput(image, 0);
-    landmark_->runInference();
-
-    auto const original = landmark_->getOriginalImage();
-
-    EXPECT_FALSE(original.empty());
-    EXPECT_EQ(original.size(), image.size());
+    EXPECT_TRUE(landmark_->getFaceRoi().empty());
 }
 
 TEST_F(
@@ -243,13 +288,77 @@ TEST_F(
 }
 
 TEST(
+    FaceLandmarkInjectionTest, MapsLandmarksBackFromTheCrop
+)
+{
+    FakeModelLoader* fake = nullptr;
+    auto landmark = makeLandmark(&fake);
+    landmark.process();
+
+    ASSERT_FALSE(landmark.getFaceRoi().empty());
+    EXPECT_GT(landmark.getFacePresence(), 0.99F);
+    auto const first = landmark.getFaceLandmark3DAt(0);
+    auto const last = landmark.getFaceLandmark3DAt(LANDMARK_COUNT - 1);
+    auto const crop = landmark.getFaceRoi();
+    EXPECT_TRUE(crop.contains({static_cast<int>(first.x), static_cast<int>(first.y)}));
+    EXPECT_GT(last.x, first.x);
+    EXPECT_GT(last.y, first.y);
+    EXPECT_EQ(
+        landmark.getFaceLandmarkAt(0),
+        cv::Point(static_cast<int>(std::lround(first.x)), static_cast<int>(std::lround(first.y)))
+    );
+    EXPECT_EQ(landmark.getAllFaceLandmarks().size(), static_cast<std::size_t>(LANDMARK_COUNT));
+}
+
+TEST(
+    FaceLandmarkInjectionTest, TracksTheFaceWithoutDetectingItAgain
+)
+{
+    FakeModelLoader* fake = nullptr;
+    auto landmark = makeLandmark(&fake);
+
+    landmark.process();
+    landmark.process();
+    landmark.process();
+    EXPECT_EQ(landmark.detections, 1);
+    EXPECT_EQ(fake->inferences, 4);
+
+    landmark.resetTracking();
+    landmark.process();
+    EXPECT_EQ(landmark.detections, 2);
+}
+
+TEST(
+    FaceLandmarkInjectionTest, DropsTheFaceWhenTheModelSeesNone
+)
+{
+    FakeModelLoader* fake = nullptr;
+    auto landmark = makeLandmark(&fake);
+    landmark.process();
+    ASSERT_FALSE(landmark.getFaceRoi().empty());
+
+    fake->presence = -5.0F;
+    landmark.process();
+    EXPECT_TRUE(landmark.getFaceRoi().empty());
+    EXPECT_EQ(landmark.getFaceLandmark3DAt(0), cv::Point3f());
+    EXPECT_LT(landmark.getFacePresence(), 0.5F);
+
+    fake->presence = 5.0F;
+    landmark.process();
+    EXPECT_FALSE(landmark.getFaceRoi().empty());
+    EXPECT_EQ(landmark.detections, 3);
+}
+
+TEST(
     FaceLandmarkInjectionTest, ReturnsEmptyWhenOutputIsTooShort
 )
 {
-    auto model = std::make_unique<FakeModelLoader>();
-    model->outputSize = sizeof(float);
-    TestableFaceLandmark const landmark(std::move(model));
+    FakeModelLoader* fake = nullptr;
+    auto landmark = makeLandmark(&fake);
+    fake->outputSize = sizeof(float);
+    landmark.process();
 
+    EXPECT_TRUE(landmark.getFaceRoi().empty());
     EXPECT_EQ(landmark.getFaceLandmarkAt(0), cv::Point());
     EXPECT_EQ(landmark.getFaceLandmark3DAt(0), cv::Point3f());
 }
@@ -258,11 +367,12 @@ TEST(
     FaceLandmarkInjectionTest, ReturnsEmptyWhenInputShapeIsInvalid
 )
 {
-    auto model = std::make_unique<FakeModelLoader>();
-    model->inputShape = {1, 0, 2};
-    TestableFaceLandmark const landmark(std::move(model));
+    FakeModelLoader* fake = nullptr;
+    auto landmark = makeLandmark(&fake);
+    fake->inputShape = {1, 0, 2};
+    landmark.process();
 
-    EXPECT_EQ(landmark.getFaceLandmarkAt(0), cv::Point());
+    EXPECT_TRUE(landmark.getFaceRoi().empty());
     EXPECT_EQ(landmark.getFaceLandmark3DAt(0), cv::Point3f());
 }
 
@@ -270,11 +380,12 @@ TEST(
     FaceLandmarkInjectionTest, ReturnsEmptyWhenOutputDataIsNull
 )
 {
-    auto model = std::make_unique<FakeModelLoader>();
-    model->outputData = nullptr;
-    TestableFaceLandmark const landmark(std::move(model));
+    FakeModelLoader* fake = nullptr;
+    auto landmark = makeLandmark(&fake);
+    fake->outputData = nullptr;
+    landmark.process();
 
-    EXPECT_EQ(landmark.getFaceLandmarkAt(0), cv::Point());
+    EXPECT_TRUE(landmark.getFaceRoi().empty());
     EXPECT_EQ(landmark.getFaceLandmark3DAt(0), cv::Point3f());
 }
 
@@ -282,10 +393,12 @@ TEST(
     FaceLandmarkInjectionTest, ReturnsEmptyWhenOutputCoordinatesAreNotFinite
 )
 {
-    auto model = std::make_unique<FakeModelLoader>();
-    model->output.at(0) = std::numeric_limits<float>::quiet_NaN();
-    TestableFaceLandmark const landmark(std::move(model));
+    FakeModelLoader* fake = nullptr;
+    auto landmark = makeLandmark(&fake);
+    fake->output.at(2) = std::numeric_limits<float>::quiet_NaN();
+    landmark.process();
 
+    EXPECT_TRUE(landmark.getFaceRoi().empty());
     EXPECT_EQ(landmark.getFaceLandmarkAt(0), cv::Point());
     EXPECT_EQ(landmark.getFaceLandmark3DAt(0), cv::Point3f());
 }
@@ -377,4 +490,41 @@ TEST_F(
 )
 {
     EXPECT_TRUE(createImageWithFace()) << "No face detected in astronaut.png.";
+    EXPECT_GT(landmark_->getFacePresence(), 0.5F);
+}
+
+TEST_F(
+    TestFaceLandmark, KeepsLandmarksInPlaceWhenTheHeadRolls
+)
+{
+    ASSERT_TRUE(createImageWithFace()) << "No face detected in astronaut.png.";
+    std::vector<cv::Point3f> upright;
+    for (int const index : {1, 33, 133, 263, 362})
+    {
+        upright.push_back(landmark_->getFaceLandmark3DAt(index));
+    }
+
+    auto const image =
+        cv::imread(std::string(RESOURCES_DIR_PATH) + "/astronaut.png", cv::IMREAD_COLOR);
+    auto const rotation = cv::getRotationMatrix2D({256.0F, 256.0F}, 40.0, 1.0);
+    cv::Mat rotated;
+    cv::warpAffine(image, rotated, rotation, image.size(), cv::INTER_LINEAR, cv::BORDER_REPLICATE);
+    cv::Mat inverse;
+    cv::invertAffineTransform(rotation, inverse);
+
+    my::FaceLandmark landmark(MODEL_DIR_PATH);
+    landmark.loadImageToInput(rotated, 0);
+    landmark.runInference();
+    ASSERT_FALSE(landmark.getFaceRoi().empty());
+
+    std::size_t position = 0;
+    for (int const index : {1, 33, 133, 263, 362})
+    {
+        auto const point = landmark.getFaceLandmark3DAt(index);
+        std::vector<cv::Point2f> restored;
+        cv::transform(std::vector<cv::Point2f>{{point.x, point.y}}, restored, inverse);
+        auto const& expected = upright.at(position++);
+        EXPECT_NEAR(restored.front().x, expected.x, 1.5F) << index;
+        EXPECT_NEAR(restored.front().y, expected.y, 1.5F) << index;
+    }
 }

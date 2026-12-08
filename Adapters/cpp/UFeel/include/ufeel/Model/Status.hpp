@@ -26,6 +26,7 @@ enum class Status : std::uint8_t
     UnsupportedFeature = UFEEL_STATUS_UNSUPPORTED_FEATURE,
     EmotionCalibrationFailed = UFEEL_STATUS_EMOTION_CALIBRATION_FAILED,
     EmotionProfileFailed = UFEEL_STATUS_EMOTION_PROFILE_FAILED,
+    CameraUnavailable = UFEEL_STATUS_CAMERA_UNAVAILABLE,
 };
 
 [[nodiscard]] auto toString(Status status) -> std::string_view;

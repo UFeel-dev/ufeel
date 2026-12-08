@@ -9,14 +9,18 @@
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
 #include "internal/UFeelProcessor.hpp"
 #include "opencv2/core/mat.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <deque>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 class ProcessorBackendFake final : public ufeel::internal::ProcessorBackend
@@ -54,6 +58,17 @@ public:
     std::string selectedMicrophone = "none";
     bool microphonesChanged = false;
     HeartRateResult heartRate{.bpm = 73, .status = HeartRateStatus::Valid};
+    std::string pairingCode;
+    std::optional<double> variability;
+    std::vector<CameraInfo> cameraList{
+        {.id = "/dev/v4l/by-id/usb-Webcam-video-index0",
+         .name = "Webcam",
+         .path = "/dev/video2",
+         .isDefault = true},
+        {.id = "/dev/video0", .name = "IR Camera", .path = "/dev/video0", .infrared = true},
+    };
+    CameraSettings selectedCamera;
+    DataProcessorStatus selectCameraStatus = DataProcessorStatus::Ok;
     EyeTrackingCalibrationProgress eyeTrackingCalibrationProgress{
         .targetsWithEnoughSamples = 2,
         .targetCount = 3,
@@ -122,8 +137,20 @@ public:
     std::vector<std::string> speechVocabulary;
     DataProcessorStatus speechVocabularyStatus = DataProcessorStatus::Ok;
     std::chrono::milliseconds speechClearDelay{-1};
+    std::string speechModelPath;
+    DataProcessorStatus speechModelStatus = DataProcessorStatus::Ok;
+    std::optional<SpeechEndpointer> speechEndpointer;
+    DataProcessorStatus speechEndpointerStatus = DataProcessorStatus::Ok;
+    std::deque<SpeechUtterance> speechUtterances;
+    DataProcessorStatus speechUtteranceStatus = DataProcessorStatus::Ok;
+    std::vector<std::string> knownSpeechWords;
+    DataProcessorStatus speechWordStatus = DataProcessorStatus::Ok;
     bool throwOnEyeTrackingCalibration = false;
     float headWeight = -1.0F;
+    bool driftCorrected = true;
+    float driftX = -1.0F;
+    float driftY = -1.0F;
+    int driftResets = 0;
     bool throwUnknownOnEyeTrackingCalibration = false;
 
     [[nodiscard]] auto isSupported(
@@ -153,6 +180,45 @@ public:
     {
         speechClearDelay = delay;
         return DataProcessorStatus::Ok;
+    }
+
+    auto setSpeechModel(
+        const std::string& modelPath
+    ) -> DataProcessorStatus override
+    {
+        speechModelPath = modelPath;
+        return speechModelStatus;
+    }
+
+    auto setSpeechEndpointer(
+        const SpeechEndpointer& endpointer
+    ) -> DataProcessorStatus override
+    {
+        speechEndpointer = endpointer;
+        return speechEndpointerStatus;
+    }
+
+    auto pollSpeechUtterance(
+        std::optional<SpeechUtterance>& utterance
+    ) -> DataProcessorStatus override
+    {
+        throwIfEnabled(throwOnSpeech);
+        utterance.reset();
+        if (speechUtteranceStatus != DataProcessorStatus::Ok || speechUtterances.empty())
+        {
+            return speechUtteranceStatus;
+        }
+        utterance = std::move(speechUtterances.front());
+        speechUtterances.pop_front();
+        return DataProcessorStatus::Ok;
+    }
+
+    auto isSpeechWordKnown(
+        const std::string& word, bool& known
+    ) const -> DataProcessorStatus override
+    {
+        known = std::ranges::find(knownSpeechWords, word) != knownSpeechWords.end();
+        return speechWordStatus;
     }
 
     auto update(
@@ -192,6 +258,20 @@ public:
             }
         }
         return updateStatus;
+    }
+
+    [[nodiscard]] auto cameras() const -> std::vector<CameraInfo> override
+    {
+        return cameraList;
+    }
+
+    auto selectCamera(
+        const std::string& id, int width, int height, CameraFormat format
+    ) -> DataProcessorStatus override
+    {
+        selectedCamera =
+            CameraSettings{.path = id, .width = width, .height = height, .format = format};
+        return selectCameraStatus;
     }
 
     auto updateFrame() -> DataProcessorStatus override
@@ -346,6 +426,20 @@ public:
         return heartRate;
     }
 
+    [[nodiscard]] auto getHeartRateVariability() const -> std::optional<double> override
+    {
+        return variability;
+    }
+
+    auto setHeartRatePairingCode(
+        const std::string& code
+    ) -> DataProcessorStatus override
+    {
+        throwIfEnabled(throwOnHeartRate);
+        pairingCode = code;
+        return heartRateStatus;
+    }
+
     void beginEyeTrackingCalibration() override
     {
         throwIfEnabled(throwOnEyeTrackingCalibration);
@@ -382,6 +476,22 @@ public:
     {
         throwIfEnabled(throwOnEyeTrackingCalibration);
         headWeight = weight;
+    }
+
+    [[nodiscard]] auto correctEyeTrackingDrift(
+        float x, float y
+    ) -> bool override
+    {
+        throwIfEnabled(throwOnEyeTrackingCalibration);
+        driftX = x;
+        driftY = y;
+        return driftCorrected;
+    }
+
+    void resetEyeTrackingDriftCorrection() override
+    {
+        throwIfEnabled(throwOnEyeTrackingCalibration);
+        ++driftResets;
     }
 
     [[nodiscard]] auto getEyeTrackingCalibrationProgress() const

@@ -1,5 +1,7 @@
 #include "EyeTracking/IrisDetection/ModelLoader.hpp"
 
+#include "Utils/Log.hpp"
+#include "Utils/Utf8Path.hpp"
 #include "opencv2/imgproc.hpp"
 #include "tensorflow/lite/core/c/c_api_types.h"
 #include "tensorflow/lite/interpreter_builder.h"
@@ -8,7 +10,6 @@
 
 #include <algorithm>
 #include <cstring>
-#include <iostream>
 #include <opencv2/core/hal/interface.h>
 #include <opencv2/core/mat.hpp>
 #include <opencv2/core/types.hpp>
@@ -201,7 +202,7 @@ void my::ModelLoader::loadModel(
     const char* modelPath
 )
 {
-    model_ = tflite::FlatBufferModel::BuildFromFile(modelPath);
+    model_ = tflite::FlatBufferModel::BuildFromFile(narrowPath(pathFromUtf8(modelPath)).c_str());
     if (model_ == nullptr)
     {
         throw std::runtime_error(std::string("Failed to load TensorFlow Lite model: ") + modelPath);
@@ -292,7 +293,7 @@ auto my::ModelLoader::isIndexValid(
 
     if (index < 0 || std::cmp_greater_equal(index, size))
     {
-        std::cerr << "Tensor index " << index << " is out of range (" << size << ").\n";
+        logMessage(LogLevel::Error, "Tensor index ", index, " is out of range (", size, ")");
         return false;
     }
 

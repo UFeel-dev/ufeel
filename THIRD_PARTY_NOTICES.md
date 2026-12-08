@@ -2,26 +2,39 @@
 
 UFEEL native library is licensed under the Apache License 2.0 (see [LICENSE](LICENSE), Copyright 2026 augustin-grosnon).
 
-This file lists the third-party components distributed with or linked by the library, with their licenses.
+This file lists the third-party components distributed with or linked by the library, with their licenses. License files are in `licenses/` in a package. In the repository, they are in the submodules and `3rdparty/`, and `build-deps.sh` installs those of the dependencies it builds in `.cache/deps`.
 
 ## Libraries
 
 | Component | Version | License | License file |
 | --- | --- | --- | --- |
-| nlohmann/json | 3.12.0 | MIT | `3rdparty/json/share/licenses/json/LICENSE.MIT` |
-| cpr (submodule) | 1.15.1 | MIT | `3rdparty/cpr/LICENSE` |
-| OpenCV | 4.8.1 | Apache-2.0 | `3rdparty/opencv/share/licenses/opencv4/LICENSE` |
-| OpenCV bundled libs | 4.8.1 | See `3rdparty/opencv/share/licenses/opencv4/` (zlib, libpng, libjpeg-turbo, libtiff, OpenEXR, protobuf, flatbuffers, ittnotify, quirc, and others) | `3rdparty/opencv/share/licenses/opencv4/` |
-| Vosk | 0.3.75 | Apache-2.0 | `3rdparty/vosk/share/licenses/vosk/LICENSE` |
-| Kaldi (in Vosk) | 5.5.1095 | Apache-2.0 | `3rdparty/vosk/share/licenses/kaldi/COPYING` |
-| OpenFST (in Vosk) | 1.8.0 | Apache-2.0 | `3rdparty/vosk/share/licenses/openfst/LICENSE` |
-| OpenBLAS (in Vosk) | 0.3.20 | BSD-3-Clause | `3rdparty/vosk/share/licenses/openblas/LICENSE` |
-| CLAPACK (in Vosk) | 3.2.1 | BSD | `3rdparty/vosk/share/licenses/clapack/COPYING` |
-| libf2c (in CLAPACK, in Vosk) | 3.2.1 (via CLAPACK) | HPND (AT&T / Lucent / Bellcore) | `3rdparty/vosk/share/licenses/clapack/libf2c-Notice` |
-| TensorFlow Lite | 2.15.0 | Apache-2.0 | `3rdparty/tensorflowlite/share/licenses/tensorflowlite/LICENSE` |
-| FlatBuffers (in TFLite) | 23.5.26 (TFLite headers) | Apache-2.0 | `3rdparty/opencv/share/licenses/opencv4/flatbuffers-LICENSE.txt` and TFLite headers |
-| pthreadpool (in TFLite) | prebuilt, from the LibTorch 2.10.0 distribution | BSD-2-Clause | `3rdparty/tensorflowlite/share/licenses/pthreadpool/LICENSE` |
-| PortAudio | 19.8 dev, unreleased (master `e813847`) | MIT-style | `3rdparty/portaudio/LICENSE.txt` |
+| nlohmann/json | 3.12.0 | MIT | `licenses/json/LICENSE.MIT` |
+| cpr (submodule) | 1.15.1 plus 7 commits (master `90a0cf4`) | MIT | `licenses/cpr/LICENSE` |
+| curl (in cpr) | 8.22.0 | curl (MIT-style) | `licenses/curl/COPYING` |
+| OpenCV (built by `build-deps.sh`) | 4.8.1 | Apache-2.0 | `licenses/opencv4/LICENSE` |
+| OpenCV bundled libs | 4.8.1 | See `licenses/opencv4/` (zlib, libpng, libjpeg-turbo, protobuf, flatbuffers, ittnotify, quirc, Intel IPP ICV, SoftFloat) | `licenses/opencv4/` |
+| Vosk (official binaries, downloaded by `build-deps.sh`) | 0.3.45 | Apache-2.0 | `licenses/vosk/LICENSE` |
+| MinGW-w64 runtime (with Vosk, Windows only) | `libstdc++-6.dll`, `libgcc_s_seh-1.dll`, `libwinpthread-1.dll` from the `vosk-win64` 0.3.45 build | GPL-3.0 with the GCC Runtime Library Exception 3.1 (libstdc++, libgcc), MIT (winpthreads) | `licenses/mingw-w64/` |
+| Kaldi (in Vosk) | `vosk` branch, as built into Vosk 0.3.45 | Apache-2.0 | `licenses/kaldi/COPYING` |
+| OpenFST (in Vosk) | 1.8.0 | Apache-2.0 | `licenses/openfst/LICENSE` |
+| OpenBLAS (in Vosk) | 0.3.20 | BSD-3-Clause | `licenses/openblas/LICENSE` |
+| CLAPACK (in Vosk) | 3.2.1 | BSD | `licenses/clapack/COPYING` |
+| libf2c (in CLAPACK, in Vosk) | 3.2.1 (via CLAPACK) | HPND (AT&T / Lucent / Bellcore) | `licenses/clapack/libf2c-Notice` |
+| TensorFlow Lite (built by `build-deps.sh`) | 2.15.0 | Apache-2.0 | `licenses/tensorflowlite/LICENSE` |
+| Abseil (in TFLite) | fetched by TFLite 2.15.0 | Apache-2.0 | `licenses/abseil-cpp/LICENSE` |
+| Eigen (in TFLite, `EIGEN_MPL2_ONLY`) | fetched by TFLite 2.15.0 | MPL-2.0 | `licenses/eigen/` |
+| FlatBuffers (in TFLite) | 23.5.26 | Apache-2.0 | `licenses/flatbuffers/LICENSE` |
+| gemmlowp (in TFLite) | fetched by TFLite 2.15.0 | Apache-2.0 | `licenses/gemmlowp/LICENSE` |
+| ruy (in TFLite) | fetched by TFLite 2.15.0 | Apache-2.0 | `licenses/ruy/LICENSE` |
+| ml_dtypes (in TFLite) | fetched by TFLite 2.15.0 | Apache-2.0 | `licenses/ml_dtypes/` |
+| farmhash (in TFLite) | fetched by TFLite 2.15.0 | MIT | `licenses/farmhash/COPYING` |
+| Ooura FFT (fft2d, in TFLite) | 1.0 | Ooura permissive license | `licenses/fft2d/` |
+| cpuinfo (in TFLite) | fetched by TFLite 2.15.0 | BSD-2-Clause | `licenses/cpuinfo/LICENSE` |
+| pthreadpool (in TFLite) | fetched by TFLite 2.15.0 | BSD-2-Clause | `licenses/pthreadpool/LICENSE` |
+| FXdiv (in TFLite) | fetched by TFLite 2.15.0 | MIT | `licenses/FXdiv/LICENSE` |
+| NEON_2_SSE (in TFLite, Linux only) | fetched by TFLite 2.15.0 | BSD-style (Intel) | `licenses/neon2sse/LICENSE` |
+| PortAudio | 19.8 dev, unreleased (master `e813847`) | MIT-style | `licenses/portaudio/LICENSE.txt` |
+| libdbus (built by `build-deps.sh`, static, Linux only) | 1.16.2 | AFL-2.1 OR GPL-2.0-or-later (AFL-2.1 used), plus TCL and the pycrypto notice for two files | `licenses/dbus/` |
 
 ## Models
 

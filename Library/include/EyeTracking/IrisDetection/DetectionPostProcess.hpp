@@ -3,6 +3,7 @@
 
 #include "opencv2/core/types.hpp"
 
+#include <array>
 #include <vector>
 
 constexpr int CLASS_ID = 0;
@@ -11,6 +12,7 @@ constexpr int DETECTION_SIZE = 128;
 constexpr int NUM_BOXES = 896;
 constexpr int NUM_COORD = 16;
 constexpr int NUM_SIZES = 2;
+constexpr int NUM_KEYPOINTS = 6;
 
 namespace my
 {
@@ -31,6 +33,7 @@ struct Detection
     cv::Rect2f roi;
     float score;
     int classId;
+    std::array<cv::Point2f, NUM_KEYPOINTS> keypoints{};
 
     Detection()
         : score()
@@ -62,6 +65,8 @@ public:
 private:
 
     [[nodiscard]] auto decodeBox(const std::vector<float>& rawBoxes, int index) const -> cv::Rect2f;
+    [[nodiscard]] auto decodeKeypoints(const std::vector<float>& rawBoxes, int index) const
+        -> std::array<cv::Point2f, NUM_KEYPOINTS>;
 
     std::vector<cv::Rect2f> anchors_;
 };

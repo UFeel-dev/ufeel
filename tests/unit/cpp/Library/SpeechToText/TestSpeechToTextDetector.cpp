@@ -15,6 +15,10 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#include <pa_win_wasapi.h>
+#endif
+
 namespace
 {
 
@@ -436,6 +440,17 @@ auto Pa_GetErrorText(
     return "Fake PortAudio error";
 }
 
+#ifdef _WIN32
+auto PaWasapi_IsLoopback(
+    PaDeviceIndex device
+) -> int
+{
+    const auto* fake = fakeDevice(device);
+
+    return fake != nullptr && fake->loopback ? 1 : 0;
+}
+#endif
+
 namespace
 {
 
@@ -614,6 +629,61 @@ TEST_F(
 }
 
 TEST_F(
+    TestSpeechToTextDetector, ModelSwapKeepsTheCaptureRunningWithoutTheOldText
+)
+{
+    auto audioSource = std::make_unique<WavAudioSource>(
+        std::vector<int16_t>(AudioCapture::framesPerBuffer), 48000.0
+    );
+    auto* audio = audioSource.get();
+    SpeechToTextDetector detector(modelPath_, std::move(audioSource));
+
+    detector.toggle(true);
+    ASSERT_TRUE(audio->waitUntilDrained());
+    ASSERT_EQ(detector.process(), "hello");
+    speech_to_text_test::VoskFake::setPartialResult(R"({"partial": ""})");
+
+    EXPECT_TRUE(detector.setModel("other-model"));
+    EXPECT_TRUE(speech_to_text_test::VoskFake::modelFreed());
+    EXPECT_FLOAT_EQ(speech_to_text_test::VoskFake::recognizerSampleRate(), 48000.0F);
+    ASSERT_TRUE(audio->waitUntilDrained());
+    EXPECT_TRUE(detector.process().empty());
+
+    detector.toggle(false);
+    EXPECT_EQ(detector.process(), "final sentence");
+}
+
+TEST_F(
+    TestSpeechToTextDetector, ModelSwapClearsTheVocabulary
+)
+{
+    SpeechToTextDetector detector(modelPath_);
+    ASSERT_TRUE(detector.setVocabulary({"open the door"}));
+    ASSERT_FALSE(speech_to_text_test::VoskFake::grammar().empty());
+
+    EXPECT_TRUE(detector.setModel("other-model"));
+
+    EXPECT_TRUE(speech_to_text_test::VoskFake::grammar().empty());
+}
+
+TEST_F(
+    TestSpeechToTextDetector, FailedModelSwapKeepsTheCurrentModel
+)
+{
+    SpeechToTextDetector detector(modelPath_);
+    ASSERT_TRUE(detector.setVocabulary({"open the door"}));
+    speech_to_text_test::VoskFake::setModelCreationSucceeds(false);
+
+    EXPECT_FALSE(detector.setModel("missing-model"));
+
+    EXPECT_FALSE(speech_to_text_test::VoskFake::modelFreed());
+    EXPECT_FALSE(speech_to_text_test::VoskFake::grammar().empty());
+    detector.toggle(true);
+    detector.toggle(false);
+    EXPECT_EQ(detector.process(), "final sentence");
+}
+
+TEST_F(
     TestSpeechToTextDetector, DestructorStopsDetector
 )
 {
@@ -708,6 +778,115 @@ TEST_F(
     detector.toggle(true);
     EXPECT_EQ(speech_to_text_test::PortAudioFake::openedDevice(), 1);
     detector.toggle(false);
+}
+
+TEST_F(
+    TestSpeechToTextDetector, UtteranceEventsCarryChangedPartialsThenTheFinal
+)
+{
+    constexpr int16_t halfScale = 16384;
+    auto audioSource = std::make_unique<WavAudioSource>(
+        std::vector<int16_t>(AudioCapture::framesPerBuffer * 3, halfScale)
+    );
+    auto* audio = audioSource.get();
+    SpeechToTextDetector detector(modelPath_, std::move(audioSource));
+
+    detector.toggle(true);
+    ASSERT_TRUE(audio->waitUntilDrained());
+    detector.toggle(false);
+
+    const auto partial = detector.pollUtterance();
+    ASSERT_TRUE(partial.has_value());
+    EXPECT_FALSE(partial.value().isFinal);
+    EXPECT_EQ(partial.value().text, "hello");
+    EXPECT_FLOAT_EQ(partial.value().peakLevel, 0.5F);
+    EXPECT_FLOAT_EQ(partial.value().meanLevel, 0.5F);
+
+    const auto final = detector.pollUtterance();
+    ASSERT_TRUE(final.has_value());
+    EXPECT_TRUE(final.value().isFinal);
+    EXPECT_EQ(final.value().id, partial.value().id);
+    EXPECT_EQ(final.value().text, "final sentence");
+
+    EXPECT_FALSE(detector.pollUtterance().has_value());
+}
+
+TEST_F(
+    TestSpeechToTextDetector, EachFinalStartsANewUtterance
+)
+{
+    speech_to_text_test::VoskFake::setWaveformResult(1);
+    speech_to_text_test::VoskFake::setFinalResult(
+        R"({"result": [{"conf": 0.9, "end": 0.04, "start": 0.01, "word": "feu"}], "text": "feu"})"
+    );
+    speech_to_text_test::VoskFake::setFinalizedResult(R"({"text": ""})");
+    auto audioSource =
+        std::make_unique<WavAudioSource>(std::vector<int16_t>(AudioCapture::framesPerBuffer * 2));
+    auto* audio = audioSource.get();
+    SpeechToTextDetector detector(modelPath_, std::move(audioSource));
+    detector.setEndpointer({.endSilenceSeconds = 0.05F});
+
+    detector.toggle(true);
+    ASSERT_TRUE(audio->waitUntilDrained());
+    detector.toggle(false);
+
+    const auto first = detector.pollUtterance();
+    const auto second = detector.pollUtterance();
+    ASSERT_TRUE(first.has_value());
+    ASSERT_TRUE(second.has_value());
+    EXPECT_TRUE(first.value().isFinal);
+    EXPECT_EQ(second.value().id, first.value().id + 1);
+    ASSERT_EQ(first.value().words.size(), 1U);
+    EXPECT_FLOAT_EQ(first.value().words.at(0).confidence, 0.9F);
+    EXPECT_FALSE(detector.pollUtterance().has_value());
+}
+
+TEST_F(
+    TestSpeechToTextDetector, SilentFinalsAreNotQueued
+)
+{
+    speech_to_text_test::VoskFake::setPartialResult(R"({"partial": ""})");
+    speech_to_text_test::VoskFake::setFinalizedResult(R"({"text": ""})");
+    SpeechToTextDetector detector(
+        modelPath_,
+        std::make_unique<WavAudioSource>(std::vector<int16_t>(AudioCapture::framesPerBuffer))
+    );
+
+    detector.toggle(true);
+    detector.toggle(false);
+
+    EXPECT_FALSE(detector.pollUtterance().has_value());
+}
+
+TEST_F(
+    TestSpeechToTextDetector, ModelSwapClearsQueuedUtterancesAndKeepsTheEndpointer
+)
+{
+    auto audioSource =
+        std::make_unique<WavAudioSource>(std::vector<int16_t>(AudioCapture::framesPerBuffer * 3));
+    auto* audio = audioSource.get();
+    SpeechToTextDetector detector(modelPath_, std::move(audioSource));
+    detector.setEndpointer({.endSilenceSeconds = 1.0F});
+    detector.toggle(true);
+    ASSERT_TRUE(audio->waitUntilDrained());
+    detector.toggle(false);
+    ASSERT_TRUE(detector.pollUtterance().has_value());
+
+    EXPECT_TRUE(detector.setModel("other-model"));
+    EXPECT_FALSE(detector.pollUtterance().has_value());
+
+    speech_to_text_test::VoskFake::setWaveformResult(1);
+    speech_to_text_test::VoskFake::setFinalResult(
+        R"({"text": "feu", "result": [{"word": "feu", "start": 0.0, "end": 0.05}]})"
+    );
+    detector.toggle(true);
+    ASSERT_TRUE(audio->waitUntilDrained());
+    const auto held = detector.pollUtterance();
+    detector.toggle(false);
+
+    ASSERT_TRUE(held.has_value());
+    EXPECT_FALSE(held.value().isFinal);
+    EXPECT_EQ(held.value().text, "feu");
 }
 
 } // namespace

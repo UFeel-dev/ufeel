@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -15,28 +16,36 @@ namespace UFeel
     public sealed class UFeelSession : IDisposable
     {
         private const string FrameUnavailableMessage = "Camera frame unavailable";
+        private const string CameraUnavailableMessage = "Camera unavailable, reconnecting";
 
         private static readonly TimeSpan IdleWait = TimeSpan.FromMilliseconds(20);
         private static readonly TimeSpan FrameRetryWait = TimeSpan.FromMilliseconds(50);
         private static readonly TimeSpan ErrorRetryWait = TimeSpan.FromMilliseconds(500);
         private static readonly TimeSpan MicrophoneCheckInterval = TimeSpan.FromSeconds(1);
 
+        private const int MaxQueuedUtterances = 64;
+
         private readonly UFeelProcessor processor;
         private readonly IFrameObserver? frameObserver;
         private readonly LatestFrameCapture capture = new();
         private readonly EyeTrackingSmoother smoother = new();
         private readonly ConcurrentQueue<IPendingCommand> commands = new();
+        private readonly ConcurrentQueue<SpeechUtterance> utterances = new();
         private readonly AutoResetEvent wake = new(false);
         private readonly Thread thread;
 
         private readonly object submittedGate = new();
 
+        private readonly FeatureTiming[] timings = new FeatureTiming[DetectionTypes.Each.Length];
+
         private UFeelSnapshot latest;
         private int supported;
         private FrameData? submitted;
+        private long submittedAt;
         private bool externalFrameSet;
         private volatile bool speechEnabled;
         private volatile string? selectedMicrophoneId;
+        private volatile string? selectedCameraId;
         private volatile bool stopping;
         private bool disposed;
 
@@ -46,6 +55,8 @@ namespace UFeel
         private HeartRateResult heartRate = UFeelSnapshot.Initial.HeartRate;
         private DetectionType lastActive;
         private bool frameAvailable;
+        private UFeelStatus frameStatus = UFeelStatus.InvalidFrame;
+        private long frameCapturedAt;
         private long sequence;
         private long lastMicrophoneCheck;
 
@@ -91,6 +102,9 @@ namespace UFeel
         /// <summary>Gets the selected microphone identifier, null while the default microphone is used.</summary>
         public string? SelectedMicrophoneId => selectedMicrophoneId;
 
+        /// <summary>Gets the selected camera identifier, null while the camera of the frame source is used.</summary>
+        public string? SelectedCameraId => selectedCameraId;
+
         public void Start() => thread.Start();
 
         /// <summary>
@@ -103,7 +117,10 @@ namespace UFeel
                 throw new ArgumentNullException(nameof(frame));
 
             lock (submittedGate)
+            {
                 submitted = frame;
+                submittedAt = Clock.Now;
+            }
 
             wake.Set();
         }
@@ -159,9 +176,53 @@ namespace UFeel
                 else
                 {
                     Demand.Unpin(DetectionType.SpeechToText);
+                    DiscardSpeechUtterances(p);
                     speechToText = SpeechToTextResult.Unavailable(SpeechToTextStatus.Disabled);
                     Publish(Latest.Message);
                 }
+            });
+        }
+
+        /// <summary>
+        /// Takes the oldest utterance event heard while speech-to-text is enabled. The queue keeps the
+        /// latest 64 events.
+        /// </summary>
+        public bool TryDequeueSpeechUtterance([NotNullWhen(true)] out SpeechUtterance? utterance)
+        {
+            return utterances.TryDequeue(out utterance);
+        }
+
+        public void ClearSpeechUtterances()
+        {
+            while (utterances.TryDequeue(out _))
+            {
+            }
+        }
+
+        /// <summary>False without speech-to-text support.</summary>
+        public Task<bool> SetSpeechEndpointerAsync(SpeechEndpointer endpointer)
+        {
+            return ExecuteAsync(p => p.SetSpeechEndpointer(endpointer));
+        }
+
+        public Task<bool> IsSpeechWordKnownAsync(string word)
+        {
+            return ExecuteAsync(p => p.IsSpeechWordKnown(word));
+        }
+
+        /// <summary>The model loads on the session thread, which holds every result for a few seconds.</summary>
+        public Task<bool> SetSpeechModelAsync(string modelPath)
+        {
+            return ExecuteAsync(p =>
+            {
+                if (!p.SetSpeechModel(modelPath))
+                    return false;
+
+                ClearSpeechUtterances();
+                speechToText = SpeechToTextResult.Unavailable(
+                    speechEnabled ? SpeechToTextStatus.NoSpeech : SpeechToTextStatus.Disabled);
+                Publish(Latest.Message);
+                return true;
             });
         }
 
@@ -182,6 +243,28 @@ namespace UFeel
                     return false;
 
                 selectedMicrophoneId = id;
+                return true;
+            });
+        }
+
+        public Task<IReadOnlyList<CameraDevice>> GetCamerasAsync()
+        {
+            return ExecuteAsync(p => p.GetCameras());
+        }
+
+        /// <summary>Null selects the camera of the frame source. False when no listed camera has this id.</summary>
+        public Task<bool> SelectCameraAsync(string? id, int width = 0, int height = 0, CameraFormat format = CameraFormat.Any)
+        {
+            if (string.IsNullOrEmpty(id))
+                id = null;
+
+            return ExecuteAsync(p =>
+            {
+                if (!p.SelectCamera(id, width, height, format))
+                    return false;
+
+                selectedCameraId = id;
+                capture.Reset();
                 return true;
             });
         }
@@ -219,6 +302,7 @@ namespace UFeel
                 try
                 {
                     RunCommands();
+                    DrainSpeechUtterances();
                     CheckMicrophones();
                     Step();
                 }
@@ -236,6 +320,28 @@ namespace UFeel
         {
             while (!stopping && commands.TryDequeue(out IPendingCommand pending))
                 pending.Run(processor);
+        }
+
+        private void DrainSpeechUtterances()
+        {
+            if (!speechEnabled)
+                return;
+
+            while (processor.PollSpeechUtterance() is { } utterance)
+            {
+                utterances.Enqueue(utterance);
+                while (utterances.Count > MaxQueuedUtterances)
+                    utterances.TryDequeue(out _);
+            }
+        }
+
+        private void DiscardSpeechUtterances(UFeelProcessor p)
+        {
+            while (p.PollSpeechUtterance() != null)
+            {
+            }
+
+            ClearSpeechUtterances();
         }
 
         private void CheckMicrophones()
@@ -270,7 +376,10 @@ namespace UFeel
                 capture.Reset();
 
             bool wasAvailable = frameAvailable;
+            UFeelStatus previousFrameStatus = frameStatus;
             frameAvailable = needsFrames && CaptureFrame();
+            if (!needsFrames)
+                frameStatus = UFeelStatus.InvalidFrame;
 
             DetectionType due = Scheduler.GetDue(
                 Clock.Now,
@@ -287,8 +396,8 @@ namespace UFeel
 
             if (needsFrames && !frameAvailable)
             {
-                if (wasAvailable || activeChanged || Latest.Sequence == 0)
-                    Publish(FrameUnavailableMessage);
+                if (wasAvailable || activeChanged || Latest.Sequence == 0 || frameStatus != previousFrameStatus)
+                    Publish(CurrentFrameMessage(needsFrames));
 
                 wake.WaitOne(FrameRetryWait);
                 return;
@@ -303,46 +412,57 @@ namespace UFeel
 
         private bool CaptureFrame()
         {
-            UFeelStatus status = processor.FrameSource.Kind == FrameSourceKind.External
-                ? CaptureExternalFrame()
-                : capture.Capture(processor);
+            bool external = processor.FrameSource.Kind == FrameSourceKind.External;
+            UFeelStatus status = external ? CaptureExternalFrame() : capture.Capture(processor);
             if (status == UFeelStatus.Ok)
             {
+                frameStatus = UFeelStatus.Ok;
+                if (!external)
+                    frameCapturedAt = Clock.Now;
+
                 frameObserver?.OnFrameCaptured(processor);
                 return true;
             }
 
-            if (status != UFeelStatus.InvalidFrame)
+            if (status is not UFeelStatus.InvalidFrame and not UFeelStatus.CameraUnavailable)
                 throw new UFeelException(status, "capture a camera frame");
 
+            frameStatus = status;
             emotions = EmotionResult.Unavailable(EmotionStatus.FrameUnavailable);
             eyeTracking = EyeTrackingResult.Unavailable(EyeTrackingStatus.FrameUnavailable);
+            ResetTimings(DetectionTypes.Image);
             smoother.Reset();
             return false;
         }
 
         private UFeelStatus CaptureExternalFrame()
         {
-            FrameData? frame = TakeSubmittedFrame();
+            FrameData? frame = TakeSubmittedFrame(out long capturedAt);
             if (frame is null && externalFrameSet)
             {
                 wake.WaitOne(FrameRetryWait);
-                frame = TakeSubmittedFrame();
+                frame = TakeSubmittedFrame(out capturedAt);
             }
 
             if (frame is null)
                 return externalFrameSet ? UFeelStatus.Ok : UFeelStatus.InvalidFrame;
 
             UFeelStatus status = processor.SetFrame(frame);
-            externalFrameSet |= status == UFeelStatus.Ok;
+            if (status == UFeelStatus.Ok)
+            {
+                externalFrameSet = true;
+                frameCapturedAt = capturedAt;
+            }
+
             return status;
         }
 
-        private FrameData? TakeSubmittedFrame()
+        private FrameData? TakeSubmittedFrame(out long capturedAt)
         {
             lock (submittedGate)
             {
                 FrameData? frame = submitted;
+                capturedAt = submittedAt;
                 submitted = null;
                 return frame;
             }
@@ -350,11 +470,38 @@ namespace UFeel
 
         private UFeelStatus Process(DetectionType due)
         {
-            UFeelStatus status = processor.UpdateFromCurrentFrame(due);
-            if (status == UFeelStatus.Ok)
-                ReadResults(due);
+            UFeelStatus result = UFeelStatus.Ok;
+            foreach (DetectionType feature in DetectionTypes.Each)
+            {
+                if (!due.Includes(feature))
+                    continue;
 
-            return status;
+                long start = Clock.Now;
+                UFeelStatus status = processor.UpdateFromCurrentFrame(feature);
+                if (status != UFeelStatus.Ok)
+                {
+                    if (result == UFeelStatus.Ok)
+                        result = status;
+
+                    continue;
+                }
+
+                timings[DetectionTypes.IndexOf(feature)] = new FeatureTiming(
+                    DetectionTypes.Image.Includes(feature) ? frameCapturedAt : start,
+                    Clock.Since(start));
+                ReadResults(feature);
+            }
+
+            return result;
+        }
+
+        private void ResetTimings(DetectionType features)
+        {
+            foreach (DetectionType feature in DetectionTypes.Each)
+            {
+                if (features.Includes(feature))
+                    timings[DetectionTypes.IndexOf(feature)] = default;
+            }
         }
 
         private void ReadResults(DetectionType features)
@@ -379,6 +526,7 @@ namespace UFeel
         private void ResetInactive(DetectionType active)
         {
             active |= ~SupportedFeatures;
+            ResetTimings(~active);
 
             if (!active.Includes(DetectionType.Emotions))
                 emotions = UFeelSnapshot.Initial.Emotions;
@@ -417,7 +565,10 @@ namespace UFeel
 
         private string? CurrentFrameMessage(bool needsFrames)
         {
-            return needsFrames && !frameAvailable ? FrameUnavailableMessage : null;
+            if (!needsFrames || frameAvailable)
+                return null;
+
+            return frameStatus == UFeelStatus.CameraUnavailable ? CameraUnavailableMessage : FrameUnavailableMessage;
         }
 
         private void Publish(string? message)
@@ -456,7 +607,12 @@ namespace UFeel
                 emotions,
                 eyeTracking,
                 speechToText,
-                heartRate);
+                heartRate,
+                frameStatus,
+                timings[DetectionTypes.IndexOf(DetectionType.Emotions)],
+                timings[DetectionTypes.IndexOf(DetectionType.EyeTracking)],
+                timings[DetectionTypes.IndexOf(DetectionType.SpeechToText)],
+                timings[DetectionTypes.IndexOf(DetectionType.HeartRate)]);
         }
 
         private interface IPendingCommand

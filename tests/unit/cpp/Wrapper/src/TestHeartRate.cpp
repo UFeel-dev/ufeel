@@ -31,3 +31,11 @@ TEST(
     ufeel_free_heart_rate_result(result);
     EXPECT_NO_THROW(ufeel_free_heart_rate_result(nullptr));
 }
+
+TEST(
+    HeartRateApiTest, VariabilityRejectsNullOutputAndProcessor
+)
+{
+    float rmssd = 0.0F;
+    EXPECT_EQ(ufeel_get_heart_rate_variability(nullptr, &rmssd), UFEEL_STATUS_INVALID_PROCESSOR);
+}

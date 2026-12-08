@@ -3,9 +3,17 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <dlfcn.h>
 #include <gtest/gtest.h>
 #include <memory>
+#include <string>
+
+#ifdef _WIN32
+#include <filesystem>
+#include <type_traits>
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 #ifndef UFEEL_TEST_WRAPPER_PATH
 #define UFEEL_TEST_WRAPPER_PATH ""
@@ -40,12 +48,14 @@ constexpr std::array kExportedFunctions{
     "ufeel_clear_emotion_calibration",
     "ufeel_copy_frame",
     "ufeel_copy_frame_bgra",
+    "ufeel_correct_eye_tracking_drift",
     "ufeel_create",
     "ufeel_create_emotions_result",
     "ufeel_create_eye_tracking_result",
     "ufeel_create_heart_rate_result",
     "ufeel_create_microphones_result",
     "ufeel_create_speech_to_text_result",
+    "ufeel_create_speech_utterance",
     "ufeel_destroy",
     "ufeel_finish_emotion_calibration",
     "ufeel_finish_eye_tracking_calibration",
@@ -55,6 +65,7 @@ constexpr std::array kExportedFunctions{
     "ufeel_free_heart_rate_result",
     "ufeel_free_microphones_result",
     "ufeel_free_speech_to_text_result",
+    "ufeel_free_speech_utterance",
     "ufeel_get_emotion_calibration_diagnostics",
     "ufeel_get_emotion_calibration_progress",
     "ufeel_get_emotions_result",
@@ -71,8 +82,11 @@ constexpr std::array kExportedFunctions{
     "ufeel_get_speech_to_text_result",
     "ufeel_get_supported_features",
     "ufeel_get_version",
+    "ufeel_is_speech_word_known",
     "ufeel_load_emotion_calibration_profile",
     "ufeel_load_eye_tracking_calibration_profile",
+    "ufeel_poll_speech_utterance",
+    "ufeel_reset_eye_tracking_drift_correction",
     "ufeel_save_emotion_calibration_profile",
     "ufeel_save_eye_tracking_calibration_profile",
     "ufeel_set_emotion_calibration_target",
@@ -81,6 +95,8 @@ constexpr std::array kExportedFunctions{
     "ufeel_set_frame",
     "ufeel_set_microphone",
     "ufeel_set_speech_clear_delay",
+    "ufeel_set_speech_endpointer",
+    "ufeel_set_speech_model",
     "ufeel_set_speech_to_text_enabled",
     "ufeel_set_speech_vocabulary",
     "ufeel_update",
@@ -114,6 +130,44 @@ constexpr std::array<Feature, 4> kFeatures{
     },
 };
 
+#ifdef _WIN32
+struct LibraryCloser
+{
+    void operator()(
+        HMODULE handle
+    ) const
+    {
+        FreeLibrary(handle);
+    }
+};
+
+using Library = std::unique_ptr<std::remove_pointer_t<HMODULE>, LibraryCloser>;
+
+auto openLibrary() -> Library
+{
+    const auto path = std::filesystem::path(UFEEL_TEST_WRAPPER_PATH).make_preferred();
+    Library library(LoadLibraryW(path.c_str()));
+    HMODULE pinned = nullptr;
+    if (library != nullptr &&
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, path.c_str(), &pinned) == 0)
+    {
+        return nullptr;
+    }
+    return library;
+}
+
+auto loadError() -> std::string
+{
+    return "Windows error " + std::to_string(GetLastError());
+}
+
+auto symbol(
+    const Library& library, const char* name
+) -> void*
+{
+    return reinterpret_cast<void*>(GetProcAddress(library.get(), name));
+}
+#else
 struct LibraryCloser
 {
     void operator()(
@@ -132,17 +186,27 @@ auto openLibrary() -> Library
     return Library(dlopen(UFEEL_TEST_WRAPPER_PATH, RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE));
 }
 
-auto loadError() -> const char*
+auto loadError() -> std::string
 {
-    return dlerror(); // NOLINT(concurrency-mt-unsafe): tests load the library on one thread.
+    // NOLINTNEXTLINE(concurrency-mt-unsafe): tests load the library on one thread.
+    const char* error = dlerror();
+    return error == nullptr ? std::string() : std::string(error);
 }
+
+auto symbol(
+    const Library& library, const char* name
+) -> void*
+{
+    return dlsym(library.get(), name);
+}
+#endif
 
 template <typename Function>
 auto resolve(
     const Library& library, const char* name
 ) -> Function
 {
-    return reinterpret_cast<Function>(dlsym(library.get(), name));
+    return reinterpret_cast<Function>(symbol(library, name));
 }
 
 } // namespace
@@ -156,7 +220,7 @@ TEST(
 
     for (const auto* name : kExportedFunctions)
     {
-        EXPECT_NE(dlsym(library.get(), name), nullptr) << name;
+        EXPECT_NE(symbol(library, name), nullptr) << name;
     }
 }
 
@@ -266,5 +330,40 @@ TEST(
     EXPECT_EQ(
         cancelEyeTracking(processor.get()),
         UFEEL_ENABLE_EYE_TRACKING != 0 ? UFEEL_STATUS_OK : UFEEL_STATUS_UNSUPPORTED_FEATURE
+    );
+}
+
+TEST(
+    FeatureLoadingTest, RejectsVideoFileSourcesWithoutEmotionsOrEyeTracking
+)
+{
+    if (UFEEL_ENABLE_EMOTIONS != 0 || UFEEL_ENABLE_EYE_TRACKING != 0)
+    {
+        GTEST_SKIP();
+    }
+    const auto library = openLibrary();
+    ASSERT_NE(library, nullptr) << loadError();
+    const auto create = resolve<decltype(&ufeel_create)>(library, "ufeel_create");
+    const auto destroy = resolve<decltype(&ufeel_destroy)>(library, "ufeel_destroy");
+    const auto createError =
+        resolve<decltype(&ufeel_get_create_error)>(library, "ufeel_get_create_error");
+    ASSERT_NE(create, nullptr);
+    ASSERT_NE(destroy, nullptr);
+    ASSERT_NE(createError, nullptr);
+
+    const UFeelFrameSource videoFile{
+        .kind = UFEEL_FRAME_SOURCE_VIDEO_FILE,
+        .cameraIndex = 0,
+        .utf8VideoPath = "video.avi",
+        .loop = 0,
+    };
+    const std::unique_ptr<UFeelProcessor, decltype(destroy)> processor(
+        create(UFEEL_TEST_MODEL_DIR, nullptr, &videoFile), destroy
+    );
+
+    EXPECT_EQ(processor, nullptr);
+    EXPECT_STREQ(
+        createError(),
+        "Video file sources need emotions or eye tracking, which this build does not include"
     );
 }

@@ -1,4 +1,4 @@
-name: Feature matrix
+name: Nightly
 
 on:
   schedule:
@@ -14,39 +14,65 @@ concurrency:
 
 jobs:
   feature-matrix:
-    name: Feature matrix
-    runs-on: ubuntu-22.04
+    name: Feature matrix (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            runner: ubuntu-22.04
+          - name: Windows
+            runner: windows-2022
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          lfs: false
           submodules: recursive
 
-      - name: Fetch third-party Git LFS files
-        uses: ./.github/actions/lfs-3rdparty
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
 
-      - name: Build CI Docker image
-        uses: ./.github/actions/ci-image
-
-      - name: Restore submodule dependencies
-        uses: ./.github/actions/deps-cache
-
-      - name: Restore ccache
-        uses: actions/cache@v6
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
         with:
-          path: build/cache/ccache
-          key: ccache-matrix-${{ github.sha }}
-          restore-keys: ccache-matrix-
+          ccache-key: ccache-matrix
 
-      - name: Build and test every feature configuration in Docker
-        run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/mnt" \
-            -e CCACHE_DIR=/mnt/build/cache/ccache \
-            -e CCACHE_MAXSIZE=2G \
-            -w /mnt \
-            ufeeldocker:ci \
-            bash -lc './build.sh test-feature-matrix'
+      - name: Build and test every feature configuration
+        uses: ./.github/actions/ci-run
+        with:
+          image: ${{ steps.toolchain.outputs.image }}
+          command: test-feature-matrix
+          ccache-size: 2G
+
+  sanitizers:
+    name: Sanitizers (Linux)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
+
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
+        with:
+          ccache-key: ccache-sanitizers
+
+      - name: Run the tests with AddressSanitizer and UBSan
+        uses: ./.github/actions/ci-run
+        with:
+          image: ${{ steps.toolchain.outputs.image }}
+          command: test-sanitizers
+          docker-options: --cap-add SYS_PTRACE
+          ccache-size: 1G

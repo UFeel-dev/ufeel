@@ -1,6 +1,7 @@
 add_executable(
     run_wrapper_unit_tests
 
+    src/TestLogging.cpp
     src/TestWrapperBehavior.cpp
 
     internal/TestErrorHandling.cpp
@@ -41,7 +42,8 @@ target_link_libraries(
         GTest::gtest_main
         ufeel_wrapper
         ufeel_feature_flags
-        "${OPENCV_DIR}/lib/libopencv_core.so"
+        ufeel_log
+        opencv_core
 )
 
 include(GoogleTest)
@@ -59,7 +61,5 @@ if(UFEEL_ENABLE_COVERAGE)
         -fcoverage-mapping
     )
 
-    target_link_options(run_wrapper_unit_tests PRIVATE
-        -fprofile-instr-generate
-    )
+    target_link_options(run_wrapper_unit_tests PRIVATE ${COVERAGE_LINK_OPTIONS})
 endif()

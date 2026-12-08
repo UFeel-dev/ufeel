@@ -5,6 +5,7 @@ public class UFeelProcessorTests
     private static readonly string[] FrenchPhrases = { "ouvre la porte", "allume la lumière" };
     private static readonly string[] UnknownPhrases = { "qxzvwk" };
     private static readonly string[] OnePhrase = { "bonjour" };
+    private static readonly string[] EnglishPhrases = { "open the door", "turn on the light" };
 
     [Fact]
     public void SpeechIsSupportedOnlyWithASpeechModel()
@@ -35,13 +36,88 @@ public class UFeelProcessorTests
 
         UFeelException error = Assert.Throws<UFeelException>(() => processor.SetSpeechVocabulary(OnePhrase));
         Assert.Equal(UFeelStatus.UnsupportedFeature, error.Status);
+        error = Assert.Throws<UFeelException>(() => processor.SetSpeechModel("vosk-model"));
+        Assert.Equal(UFeelStatus.UnsupportedFeature, error.Status);
     }
 
     [Fact]
-    public void MissingVideoFileFailsCreation()
+    public void SpeechUtteranceApisWorkWithASpeechModel()
     {
-        Assert.Throws<InvalidOperationException>(() => new UFeelProcessor(
-            TestEnvironment.Layout.ModelDirectory, null, FrameSource.VideoFile("missing-video.avi")));
+        using UFeelProcessor processor = TestEnvironment.ExternalProcessor(withSpeech: true);
+
+        Assert.True(processor.IsSpeechWordKnown("porte"));
+        Assert.True(processor.IsSpeechWordKnown("Porte"));
+        Assert.False(processor.IsSpeechWordKnown("qxzvwk"));
+        Assert.False(processor.IsSpeechWordKnown(" "));
+        Assert.True(processor.SetSpeechEndpointer(new SpeechEndpointer(SpeechEndpointerMode.Fast, 0.25f)));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => processor.SetSpeechEndpointer(new SpeechEndpointer(SpeechEndpointerMode.Default, 0f)));
+        Assert.Null(processor.PollSpeechUtterance());
+    }
+
+    [Fact]
+    public void SpeechUtteranceApisAreInertWithoutASpeechModel()
+    {
+        using UFeelProcessor processor = TestEnvironment.ExternalProcessor();
+
+        Assert.False(processor.IsSpeechWordKnown("porte"));
+        Assert.False(processor.SetSpeechEndpointer(new SpeechEndpointer(SpeechEndpointerMode.Fast, 0.25f)));
+        Assert.Null(processor.PollSpeechUtterance());
+    }
+
+    [Fact]
+    public void SpeechModelIsSwappedWithoutRecreatingTheProcessor()
+    {
+        UFeelPackageLayout layout = TestEnvironment.Layout;
+        string english = Assert.IsType<string>(layout.SpeechModelPathFor(SpeechLanguage.English));
+        using UFeelProcessor processor = TestEnvironment.ExternalProcessor(withSpeech: true);
+
+        Assert.True(processor.SetSpeechModel(english));
+        Assert.True(processor.SetSpeechVocabulary(EnglishPhrases));
+        Assert.False(processor.SetSpeechModel(Path.Combine(layout.ModelDirectory, "missing-speech-model")));
+        Assert.Throws<ArgumentException>(() => processor.SetSpeechModel(" "));
+        Assert.Equal(DetectionTypes.All, processor.SupportedFeatures);
+    }
+
+    [Fact]
+    public void MissingVideoFileFailsCreationWithTheReason()
+    {
+        List<(UFeelLogLevel Level, string Message)> messages = new();
+        UFeelLog.SetHandler((level, message) => messages.Add((level, message)));
+        try
+        {
+            InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => new UFeelProcessor(
+                TestEnvironment.Layout.ModelDirectory, null, FrameSource.VideoFile("missing-video.avi")));
+
+            Assert.Contains("Cannot open the video file 'missing-video.avi'", error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            UFeelLog.SetHandler(null);
+        }
+
+        Assert.Contains(messages, m => m.Level == UFeelLogLevel.Error && m.Message.StartsWith("ufeel_create failed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void HeartRatePairingCodesAreValidated()
+    {
+        using UFeelProcessor processor = TestEnvironment.ExternalProcessor();
+
+        processor.SetHeartRatePairingCode("4821");
+        processor.SetHeartRatePairingCode(null);
+        UFeelException error = Assert.Throws<UFeelException>(() => processor.SetHeartRatePairingCode("48:21"));
+        Assert.Equal(UFeelStatus.InvalidArgument, error.Status);
+    }
+
+    [Fact]
+    public void CamerasAreSelectedOnlyForACameraSource()
+    {
+        using UFeelProcessor processor = TestEnvironment.FaceVideoProcessor();
+
+        Assert.All(processor.GetCameras(), camera => Assert.False(string.IsNullOrEmpty(camera.Id)));
+        UFeelException error = Assert.Throws<UFeelException>(() => processor.SelectCamera(null));
+        Assert.Equal(UFeelStatus.InvalidState, error.Status);
     }
 
     [Fact]

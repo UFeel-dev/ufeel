@@ -16,6 +16,7 @@ add_executable(
     Model/TestEmotionResult.cpp
     Model/TestStatus.cpp
     Native/TestError.cpp
+    Native/TestLog.cpp
     Native/TestProcessor.cpp
     Native/TestVersion.cpp
     Pipeline/TestEyeTrackingSmoother.cpp
@@ -48,7 +49,7 @@ target_link_libraries(
         GTest::gtest_main
         ufeel_cpp
         ufeel_feature_flags
-        "${OPENCV_DIR}/lib/libopencv_core.so"
+        opencv_core
 )
 
 include(GoogleTest)
@@ -65,5 +66,5 @@ if(UFEEL_ENABLE_COVERAGE)
         target_compile_options(${target} PRIVATE -fprofile-instr-generate -fcoverage-mapping)
     endforeach()
 
-    target_link_options(run_cpp_adapter_unit_tests PRIVATE -fprofile-instr-generate)
+    target_link_options(run_cpp_adapter_unit_tests PRIVATE ${COVERAGE_LINK_OPTIONS})
 endif()

@@ -11,6 +11,7 @@
 #include "SpeechToText/AudioCapture.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/TestDoubles.hpp"
+#include "Utils/CameraList.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
@@ -115,7 +116,7 @@ TEST(
 }
 
 TEST(
-    DataProcessorTest, ReportsUnavailableCameraFrames
+    DataProcessorTest, ReportsAnUnavailableCamera
 )
 {
     auto devices = makeDevices();
@@ -125,13 +126,46 @@ TEST(
     const cv::Mat frame(8, 8, CV_8UC3, cv::Scalar(0, 0, 0));
     ASSERT_EQ(processor.setFrame(frame), DataProcessorStatus::Ok);
 
-    EXPECT_EQ(processor.updateFrame(), DataProcessorStatus::FrameUnavailable);
+    EXPECT_EQ(processor.updateFrame(), DataProcessorStatus::CameraUnavailable);
     EXPECT_TRUE(processor.getFrame().empty());
-    EXPECT_EQ(processor.update(Emotions | EyeTracking), DataProcessorStatus::FrameUnavailable);
+    EXPECT_EQ(processor.update(Emotions | EyeTracking), DataProcessorStatus::CameraUnavailable);
     EXPECT_EQ(processor.getEmotions().status, EmotionStatus::FrameUnavailable);
     EXPECT_EQ(processor.getEyeTracking().status, EyeTrackingStatus::FrameUnavailable);
-    EXPECT_EQ(processor.updateEmotions(), DataProcessorStatus::FrameUnavailable);
-    EXPECT_EQ(processor.updateEyeTracking(), DataProcessorStatus::FrameUnavailable);
+    EXPECT_EQ(processor.updateEmotions(), DataProcessorStatus::CameraUnavailable);
+    EXPECT_EQ(processor.updateEyeTracking(), DataProcessorStatus::CameraUnavailable);
+}
+
+TEST(
+    DataProcessorTest, SelectsOnlyListedCamerasOfACameraSource
+)
+{
+    auto devices = makeDevices();
+    devices.frameReader = nullptr;
+    devices.frameSource.cameraIndex = 999999;
+    devices.cameraLister = [] -> std::vector<CameraInfo> {
+        return {{.id = "usb-cam", .name = "Webcam", .path = cameraIndexPath(999999)}};
+    };
+    auto processor = createProcessor(std::move(devices));
+
+    ASSERT_EQ(processor.cameras().size(), 1U);
+    EXPECT_TRUE(processor.cameras().at(0).isDefault);
+    EXPECT_EQ(
+        processor.selectCamera("missing", 0, 0, CameraFormat::Any),
+        DataProcessorStatus::InvalidArgument
+    );
+    EXPECT_EQ(
+        processor.selectCamera("usb-cam", -1, 0, CameraFormat::Any),
+        DataProcessorStatus::InvalidArgument
+    );
+    EXPECT_EQ(
+        processor.selectCamera("usb-cam", 1280, 720, CameraFormat::Mjpg), DataProcessorStatus::Ok
+    );
+    EXPECT_EQ(processor.updateFrame(), DataProcessorStatus::CameraUnavailable);
+
+    auto withFrameReader = createProcessor();
+    EXPECT_EQ(
+        withFrameReader.selectCamera("", 0, 0, CameraFormat::Any), DataProcessorStatus::InvalidState
+    );
 }
 
 TEST(
@@ -319,6 +353,8 @@ TEST(
     EXPECT_FALSE(processor.finishEyeTrackingCalibration());
     EXPECT_FALSE(processor.saveEyeTrackingCalibrationProfile("/missing/path/profile.json"));
     EXPECT_FALSE(processor.loadEyeTrackingCalibrationProfile("/missing/path/profile.json"));
+    EXPECT_FALSE(processor.correctEyeTrackingDrift(0.5F, 0.5F));
+    processor.resetEyeTrackingDriftCorrection();
 }
 
 TEST(

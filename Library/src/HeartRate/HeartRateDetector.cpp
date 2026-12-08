@@ -1,5 +1,6 @@
 #include "HeartRate/HeartRateDetector.hpp"
 
+#include "HeartRate/BleHeartRateSource.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/SensorHeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
@@ -7,7 +8,9 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -24,6 +27,11 @@ HeartRateSensorDetector::HeartRateSensorDetector(
     {
         sources_.push_back(std::make_unique<WatchHeartRateSource>(watchPort));
     }
+
+    if (source == HeartRateSourceType::Auto || source == HeartRateSourceType::Bluetooth)
+    {
+        sources_.push_back(std::make_unique<BleHeartRateSource>());
+    }
 }
 
 HeartRateSensorDetector::HeartRateSensorDetector(
@@ -31,6 +39,29 @@ HeartRateSensorDetector::HeartRateSensorDetector(
 )
     : sources_(std::move(sources))
 {
+}
+
+void HeartRateSensorDetector::setPairingCode(
+    std::string_view code
+)
+{
+    for (const auto& source : sources_)
+    {
+        source->setPairingCode(code);
+    }
+}
+
+auto HeartRateSensorDetector::variability() const -> std::optional<double>
+{
+    for (const auto& source : sources_)
+    {
+        if (source->read().status != HeartRateStatus::Valid)
+        {
+            continue;
+        }
+        return source->variability();
+    }
+    return std::nullopt;
 }
 
 auto HeartRateSensorDetector::process() const -> HeartRateResult

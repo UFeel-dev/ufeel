@@ -5,8 +5,14 @@
 #include "Emotions/EmotionResult.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/SpeechToTextDetector.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
+#include "Utils/CameraList.hpp"
+#include "Utils/CameraReader.hpp"
 #include "Utils/FrameSource.hpp"
+#include "Utils/Utf8Path.hpp"
+#if UFEEL_ENABLE_EMOTIONS || UFEEL_ENABLE_EYE_TRACKING
 #include "Utils/VideoFileReader.hpp"
+#endif
 #if UFEEL_ENABLE_EYE_TRACKING
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
@@ -16,13 +22,14 @@
 #include "HeartRate/HeartRateSource.hpp"
 #endif
 
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <iostream>
 #include <memory>
 #include <opencv2/core/mat.hpp>
-#include <opencv2/videoio.hpp>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -78,6 +85,13 @@ auto requireFrameReader(
     return frameReader;
 }
 
+auto toFrameRead(
+    bool read
+) -> FrameRead
+{
+    return read ? FrameRead::Frame : FrameRead::NoFrame;
+}
+
 } // namespace
 
 DataProcessor::DataProcessor(
@@ -116,11 +130,14 @@ DataProcessor::DataProcessor(
     const std::string& speechModelPath,
     DataProcessorDevices devices
 )
-    : frameReader_(std::move(devices.frameReader))
+    : cameraLister_(
+          devices.cameraLister ? std::move(devices.cameraLister)
+                               : [] -> std::vector<CameraInfo> { return listCameras(); }
+      )
     , supportedDetections_(kSupportedDetectionMask)
 {
 #if UFEEL_ENABLE_EMOTIONS
-    emotionDetector_ = std::make_unique<EmotionDetector>(modelDirectory);
+    emotionDetector_ = std::make_unique<EmotionDetector>(pathFromUtf8(modelDirectory));
 #endif
 #if UFEEL_ENABLE_EYE_TRACKING
     eyeTrackingDetector_ = std::make_unique<EyeTrackingDetector>(modelDirectory);
@@ -148,8 +165,11 @@ DataProcessor::DataProcessor(
             : std::make_unique<HeartRateSensorDetector>(std::move(devices.heartRateSources));
 #endif
 
-    if (frameReader_)
+    if (devices.frameReader)
     {
+        frameReader_ = [reader = std::move(devices.frameReader)](cv::Mat& frame) -> FrameRead {
+            return toFrameRead(reader(frame));
+        };
         return;
     }
 
@@ -157,22 +177,77 @@ DataProcessor::DataProcessor(
     switch (source.kind)
     {
     case FrameSourceKind::Camera:
-        if (!cap_.open(source.cameraIndex))
-        {
-            std::cerr << "[ERROR] Cannot open camera capture_id=" << source.cameraIndex << "\n";
-        }
-        frameReader_ = [this](cv::Mat& frame) -> bool { return cap_.read(frame); };
+        cameraIndex_ = source.cameraIndex;
+        camera_ = std::make_unique<CameraReader>(
+            CameraSettings{.index = source.cameraIndex}, std::move(devices.camera)
+        );
+        frameReader_ = [this](cv::Mat& frame) -> FrameRead { return camera_->read(frame); };
         break;
     case FrameSourceKind::VideoFile: {
+#if UFEEL_ENABLE_EMOTIONS || UFEEL_ENABLE_EYE_TRACKING
         auto reader = std::make_shared<VideoFileReader>(source.videoPath, source.loop);
-        frameReader_ = [reader](cv::Mat& frame) -> bool { return reader->read(frame); };
+        frameReader_ = [reader](cv::Mat& frame) -> FrameRead {
+            return toFrameRead(reader->read(frame));
+        };
         break;
+#else
+        throw std::invalid_argument(
+            "Video file sources need emotions or eye tracking, which this build does not include"
+        );
+#endif
     }
     case FrameSourceKind::External:
         externalFrames_ = true;
-        frameReader_ = [](cv::Mat&) -> bool { return false; };
+        frameReader_ = [](cv::Mat&) -> FrameRead { return FrameRead::NoFrame; };
         break;
     }
+}
+
+auto DataProcessor::cameras() const -> std::vector<CameraInfo>
+{
+    auto cameras = cameraLister_();
+    if (camera_)
+    {
+        const std::string defaultPath = cameraIndexPath(cameraIndex_);
+        for (auto& camera : cameras)
+        {
+            camera.isDefault = camera.path == defaultPath;
+        }
+    }
+    return cameras;
+}
+
+auto DataProcessor::selectCamera(
+    const std::string& id, int width, int height, CameraFormat format
+) -> DataProcessorStatus
+{
+    if (!camera_)
+    {
+        return DataProcessorStatus::InvalidState;
+    }
+    if (width < 0 || height < 0)
+    {
+        return DataProcessorStatus::InvalidArgument;
+    }
+
+    CameraSettings settings{
+        .index = cameraIndex_, .width = width, .height = height, .format = format};
+    if (!id.empty())
+    {
+        const auto cameras = cameraLister_();
+        const auto camera = std::ranges::find_if(cameras, [&id](const CameraInfo& info) -> bool {
+            return info.id == id || info.path == id;
+        });
+        if (camera == cameras.end())
+        {
+            return DataProcessorStatus::InvalidArgument;
+        }
+        settings.path = camera->path;
+    }
+
+    camera_->select(std::move(settings));
+    frame_.release();
+    return DataProcessorStatus::Ok;
 }
 
 auto DataProcessor::updateFrame() -> DataProcessorStatus
@@ -183,10 +258,12 @@ auto DataProcessor::updateFrame() -> DataProcessorStatus
     }
 
     cv::Mat capturedFrame;
-    if (!frameReader_(capturedFrame) || capturedFrame.empty())
+    const auto read = frameReader_(capturedFrame);
+    if (read != FrameRead::Frame || capturedFrame.empty())
     {
         frame_.release();
-        return DataProcessorStatus::FrameUnavailable;
+        return read == FrameRead::CameraUnavailable ? DataProcessorStatus::CameraUnavailable
+                                                    : DataProcessorStatus::FrameUnavailable;
     }
 
     frame_ = std::move(capturedFrame);
@@ -617,6 +694,26 @@ void DataProcessor::setEyeTrackingHeadWeight(
 #endif
 }
 
+auto DataProcessor::correctEyeTrackingDrift(
+    float x, float y
+) -> bool
+{
+#if !UFEEL_ENABLE_EYE_TRACKING
+    static_cast<void>(x);
+    static_cast<void>(y);
+    return false;
+#else
+    return eyeTrackingDetector_->correctDrift(x, y);
+#endif
+}
+
+void DataProcessor::resetEyeTrackingDriftCorrection()
+{
+#if UFEEL_ENABLE_EYE_TRACKING
+    eyeTrackingDetector_->resetDriftCorrection();
+#endif
+}
+
 auto DataProcessor::getEyeTrackingCalibrationProgress() const -> EyeTrackingCalibrationProgress
 {
 #if !UFEEL_ENABLE_EYE_TRACKING
@@ -761,6 +858,33 @@ auto DataProcessor::getHeartRate() const -> HeartRateResult
     return heartRate_;
 }
 
+auto DataProcessor::getHeartRateVariability() const -> std::optional<double>
+{
+#if !UFEEL_ENABLE_HEART_RATE
+    return std::nullopt;
+#else
+    return heartRateSensorDetector_->variability();
+#endif
+}
+
+auto DataProcessor::setHeartRatePairingCode(
+    [[maybe_unused]] const std::string& code
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_HEART_RATE
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    constexpr std::size_t kMaxPairingCodeLength = 16;
+    if (code.size() > kMaxPairingCodeLength || code.contains(':'))
+    {
+        return DataProcessorStatus::InvalidArgument;
+    }
+
+    heartRateSensorDetector_->setPairingCode(code);
+    return DataProcessorStatus::Ok;
+#endif
+}
+
 void DataProcessor::toggleSpeechToText(
     bool state
 )
@@ -783,13 +907,7 @@ void DataProcessor::toggleSpeechToText(
 #endif
 }
 
-DataProcessor::~DataProcessor()
-{
-    if (cap_.isOpened())
-    {
-        cap_.release();
-    }
-}
+DataProcessor::~DataProcessor() = default;
 
 auto DataProcessor::setSpeechVocabulary(
     [[maybe_unused]] const std::vector<std::string>& phrases
@@ -805,6 +923,85 @@ auto DataProcessor::setSpeechVocabulary(
 
     return speechToTextDetector_->setVocabulary(phrases) ? DataProcessorStatus::Ok
                                                          : DataProcessorStatus::InvalidArgument;
+#endif
+}
+
+auto DataProcessor::setSpeechModel(
+    [[maybe_unused]] const std::string& modelPath
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_SPEECH_TO_TEXT
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+    if (modelPath.empty())
+    {
+        return DataProcessorStatus::InvalidArgument;
+    }
+
+    return speechToTextDetector_->setModel(modelPath) ? DataProcessorStatus::Ok
+                                                      : DataProcessorStatus::InvalidArgument;
+#endif
+}
+
+auto DataProcessor::setSpeechEndpointer(
+    [[maybe_unused]] const SpeechEndpointer& endpointer
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_SPEECH_TO_TEXT
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+    if (endpointer.mode < 0 || endpointer.mode > 3 || !(endpointer.startMaxSeconds > 0.0F) ||
+        !(endpointer.endSilenceSeconds > 0.0F) || !(endpointer.maxSeconds > 0.0F))
+    {
+        return DataProcessorStatus::InvalidArgument;
+    }
+
+    speechToTextDetector_->setEndpointer(endpointer);
+    return DataProcessorStatus::Ok;
+#endif
+}
+
+auto DataProcessor::pollSpeechUtterance(
+    std::optional<SpeechUtterance>& utterance
+) -> DataProcessorStatus
+{
+    utterance.reset();
+#if !UFEEL_ENABLE_SPEECH_TO_TEXT
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+
+    utterance = speechToTextDetector_->pollUtterance();
+    return DataProcessorStatus::Ok;
+#endif
+}
+
+auto DataProcessor::isSpeechWordKnown(
+    [[maybe_unused]] const std::string& word, bool& known
+) const -> DataProcessorStatus
+{
+    known = false;
+#if !UFEEL_ENABLE_SPEECH_TO_TEXT
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    if (!speechToTextDetector_)
+    {
+        return DataProcessorStatus::UnsupportedFeature;
+    }
+
+    known = speechToTextDetector_->knowsWord(word);
+    return DataProcessorStatus::Ok;
 #endif
 }
 
