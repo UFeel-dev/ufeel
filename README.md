@@ -88,7 +88,7 @@ Needs about 8 GB of free disk.
    ```bash
    ./docker/linux/run.sh
 
-   ./build.sh all    # in the container: builds the library into package/release
+   ./build.sh all    # in the container: builds the library into package/release/linux
    ./build.sh test   # in the container: every test that needs no camera or microphone
    ```
 
@@ -141,14 +141,14 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
 3. Open a new Git Bash from the Start menu, go to the `ufeel` folder, then build and try the library:
 
    ```bash
-   ./build.sh all            # builds the library into package/release
+   ./build.sh all            # builds the library into package/release/windows
    ./build.sh test           # every test that needs no camera or microphone
    ./build.sh test-harness   # C# harness, or --adapter cpp for the C++ one
    ```
 
 ## Use the package
 
-`package/release` is self-contained: move or copy it into another project, it does not depend on this repository.
+`./build.sh all` installs the package in `package/release/linux` or `package/release/windows`, after the platform it runs on. Building on both from the same clone gives both folders side by side, like the release archive. Each folder is self-contained: move or copy it into another project, it does not depend on this repository or on the other folder. Below, `path/to/package` is that folder.
 
 It holds `include/ufeel.h` (the C API), `models/`, the licenses (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`), the debug info in `.debug/`, and the library:
 

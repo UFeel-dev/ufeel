@@ -295,7 +295,7 @@ build_dir()
 
 package_dir()
 {
-    printf '%s/%s' "$PACKAGE_ROOT" "${1,,}"
+    printf '%s/%s/%s' "$PACKAGE_ROOT" "${1,,}" "$PLATFORM"
 }
 
 configured_elsewhere()
