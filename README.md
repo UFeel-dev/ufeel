@@ -136,7 +136,18 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
    powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1
    ```
 
-   It installs CMake 3.31.6, LLVM 22.1.8, Ninja 1.13.2, the .NET SDK 10 and Visual Studio 2022 Build Tools with the C++ workload and the Windows SDK, keeps the tools that are already installed, adds LLVM and CMake to your `PATH`, then checks that `clang-cl` builds a program. Accept the administrator prompts. It takes 10 to 20 minutes the first time and can be run again at any time. If it ends by asking to restart Windows, restart before the next step.
+   Accept the administrator prompts. It takes 10 to 20 minutes the first time and can be run again at any time: it keeps the tools that are already installed in a recent enough version. If it ends by asking to restart Windows, restart before the next step.
+
+   | Tool | Version | Used for |
+   | --- | --- | --- |
+   | Git for Windows | latest | Git Bash, which runs `build.sh` |
+   | LLVM | 22.1.8 | `clang-cl`, the compiler, and `lld-link`, the linker |
+   | Visual Studio 2022 Build Tools | latest, with the C++ workload | the MSVC C++ standard library and the Windows SDK that `clang-cl` builds against |
+   | CMake | 3.31.6 | configures the library and its dependencies |
+   | Ninja | 1.13.2 | runs the build |
+   | .NET SDK | 10 | `./build.sh test-csharp` and the C# test harness |
+
+   The script also adds `C:\Program Files\LLVM\bin` and `C:\Program Files\CMake\bin` to your `PATH`, then checks that `clang-cl` builds a program. OpenCV, TensorFlow Lite, PortAudio, cpr and Vosk are not installed: `./build.sh` builds or downloads them into `.cache/deps` on the first build. Meson, which the Linux build uses for libdbus, is not needed on Windows.
 
 3. Open a new Git Bash from the Start menu, go to the `ufeel` folder, then build and try the library:
 
