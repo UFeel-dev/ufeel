@@ -20,10 +20,6 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       prerelease: ${{ steps.version.outputs.prerelease }}
-      linux-archive: ${{ steps.version.outputs.linux-archive }}
-      linux-debug-archive: ${{ steps.version.outputs.linux-debug-archive }}
-      windows-archive: ${{ steps.version.outputs.windows-archive }}
-      windows-debug-archive: ${{ steps.version.outputs.windows-debug-archive }}
 
     steps:
       - name: Checkout
@@ -63,10 +59,6 @@ jobs:
           {
             echo "tag=$tag"
             echo "prerelease=$prerelease"
-            echo "linux-archive=ufeel-$tag-linux-x86_64.tar.gz"
-            echo "linux-debug-archive=ufeel-$tag-linux-x86_64-debug.tar.gz"
-            echo "windows-archive=ufeel-$tag-windows-x86_64.zip"
-            echo "windows-debug-archive=ufeel-$tag-windows-x86_64-debug.zip"
           } >> "$GITHUB_OUTPUT"
 
   linux:
@@ -93,46 +85,32 @@ jobs:
           image: ${{ steps.toolchain.outputs.image }}
           command: all
 
-      - name: Archive package
-        env:
-          TAG: ${{ needs.version.outputs.tag }}
-          ARCHIVE: ${{ needs.version.outputs.linux-archive }}
-          DEBUG_ARCHIVE: ${{ needs.version.outputs.linux-debug-archive }}
+      - name: Test the moved package on a clean Ubuntu
         run: |
-          tar -czf "$ARCHIVE" -C package --exclude=release/.debug \
-            --transform "s|^release|ufeel-$TAG-linux-x86_64|" release
-          tar -czf "$DEBUG_ARCHIVE" -C package \
-            --transform "s|^release|ufeel-$TAG-linux-x86_64|" release/.debug
-
-      - name: Test the archived package on a clean Ubuntu
-        env:
-          TAG: ${{ needs.version.outputs.tag }}
-          ARCHIVE: ${{ needs.version.outputs.linux-archive }}
-        run: |
-          extracted="$RUNNER_TEMP/package-check"
-          mkdir -p "$extracted"
-          tar -xzf "$ARCHIVE" -C "$extracted"
-          package="$extracted/ufeel-$TAG-linux-x86_64"
-          for path in libufeel_wrapper.so include/ufeel.h models dependencies LICENSE THIRD_PARTY_NOTICES.md licenses; do
-            [[ -e "$package/$path" ]] || { echo "::error::$ARCHIVE has no $path"; exit 1; }
+          package="$RUNNER_TEMP/package-check/linux"
+          mkdir -p "$(dirname "$package")"
+          cp -a package/release/linux "$package"
+          for path in libufeel_wrapper.so include/ufeel.h models dependencies LICENSE THIRD_PARTY_NOTICES.md licenses .debug; do
+            [[ -e "$package/$path" ]] || { echo "::error::the Linux package has no $path"; exit 1; }
           done
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/mnt" \
-            -v "$extracted:/package" \
-            -e UFEEL_PACKAGE_DIR="/package/ufeel-$TAG-linux-x86_64" \
+            -v "$package:/package" \
+            -e UFEEL_PACKAGE_DIR=/package \
             -e DEBIAN_FRONTEND=noninteractive \
             -w /mnt \
             mcr.microsoft.com/dotnet/sdk@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff \
             bash -c 'apt-get update -qq && apt-get install -y -qq libasound2t64 libpulse0 && dotnet test tests/unit/csharp/UFeel.Core.Tests --configuration Release'
+
+      - name: Archive the package folder
+        run: tar -cf linux.tar -C package/release linux
 
       - name: Upload package
         if: ${{ !env.ACT }}
         uses: actions/upload-artifact@v7
         with:
           name: linux-package
-          path: |
-            ${{ needs.version.outputs.linux-archive }}
-            ${{ needs.version.outputs.linux-debug-archive }}
+          path: linux.tar
           if-no-files-found: error
 
   windows:
@@ -163,41 +141,68 @@ jobs:
           image: ${{ steps.toolchain.outputs.image }}
           command: all
 
-      - name: Archive package
-        env:
-          TAG: ${{ needs.version.outputs.tag }}
-          ARCHIVE: ${{ needs.version.outputs.windows-archive }}
-          DEBUG_ARCHIVE: ${{ needs.version.outputs.windows-debug-archive }}
+      - name: Test the moved package
         run: |
-          mv package/release "package/ufeel-$TAG-windows-x86_64"
-          (cd package && 7z a -tzip -bso0 '-xr!.debug' "../$ARCHIVE" "ufeel-$TAG-windows-x86_64")
-          (cd package && 7z a -tzip -bso0 "../$DEBUG_ARCHIVE" "ufeel-$TAG-windows-x86_64/.debug")
-
-      - name: Test the archived package
-        env:
-          TAG: ${{ needs.version.outputs.tag }}
-          ARCHIVE: ${{ needs.version.outputs.windows-archive }}
-        run: |
-          extracted="$(cygpath -u "$RUNNER_TEMP")/package-check"
-          7z x -bso0 "$ARCHIVE" -o"$(cygpath -w "$extracted")"
-          package="$extracted/ufeel-$TAG-windows-x86_64"
-          for path in ufeel_wrapper.dll lib/ufeel_wrapper.lib include/ufeel.h models LICENSE THIRD_PARTY_NOTICES.md licenses; do
-            [[ -e "$package/$path" ]] || { echo "::error::$ARCHIVE has no $path"; exit 1; }
+          package="$(cygpath -u "$RUNNER_TEMP")/package-check/windows"
+          mkdir -p "$(dirname "$package")"
+          cp -a package/release/windows "$package"
+          for path in ufeel_wrapper.dll lib/ufeel_wrapper.lib include/ufeel.h models LICENSE THIRD_PARTY_NOTICES.md licenses .debug/ufeel_wrapper.pdb; do
+            [[ -e "$package/$path" ]] || { echo "::error::the Windows package has no $path"; exit 1; }
           done
           UFEEL_PACKAGE_DIR="$(cygpath -w "$package")" dotnet test tests/unit/csharp/UFeel.Core.Tests --configuration Release
+
+      - name: Archive the package folder
+        run: tar -cf windows.tar -C package/release windows
 
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:
           name: windows-package
-          path: |
-            ${{ needs.version.outputs.windows-archive }}
-            ${{ needs.version.outputs.windows-debug-archive }}
+          path: windows.tar
+          if-no-files-found: error
+
+  archives:
+    name: Release archives
+    needs: [version, linux, windows]
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Download the package folders
+        uses: actions/download-artifact@v8
+        with:
+          path: parts
+          merge-multiple: true
+
+      - name: Build the archives
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          root="ufeel-$TAG"
+          mkdir -p "staging/$root" dist
+          for platform in linux windows; do
+            tar -xf "parts/$platform.tar" -C "staging/$root"
+          done
+          cd staging
+          zip -qr -X "../dist/$root.zip" "$root" -x "$root/*/.debug/*"
+          zip -qr -X "../dist/$root-debug.zip" "$root/linux/.debug" "$root/windows/.debug"
+          cd ../dist
+          for platform in linux windows; do
+            unzip -l "$root.zip" | grep -q " $root/$platform/include/ufeel.h$" ||
+              { echo "::error::$root.zip has no $platform package"; exit 1; }
+          done
+          ! unzip -l "$root.zip" | grep -q '/\.debug/' || { echo "::error::$root.zip holds debug info"; exit 1; }
+          sha256sum -- * > SHA256SUMS
+
+      - name: Upload the archives
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-archives
+          path: dist/*
           if-no-files-found: error
 
   release:
     name: Publish release
-    needs: [version, linux, windows]
+    needs: [version, archives]
     if: github.event_name == 'push'
     runs-on: ubuntu-22.04
 
@@ -205,11 +210,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Download packages
+      - name: Download the archives
         uses: actions/download-artifact@v8
         with:
+          name: release-archives
           path: dist
-          merge-multiple: true
 
       - name: Publish release
         env:
@@ -218,7 +223,6 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
-          (cd dist && sha256sum -- * > SHA256SUMS)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag --annotate "$TAG" --message "UFeel $TAG"

@@ -29,10 +29,10 @@ The current version is stored in the [`VERSION`](VERSION) file, without the `v` 
 1. Set `VERSION` to the new version on `main`, for example `0.2.0` or `0.2.0-alpha.1`, and add its `## [<VERSION>]` section to the [changelog](CHANGELOG.md).
 2. Push that commit to the `release` branch.
 
-The [release workflow](.github/workflows/release.yml) then builds the Linux and Windows packages, tests each archive with the C# adapter tests, creates the annotated tag `v<VERSION>` on the pushed commit and publishes a GitHub release with:
+The [release workflow](.github/workflows/release.yml) then builds the Linux and Windows packages, moves each one and tests it with the C# adapter tests, creates the annotated tag `v<VERSION>` on the pushed commit and publishes a GitHub release with:
 
-- `ufeel-v<VERSION>-linux-x86_64.tar.gz` and `ufeel-v<VERSION>-windows-x86_64.zip`, the packages
-- `ufeel-v<VERSION>-linux-x86_64-debug.tar.gz` and `ufeel-v<VERSION>-windows-x86_64-debug.zip`, their debug info
+- `ufeel-v<VERSION>.zip`, a `ufeel-v<VERSION>/` folder holding the `linux/` and `windows/` packages
+- `ufeel-v<VERSION>-debug.zip`, their debug info in `linux/.debug/` and `windows/.debug/`
 - `SHA256SUMS`
 
 A version with a pre-release identifier (`-alpha.1`, `-rc.1`, ...) is published as a pre-release. Nothing is published if `VERSION` is invalid, has no changelog section or already has a tag, or if a package fails.
