@@ -111,5 +111,3 @@ RUN apt-get update && \
         libxrandr-dev \
         && \
     rm -rf /var/lib/apt/lists/*
-
-# TODO: make generated files editable by the host
