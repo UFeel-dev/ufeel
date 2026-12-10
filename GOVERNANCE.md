@@ -28,9 +28,9 @@
 
 A maintainer releases when `main` holds a change users need:
 
-- `PATCH` for fixes. A security or crash fix is released as soon as it is merged.
-- `MINOR` for new features.
 - `MAJOR` for a breaking change of the C ABI or an adapter's public API.
+- `MINOR` for new features.
+- `PATCH` for fixes. A security or crash fix is released as soon as it is merged.
 
 The steps are in [Versioning](VERSIONING.md).
 
