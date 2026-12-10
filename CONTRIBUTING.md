@@ -23,17 +23,19 @@ We do **not** accept:
 
 Proposals are welcome on everything. These areas are only changed by the maintainers, after an issue that discusses the proposal:
 
-- The C ABI (`Wrapper/include/ufeel.h`) and the adapters' public API. The game hubs and users depend on their compatibility, see [Versioning](VERSIONING.md).
+- The C ABI (`Wrapper/include/ufeel.h`) and the adapters' public API. Games and the engine packages depend on their compatibility (see [Versioning](VERSIONING.md)).
 - The emotion model files in `models/Emotions/`. The model is trained outside this repository and its terms depend on the training data.
 - The CI workflows and the release process (`.github/`, `VERSION`). They publish the packages.
 - The licenses, `THIRD_PARTY_NOTICES.md` and the static analysis rules (`.clang-tidy`).
 
-Issues labeled `good first issue` need no prior knowledge of the codebase. `help wanted` marks larger tasks open to contributors.
+Issues labeled [good first issue](https://github.com/UFeel-dev/ufeel/labels/good%20first%20issue) suit newcomers, and [help wanted](https://github.com/UFeel-dev/ufeel/labels/help%20wanted) marks tasks the maintainers want help with. The [roadmap](ROADMAP.md) lists the larger ones.
 
 ## Response Times
 
-- Issues and pull requests get a first answer within 7 days.
-- A pull request that passes CI gets a review within 14 days.
+The maintainers aim to:
+
+- answer new issues and pull requests within 7 days
+- review a pull request that passes CI within 14 days
 
 ## Contribution Process
 
@@ -47,7 +49,7 @@ Issues labeled `good first issue` need no prior knowledge of the codebase. `help
    - Why the change is necessary
    - Any relevant limitations or trade-offs
 
-Pull requests that do not follow this process may be rejected without review.
+Pull requests that do not follow this process may be closed with a link to this section.
 
 ## Coding Standards
 
@@ -62,11 +64,11 @@ All contributions must:
 
 Contributors are responsible for maintaining backward compatibility where applicable.
 
-Install the pre-commit hooks once with `pre-commit install`: they format staged C++ (clang-format 22) and C# files. Before submitting, run `./build.sh test` to test and `./build.sh lint --tests` to check the C++ sources and tests: it runs clang-tidy and then checks formatting, and fails on any warning or unformatted file. `./build.sh lint --fix` applies clang-tidy fixes and formats the sources. CI rejects pull requests to `main` when `./build.sh lint --tests` fails. To run the CI locally, use `Tools/test-ci-with-act.sh`. New top-level directories must be added to the `sparse-checkout` list in `lint.yml`.
+Install the pre-commit hooks once with `pre-commit install`. They format staged C++ (clang-format 22) and C# files. Before submitting, run `./build.sh test` to test and `./build.sh lint --tests` to check the C++ sources and tests. The lint runs clang-tidy and then checks formatting, and fails on any warning or unformatted file. `./build.sh lint --fix` applies clang-tidy fixes and formats the sources. CI rejects pull requests to `main` when `./build.sh lint --tests` fails. To run the CI locally, use `Tools/test-ci-with-act.sh`. New top-level directories must be added to the `sparse-checkout` list in `lint.yml`.
 
 ## Commit Message Format
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org/): `type(optional scope): summary`, with the type among `feat`, `fix`, `docs`, `test`, `build`, `ci` and `refactor`. For example:
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/) in the form `type(optional scope): summary`, with a lowercase summary and one of these types: `feat`, `fix`, `docs`, `test`, `build`, `ci`, `refactor`. For example:
 
 - ```feat(windows): install the build tools with a setup script```
 - ```fix(deps): report a missing windows sdk or msvc before building```
@@ -81,22 +83,22 @@ We do **not** accept:
 
 ### License
 
-This project is licensed under the **Apache 2.0**.
+This project is licensed under the **Apache License 2.0**.
 
 By submitting a contribution, you agree that:
 
 - You have the right to submit the contribution
-- Your contribution is licensed under the Apache 2.0.
+- Your contribution is licensed under the Apache License 2.0
 - You grant the project and its users a perpetual, worldwide, royalty-free license to use, modify, and distribute your contribution
 
 No additional contributor license agreement (CLA) is required.
 
-## Patents
+### Patents
 
-By contributing, you grant a patent license as described in Section 3 of the Apache 2.0.
+By contributing, you grant a patent license as described in Section 3 of the Apache License 2.0.
 Do not submit contributions that are encumbered by patent claims you cannot license.
 
-## Attribution
+### Attribution
 
 Do not remove existing copyright notices.
 
@@ -104,7 +106,7 @@ Do not remove existing copyright notices.
 
 - Maintain a professional and technical tone
 - Design decisions may be challenged during review
-- Maintainers reserve the right to reject contributions that do not align with the project's goals, with a written reason
+- Maintainers may reject contributions that do not fit the project's goals, and give the reason in writing
 - Decision rules are in [Governance](GOVERNANCE.md)
 
 For significant changes or new features, open an issue before starting implementation.

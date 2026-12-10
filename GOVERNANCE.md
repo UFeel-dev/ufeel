@@ -22,25 +22,25 @@
 
 1. The author and the reviewer discuss in the pull request or issue.
 2. If they do not agree, the code owner of the area decides.
-3. If the code owner is a party, the lead maintainer decides.
+3. If the code owner is the author or the reviewer, the lead maintainer decides.
 
 ## Releases
 
 A maintainer releases when `main` holds a change users need:
 
-- `PATCH` for fixes, released as soon as they are merged when they fix a security issue or a crash.
+- `PATCH` for fixes. A security or crash fix is released as soon as it is merged.
 - `MINOR` for new features.
-- `MAJOR` for a breaking change of the C ABI.
+- `MAJOR` for a breaking change of the C ABI or an adapter's public API.
 
 The steps are in [Versioning](VERSIONING.md).
 
-## After the EIP
+## Long-Term Maintenance
 
-The project started as an Epitech Innovative Project. Once the EIP ends, [@augustin-grosnon](https://github.com/augustin-grosnon) maintains it alone, best effort:
+The project started as an Epitech Innovative Project (EIP), a student project. Once the EIP ends, [@augustin-grosnon](https://github.com/augustin-grosnon) maintains it alone on a best-effort basis:
 
 - Security reports ([SECURITY.md](SECURITY.md)) are handled first.
 - Issues and pull requests are answered, possibly later than the [response times](CONTRIBUTING.md#response-times).
-- Dependency updates come from Dependabot.
+- Dependabot keeps the GitHub Actions and NuGet dependencies up to date.
 - New features depend on contributions. The [roadmap](ROADMAP.md) lists those that are welcome.
 
-If maintenance stops, the repository is archived with a final status in the README: what works, the known issues and the open work. The Apache 2.0 license lets anyone fork it and take it over.
+If maintenance stops, the README gets a final status (what works, known issues, open work) and the repository is archived. The Apache License 2.0 lets anyone fork it and continue.
