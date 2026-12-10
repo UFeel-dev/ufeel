@@ -1,0 +1,370 @@
+#include "HeartRate/BleHeartRateSource.hpp"
+#include "HeartRate/HeartRateSource.hpp"
+#include "HeartRate/UFeelHeartRateStatus.hpp"
+#include "Library/HeartRate/TestSupport/FakeBluez.hpp"
+#include "Library/TestSupport/ChildProcess.hpp"
+#include "Library/TestSupport/PrivateDbusBus.hpp"
+#include "Utils/Log.hpp"
+
+#include <chrono>
+#include <cstdint>
+#include <gtest/gtest.h>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+namespace
+{
+
+using namespace std::chrono_literals;
+
+constexpr const char* kStrap = "/org/bluez/hci0/dev_00_11_22_33_44_55";
+constexpr const char* kStrapMeasurement =
+    "/org/bluez/hci0/dev_00_11_22_33_44_55/service000c/char000d";
+
+constexpr BleTimings kFastTimings{
+    .poll = 5ms,
+    .retryWait = 20ms,
+    .maxConnectWait = 80ms,
+    .silenceLimit = 300ms,
+    .resolveTime = 1s,
+    .resolvePoll = 10ms,
+    .callTimeout = 300ms,
+};
+
+class LogRecorder
+{
+public:
+
+    LogRecorder()
+    {
+        setLogHandler([this](LogLevel /*level*/, std::string_view message) -> void {
+            const std::scoped_lock lock(mutex_);
+            messages_.emplace_back(message);
+        });
+    }
+
+    LogRecorder(const LogRecorder&) = delete;
+    LogRecorder(LogRecorder&&) = delete;
+    auto operator=(const LogRecorder&) -> LogRecorder& = delete;
+    auto operator=(LogRecorder&&) -> LogRecorder& = delete;
+
+    ~LogRecorder()
+    {
+        setLogHandler({});
+    }
+
+    [[nodiscard]] auto count(
+        std::string_view text
+    ) const -> int
+    {
+        const std::scoped_lock lock(mutex_);
+        int found = 0;
+        for (const auto& message : messages_)
+        {
+            found += message.find(text) != std::string::npos ? 1 : 0;
+        }
+        return found;
+    }
+
+    [[nodiscard]] auto waitFor(
+        std::string_view text, int occurrences = 1
+    ) const -> bool
+    {
+        return waitUntil([this, text, occurrences] -> bool { return count(text) >= occurrences; });
+    }
+
+private:
+
+    mutable std::mutex mutex_;
+    std::vector<std::string> messages_;
+};
+
+auto heartRateValue(
+    std::uint8_t bpm
+) -> std::vector<std::uint8_t>
+{
+    return {0x00, bpm};
+}
+
+auto valueWithIntervals(
+    std::uint8_t bpm, std::uint16_t first, std::uint16_t second
+) -> std::vector<std::uint8_t>
+{
+    return {
+        0x10,
+        bpm,
+        static_cast<std::uint8_t>(first & 0xFFU),
+        static_cast<std::uint8_t>(first >> 8U),
+        static_cast<std::uint8_t>(second & 0xFFU),
+        static_cast<std::uint8_t>(second >> 8U),
+    };
+}
+
+class BleHeartRateSourceTest : public ::testing::Test
+{
+protected:
+
+    void SetUp() override
+    {
+        if (bus_.address().empty())
+        {
+            GTEST_SKIP() << "dbus-daemon is not installed";
+        }
+        bluez_ = std::make_unique<FakeBluez>(bus_.address());
+        ASSERT_TRUE(bluez_->ready());
+    }
+
+    void addConnectedStrap()
+    {
+        bluez_->addAdapter();
+        bluez_->addHeartRateDevice(kStrap, "Strap", true);
+        bluez_->addMeasurement(kStrapMeasurement);
+    }
+
+    auto waitForReading(
+        const BleHeartRateSource& source, std::uint32_t bpm
+    ) const -> bool
+    {
+        return waitUntil([&source, bpm] -> bool {
+            const auto result = source.read();
+            return result.status == HeartRateStatus::Valid && result.bpm == bpm;
+        });
+    }
+
+    auto streamUntilRead(
+        const BleHeartRateSource& source, std::uint8_t bpm
+    ) const -> bool
+    {
+        return waitUntil([this, &source, bpm] -> bool {
+            bluez_->sendValue(kStrapMeasurement, heartRateValue(bpm));
+            std::this_thread::sleep_for(10ms);
+            return source.read().bpm == bpm;
+        });
+    }
+
+    LogRecorder log_;
+    PrivateDbusBus bus_;
+    std::unique_ptr<FakeBluez> bluez_;
+};
+
+} // namespace
+
+TEST(
+    BleHeartRateSourceWithoutBusTest, ReportsNoDataWithoutASystemBus
+)
+{
+    const SocketDirectory directory;
+    const SystemBusAddress systemBus("unix:path=" + (directory.path() / "missing").string());
+    const LogRecorder log;
+
+    const BleHeartRateSource source(kFastTimings);
+
+    EXPECT_TRUE(log.waitFor("Bluetooth heart rate unavailable"));
+    EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
+    EXPECT_FALSE(source.variability().has_value());
+}
+
+TEST_F(
+    BleHeartRateSourceTest, KeepsLookingWhileBluezHasNoAdapter
+)
+{
+    const BleHeartRateSource source(kFastTimings);
+
+    ASSERT_TRUE(waitUntil([this] -> bool { return bluez_->calls("GetManagedObjects") >= 3; }));
+    EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
+}
+
+TEST_F(
+    BleHeartRateSourceTest, ReportsAnObjectManagerError
+)
+{
+    bluez_->failMethod("GetManagedObjects", "BlueZ is busy");
+
+    const BleHeartRateSource source(kFastTimings);
+
+    EXPECT_TRUE(log_.waitFor("Bluetooth heart rate unavailable: BlueZ is busy"));
+}
+
+TEST_F(
+    BleHeartRateSourceTest, GivesUpOnACallWithoutReply
+)
+{
+    bluez_->ignoreMethod("GetManagedObjects");
+
+    const BleHeartRateSource source(kFastTimings);
+
+    EXPECT_TRUE(log_.waitFor("GetManagedObjects got no reply"));
+}
+
+TEST_F(
+    BleHeartRateSourceTest, WaitsForAHeartRateDevice
+)
+{
+    bluez_->addAdapter();
+    bluez_->setObject(
+        "/org/bluez/hci0/dev_AA",
+        FakeBluez::kDevice,
+        {{"UUIDs", std::vector<std::string>{"0000180f-0000-1000-8000-00805f9b34fb"}},
+         {"Alias", std::string("Headphones")}}
+    );
+    bluez_->setObject(
+        "/org/bluez/hci0/dev_BB", FakeBluez::kDevice, {{"UUIDs", std::string("not a list")}}
+    );
+
+    const BleHeartRateSource source(kFastTimings);
+
+    ASSERT_TRUE(waitUntil([this] -> bool { return bluez_->calls("GetManagedObjects") >= 3; }));
+    EXPECT_EQ(bluez_->calls("Connect"), 0);
+    EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
+}
+
+TEST_F(
+    BleHeartRateSourceTest, ReadsTheMeasurementsOfAConnectedStrap
+)
+{
+    addConnectedStrap();
+    const BleHeartRateSource source(kFastTimings);
+
+    ASSERT_TRUE(streamUntilRead(source, 72));
+
+    EXPECT_EQ(source.read().status, HeartRateStatus::Valid);
+    EXPECT_FALSE(source.variability().has_value());
+    EXPECT_EQ(bluez_->calls("Connect"), 0);
+    EXPECT_GE(bluez_->calls("StartNotify"), 1);
+}
+
+TEST_F(
+    BleHeartRateSourceTest, ReportsTheVariabilityOfTheRrIntervals
+)
+{
+    addConnectedStrap();
+    const BleHeartRateSource source(kFastTimings);
+    ASSERT_TRUE(streamUntilRead(source, 61));
+
+    for (int i = 0; i < 8; ++i)
+    {
+        bluez_->sendValue(kStrapMeasurement, valueWithIntervals(60, 1024, 1034));
+    }
+
+    ASSERT_TRUE(waitUntil([&source] -> bool { return source.variability().has_value(); }));
+    EXPECT_NEAR(*source.variability(), 10.0 / 1024.0 * 1000.0, 0.01);
+}
+
+TEST_F(
+    BleHeartRateSourceTest, IgnoresSignalsThatCarryNoMeasurement
+)
+{
+    addConnectedStrap();
+    const BleHeartRateSource source(kFastTimings);
+    ASSERT_TRUE(streamUntilRead(source, 64));
+
+    bluez_->sendProperties(kStrapMeasurement, {{"Value", heartRateValue(90)}}, "Other");
+    bluez_->sendProperties(kStrapMeasurement, {{"Notifying", true}});
+    bluez_->sendProperties(kStrapMeasurement, {{"Value", std::string("not bytes")}});
+    bluez_->sendValue(kStrapMeasurement, {});
+    bluez_->sendValue(kStrapMeasurement, heartRateValue(0));
+    bluez_->sendValue(kStrapMeasurement, heartRateValue(65));
+
+    ASSERT_TRUE(waitForReading(source, 65));
+    EXPECT_EQ(log_.count("Bluetooth heart rate lost"), 0);
+}
+
+TEST_F(
+    BleHeartRateSourceTest, ReconnectsAfterTheStrapFallsSilent
+)
+{
+    addConnectedStrap();
+    const BleHeartRateSource source(kFastTimings);
+    ASSERT_TRUE(streamUntilRead(source, 80));
+
+    ASSERT_TRUE(log_.waitFor("Bluetooth heart rate lost: Strap"));
+    EXPECT_TRUE(waitUntil([this] -> bool { return bluez_->calls("StopNotify") >= 1; }));
+    EXPECT_TRUE(log_.waitFor("Bluetooth heart rate connected: Strap", 2));
+}
+
+TEST_F(
+    BleHeartRateSourceTest, ConnectsADisconnectedStrapAndWaitsForItsServices
+)
+{
+    bluez_->addAdapter();
+    bluez_->addHeartRateDevice(kStrap, "Strap", false);
+    bluez_->addMeasurementOnConnect(kStrapMeasurement);
+
+    const BleHeartRateSource source(kFastTimings);
+
+    ASSERT_TRUE(log_.waitFor("Bluetooth heart rate connected: Strap"));
+    EXPECT_EQ(bluez_->calls("Connect"), 1);
+    EXPECT_TRUE(streamUntilRead(source, 70));
+}
+
+TEST_F(
+    BleHeartRateSourceTest, RetriesAFailedConnectionOnce
+)
+{
+    bluez_->addAdapter();
+    bluez_->addHeartRateDevice(kStrap, "Strap", false);
+    bluez_->addMeasurement(kStrapMeasurement);
+    bluez_->failMethod("Connect", "Page Timeout");
+
+    const BleHeartRateSource source(kFastTimings);
+
+    ASSERT_TRUE(waitUntil([this] -> bool { return bluez_->calls("Connect") >= 4; }));
+    EXPECT_EQ(log_.count("Bluetooth heart rate: Strap: Page Timeout"), 1);
+    bluez_->succeedMethod("Connect");
+    EXPECT_TRUE(log_.waitFor("Bluetooth heart rate connected: Strap"));
+}
+
+TEST_F(
+    BleHeartRateSourceTest, RetriesWhenNotificationsCannotStart
+)
+{
+    addConnectedStrap();
+    bluez_->failMethod("StartNotify", "Not permitted");
+
+    const BleHeartRateSource source(kFastTimings);
+
+    ASSERT_TRUE(waitUntil([this] -> bool { return bluez_->calls("StartNotify") >= 2; }));
+    EXPECT_EQ(log_.count("Bluetooth heart rate connected"), 0);
+}
+
+TEST_F(
+    BleHeartRateSourceTest, RetriesWhenTheMeasurementNeverAppears
+)
+{
+    bluez_->addAdapter();
+    bluez_->addHeartRateDevice(kStrap, "Strap", true);
+    bluez_->addMeasurement("/org/bluez/hci0/dev_FF/service000c/char000d");
+    BleTimings timings = kFastTimings;
+    timings.resolveTime = 30ms;
+
+    const BleHeartRateSource source(timings);
+
+    ASSERT_TRUE(waitUntil([this] -> bool { return bluez_->calls("GetManagedObjects") >= 20; }));
+    EXPECT_EQ(bluez_->calls("StartNotify"), 0);
+}
+
+TEST_F(
+    BleHeartRateSourceTest, PrefersTheConnectedStrap
+)
+{
+    const std::string other = "/org/bluez/hci0/dev_00_00_00_00_00_01";
+    bluez_->addAdapter();
+    bluez_->addAdapter("/org/bluez/hci1");
+    bluez_->addHeartRateDevice(other, "Watch", false);
+    bluez_->addMeasurement(other + "/service000c/char000d");
+    addConnectedStrap();
+    bluez_->setObject(
+        std::string(kStrap) + "/service000c/char000e",
+        FakeBluez::kCharacteristic,
+        {{"UUID", std::string("00002a38-0000-1000-8000-00805f9b34fb")}}
+    );
+
+    const BleHeartRateSource source(kFastTimings);
+
+    EXPECT_TRUE(log_.waitFor("Bluetooth heart rate connected: Strap"));
+    EXPECT_EQ(bluez_->calls("Connect"), 0);
+}

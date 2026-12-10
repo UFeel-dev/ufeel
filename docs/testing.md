@@ -26,6 +26,7 @@ Every other test must pass without devices or network. The library, integration 
 | Camera | `frameReader`, for example `frameSequence()` from [Fixtures.hpp](../tests/unit/cpp/include/Library/TestSupport/Fixtures.hpp), or a `frameSource` of kind `VideoFile` or `External` |
 | Microphone | `audioSource`, for example [WavAudioSource](../tests/unit/cpp/include/Library/SpeechToText/TestSupport/WavAudioSource.hpp) |
 | Heart rate | `heartRateSources`, for example [HeartRateSourceFake](../tests/unit/cpp/include/Library/HeartRate/TestSupport/HeartRateSourceFake.hpp), or real sources on ephemeral ports (`WatchHeartRateSource(0)`, [LocalHttpServer](../tests/unit/cpp/include/Library/HeartRate/TestSupport/LocalHttpServer.hpp)) |
+| Bluetooth heart rate | [FakeBluez](../tests/unit/cpp/include/Library/HeartRate/TestSupport/FakeBluez.hpp) on a [PrivateDbusBus](../tests/unit/cpp/include/Library/TestSupport/PrivateDbusBus.hpp) (needs `dbus-daemon`), with short `BleTimings` |
 | Face landmarks | [SimulatedFace](../tests/unit/cpp/include/Library/EyeTracking/TestSupport/SimulatedFace.hpp), a 3D head and eyes looking at a screen, for `EyeTrackingDetector` |
 | Clock | Pass a time point to `LatestReading`, `SpeechToTextDetector::process`, `EyeTrackingDetector::process`, `EmotionDetector::process` and both detectors' `setCalibrationTarget` instead of sleeping |
 

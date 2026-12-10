@@ -71,7 +71,9 @@ if(UFEEL_ENABLE_HEART_RATE)
         HeartRate/TestHeartRateSource.cpp
         HeartRate/TestSensorHeartRateSource.cpp
         HeartRate/TestWatchHeartRateSource.cpp
+        $<$<PLATFORM_ID:Linux>:HeartRate/TestBleHeartRateSource.cpp>
     )
+    target_link_libraries(run_library_unit_tests PRIVATE $<$<PLATFORM_ID:Linux>:ufeel_dbus>)
 endif()
 
 target_link_libraries(
