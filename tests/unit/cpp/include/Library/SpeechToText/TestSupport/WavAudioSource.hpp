@@ -110,6 +110,11 @@ public:
     ) -> bool override
     {
         std::unique_lock lock(mutex_);
+        changed_.wait(lock, [this] -> bool { return !held_ || stopped_; });
+        if (held_)
+        {
+            return false;
+        }
         if (position_ == samples_.size())
         {
             drained_ = true;
@@ -124,6 +129,21 @@ public:
         buffer.assign(first, first + static_cast<std::ptrdiff_t>(count));
         position_ += count;
         return true;
+    }
+
+    void hold()
+    {
+        const std::scoped_lock lock(mutex_);
+        held_ = true;
+    }
+
+    void release()
+    {
+        {
+            const std::scoped_lock lock(mutex_);
+            held_ = false;
+        }
+        changed_.notify_all();
     }
 
     auto waitUntilDrained() -> bool
@@ -141,6 +161,7 @@ private:
     std::size_t position_ = 0;
     bool drained_ = false;
     bool stopped_ = false;
+    bool held_ = false;
     std::mutex mutex_;
     std::condition_variable changed_;
 };
