@@ -14,6 +14,7 @@ add_executable(
     Configuration/TestPackageLayout.cpp
     Model/TestDetection.cpp
     Model/TestEmotionResult.cpp
+    Model/TestFrameSource.cpp
     Model/TestStatus.cpp
     Native/TestError.cpp
     Native/TestLog.cpp
