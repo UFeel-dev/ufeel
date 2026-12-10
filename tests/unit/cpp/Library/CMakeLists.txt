@@ -61,6 +61,7 @@ if(UFEEL_ENABLE_SPEECH_TO_TEXT)
         SpeechToText/TestAudioCapture.cpp
         SpeechToText/TestSpeechRecognizer.cpp
         SpeechToText/TestSpeechToTextDetector.cpp
+        $<$<PLATFORM_ID:Linux>:SpeechToText/TestPulseSources.cpp>
     )
 endif()
 

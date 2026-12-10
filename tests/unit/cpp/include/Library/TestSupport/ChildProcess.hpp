@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <spawn.h>
 #include <string>
 #include <string_view>
@@ -61,7 +62,8 @@ class ChildProcess
 public:
 
     explicit ChildProcess(
-        const std::vector<std::string>& arguments, const std::string& standardInput = "/dev/null"
+        const std::vector<std::string>& arguments,
+        const std::map<std::string, std::string>& environment = {}
     )
     {
         std::vector<char*> argv;
@@ -72,14 +74,33 @@ public:
         }
         argv.push_back(nullptr);
 
+        std::vector<std::string> variables;
+        for (char** variable = environ; *variable != nullptr; ++variable)
+        {
+            const std::string_view entry(*variable);
+            if (!environment.contains(std::string(entry.substr(0, entry.find('=')))))
+            {
+                variables.emplace_back(entry);
+            }
+        }
+        for (const auto& [name, value] : environment)
+        {
+            variables.push_back(name + "=" + value);
+        }
+        std::vector<char*> envp;
+        envp.reserve(variables.size() + 1);
+        for (auto& variable : variables)
+        {
+            envp.push_back(variable.data());
+        }
+        envp.push_back(nullptr);
+
         posix_spawn_file_actions_t actions{};
         posix_spawn_file_actions_init(&actions);
-        posix_spawn_file_actions_addopen(
-            &actions, STDIN_FILENO, standardInput.c_str(), O_RDONLY, 0
-        );
+        posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
         posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
         posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
-        if (::posix_spawn(&pid_, argv.front(), &actions, nullptr, argv.data(), environ) != 0)
+        if (::posix_spawn(&pid_, argv.front(), &actions, nullptr, argv.data(), envp.data()) != 0)
         {
             pid_ = -1;
         }
