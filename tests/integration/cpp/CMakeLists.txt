@@ -2,7 +2,7 @@ add_executable(
     run_feature_loading_tests
 
     Wrapper/TestFeatureLoading.cpp
-    ../../unit/cpp/support/NoSystemServices.cpp
+    $<$<PLATFORM_ID:Linux>:../../unit/cpp/support/NoSystemServices.cpp>
 )
 
 add_dependencies(run_feature_loading_tests ufeel_wrapper)
@@ -37,7 +37,7 @@ add_executable(
     run_library_integration_tests
 
     Library/TestDataProcessor.cpp
-    ../../unit/cpp/support/NoSystemServices.cpp
+    $<$<PLATFORM_ID:Linux>:../../unit/cpp/support/NoSystemServices.cpp>
 )
 
 target_include_directories(run_library_integration_tests PRIVATE
@@ -67,7 +67,7 @@ add_executable(
     run_wrapper_integration_tests
 
     Wrapper/TestProcessor.cpp
-    ../../unit/cpp/support/NoSystemServices.cpp
+    $<$<PLATFORM_ID:Linux>:../../unit/cpp/support/NoSystemServices.cpp>
 )
 
 target_include_directories(run_wrapper_integration_tests PRIVATE
