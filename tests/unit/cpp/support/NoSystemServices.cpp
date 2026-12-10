@@ -1,5 +1,7 @@
-#include <cstdlib>
+#include "Library/TestSupport/EnvironmentVariable.hpp"
+
 #include <gtest/gtest.h>
+#include <optional>
 
 namespace
 {
@@ -10,12 +12,26 @@ public:
 
     void SetUp() override
     {
-        ::setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ufeel-test-system-bus", 1);
-        ::setenv("PULSE_SERVER", "unix:/nonexistent/ufeel-test-pulse", 1);
+        systemBus_.emplace(
+            "DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ufeel-test-system-bus"
+        );
+        pulseServer_.emplace("PULSE_SERVER", "unix:/nonexistent/ufeel-test-pulse");
     }
+
+    void TearDown() override
+    {
+        pulseServer_.reset();
+        systemBus_.reset();
+    }
+
+private:
+
+    std::optional<EnvironmentVariable> systemBus_;
+    std::optional<EnvironmentVariable> pulseServer_;
 };
 
-[[maybe_unused]] auto* const environment =
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization): gtest registers environments before main
+const ::testing::Environment* const environment =
     ::testing::AddGlobalTestEnvironment(new NoSystemServices);
 
 } // namespace

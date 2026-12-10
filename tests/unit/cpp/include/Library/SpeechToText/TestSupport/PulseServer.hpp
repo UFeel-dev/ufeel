@@ -2,8 +2,8 @@
 #define LIBRARY_SPEECHTOTEXT_TESTSUPPORT_PULSESERVER_HPP
 
 #include "Library/TestSupport/ChildProcess.hpp"
+#include "Library/TestSupport/EnvironmentVariable.hpp"
 
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -53,30 +53,8 @@ public:
             return;
         }
 
-        address_ = "unix:" + socket.string();
-        if (const char* previous = std::getenv("PULSE_SERVER"))
-        {
-            previous_ = previous;
-        }
-        ::setenv("PULSE_SERVER", address_.c_str(), 1);
+        address_.emplace("PULSE_SERVER", "unix:" + socket.string());
         ready_ = pactl({"info"});
-    }
-
-    PulseServer(const PulseServer&) = delete;
-    PulseServer(PulseServer&&) = delete;
-    auto operator=(const PulseServer&) -> PulseServer& = delete;
-    auto operator=(PulseServer&&) -> PulseServer& = delete;
-
-    ~PulseServer()
-    {
-        if (previous_)
-        {
-            ::setenv("PULSE_SERVER", previous_->c_str(), 1);
-        }
-        else if (!address_.empty())
-        {
-            ::unsetenv("PULSE_SERVER");
-        }
     }
 
     [[nodiscard]] auto ready() const -> bool
@@ -96,8 +74,7 @@ private:
 
     SocketDirectory directory_;
     std::unique_ptr<ChildProcess> server_;
-    std::string address_;
-    std::optional<std::string> previous_;
+    std::optional<EnvironmentVariable> address_;
     bool ready_ = false;
 };
 

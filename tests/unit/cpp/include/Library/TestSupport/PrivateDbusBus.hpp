@@ -2,8 +2,8 @@
 #define LIBRARY_TESTSUPPORT_PRIVATEDBUSBUS_HPP
 
 #include "Library/TestSupport/ChildProcess.hpp"
+#include "Library/TestSupport/EnvironmentVariable.hpp"
 
-#include <cstdlib>
 #include <dbus/dbus.h>
 #include <filesystem>
 #include <fstream>
@@ -20,12 +20,8 @@ public:
     explicit SystemBusAddress(
         const std::string& address
     )
+        : variable_("DBUS_SYSTEM_BUS_ADDRESS", address)
     {
-        if (const char* previous = std::getenv(kVariable))
-        {
-            previous_ = previous;
-        }
-        ::setenv(kVariable, address.c_str(), 1);
     }
 
     SystemBusAddress(const SystemBusAddress&) = delete;
@@ -36,21 +32,11 @@ public:
     ~SystemBusAddress()
     {
         dbus_shutdown();
-        if (previous_)
-        {
-            ::setenv(kVariable, previous_->c_str(), 1);
-        }
-        else
-        {
-            ::unsetenv(kVariable);
-        }
     }
 
 private:
 
-    static constexpr const char* kVariable = "DBUS_SYSTEM_BUS_ADDRESS";
-
-    std::optional<std::string> previous_;
+    EnvironmentVariable variable_;
 };
 
 class PrivateDbusBus

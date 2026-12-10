@@ -15,15 +15,32 @@
 #include <system_error>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
-extern char** environ; // NOLINT(readability-redundant-declaration)
+// NOLINTBEGIN(readability-redundant-declaration,cppcoreguidelines-avoid-non-const-global-variables)
+extern char** environ;
+// NOLINTEND(readability-redundant-declaration,cppcoreguidelines-avoid-non-const-global-variables)
+
+inline auto nullTerminated(
+    std::vector<std::string>& values
+) -> std::vector<char*>
+{
+    std::vector<char*> pointers;
+    pointers.reserve(values.size() + 1);
+    for (auto& value : values)
+    {
+        pointers.push_back(value.data());
+    }
+    pointers.push_back(nullptr);
+    return pointers;
+}
 
 inline auto findProgram(
     std::string_view name
 ) -> std::filesystem::path
 {
-    const char* path = std::getenv("PATH");
+    const char* path = std::getenv("PATH"); // NOLINT(concurrency-mt-unsafe)
     std::string_view directories = path != nullptr ? path : "";
     while (!directories.empty())
     {
@@ -66,16 +83,11 @@ public:
         const std::map<std::string, std::string>& environment = {}
     )
     {
-        std::vector<char*> argv;
-        argv.reserve(arguments.size() + 1);
-        for (const auto& argument : arguments)
-        {
-            argv.push_back(const_cast<char*>(argument.c_str()));
-        }
-        argv.push_back(nullptr);
+        std::vector<std::string> argumentCopies(arguments);
+        const auto argv = nullTerminated(argumentCopies);
 
         std::vector<std::string> variables;
-        for (char** variable = environ; *variable != nullptr; ++variable)
+        for (char* const* variable = environ; *variable != nullptr; ++variable)
         {
             const std::string_view entry(*variable);
             if (!environment.contains(std::string(entry.substr(0, entry.find('=')))))
@@ -85,15 +97,12 @@ public:
         }
         for (const auto& [name, value] : environment)
         {
-            variables.push_back(name + "=" + value);
+            std::string variable = name;
+            variable += '=';
+            variable += value;
+            variables.push_back(std::move(variable));
         }
-        std::vector<char*> envp;
-        envp.reserve(variables.size() + 1);
-        for (auto& variable : variables)
-        {
-            envp.push_back(variable.data());
-        }
-        envp.push_back(nullptr);
+        const auto envp = nullTerminated(variables);
 
         posix_spawn_file_actions_t actions{};
         posix_spawn_file_actions_init(&actions);
@@ -135,13 +144,8 @@ inline auto runProgram(
     const std::vector<std::string>& arguments
 ) -> int
 {
-    std::vector<char*> argv;
-    argv.reserve(arguments.size() + 1);
-    for (const auto& argument : arguments)
-    {
-        argv.push_back(const_cast<char*>(argument.c_str()));
-    }
-    argv.push_back(nullptr);
+    std::vector<std::string> argumentCopies(arguments);
+    const auto argv = nullTerminated(argumentCopies);
 
     posix_spawn_file_actions_t actions{};
     posix_spawn_file_actions_init(&actions);

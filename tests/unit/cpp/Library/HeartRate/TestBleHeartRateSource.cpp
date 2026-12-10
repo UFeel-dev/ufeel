@@ -65,7 +65,7 @@ public:
         int found = 0;
         for (const auto& message : messages_)
         {
-            found += message.find(text) != std::string::npos ? 1 : 0;
+            found += message.contains(text) ? 1 : 0;
         }
         return found;
     }
@@ -125,9 +125,9 @@ protected:
         bluez_->addMeasurement(kStrapMeasurement);
     }
 
-    auto waitForReading(
+    static auto waitForReading(
         const BleHeartRateSource& source, std::uint32_t bpm
-    ) const -> bool
+    ) -> bool
     {
         return waitUntil([&source, bpm] -> bool {
             const auto result = source.read();
@@ -252,7 +252,7 @@ TEST_F(
     }
 
     ASSERT_TRUE(waitUntil([&source] -> bool { return source.variability().has_value(); }));
-    EXPECT_NEAR(*source.variability(), 10.0 / 1024.0 * 1000.0, 0.01);
+    EXPECT_NEAR(source.variability().value(), 10.0 / 1024.0 * 1000.0, 0.01);
 }
 
 TEST_F(

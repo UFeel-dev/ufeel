@@ -7,7 +7,10 @@ add_executable(
 
 add_dependencies(run_feature_loading_tests ufeel_wrapper)
 
-target_include_directories(run_feature_loading_tests PRIVATE "${WRAPPER_DIR}/include")
+target_include_directories(run_feature_loading_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../unit/cpp/include"
+    "${WRAPPER_DIR}/include"
+)
 
 target_compile_definitions(run_feature_loading_tests PRIVATE
     UFEEL_TEST_WRAPPER_PATH="$<TARGET_FILE:ufeel_wrapper>"

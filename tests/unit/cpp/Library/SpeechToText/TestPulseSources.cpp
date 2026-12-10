@@ -1,10 +1,10 @@
 #include "Library/SpeechToText/TestSupport/PulseServer.hpp"
 #include "Library/TestSupport/ChildProcess.hpp"
+#include "Library/TestSupport/EnvironmentVariable.hpp"
 #include "SpeechToText/PulseSources.hpp"
 
 #include <algorithm>
 #include <chrono>
-#include <cstdlib>
 #include <gtest/gtest.h>
 #include <optional>
 #include <string>
@@ -43,17 +43,8 @@ class PulseSourcesWithoutServerTest : public ::testing::Test
 {
 protected:
 
-    void SetUp() override
-    {
-        ::setenv("PULSE_SERVER", (directory_.path() / "missing").c_str(), 1);
-    }
-
-    void TearDown() override
-    {
-        ::unsetenv("PULSE_SERVER");
-    }
-
     SocketDirectory directory_;
+    EnvironmentVariable pulseServer_{"PULSE_SERVER", (directory_.path() / "missing").string()};
 };
 
 } // namespace
@@ -65,14 +56,14 @@ TEST_F(
     const auto sources = readPulseSources();
 
     ASSERT_TRUE(sources.has_value());
-    EXPECT_EQ(sources->defaultSource, "mic");
-    const auto microphone = findSource(*sources, "mic");
+    EXPECT_EQ(sources.value().defaultSource, "mic");
+    const auto microphone = findSource(sources.value(), "mic");
     ASSERT_TRUE(microphone.has_value());
-    EXPECT_FALSE(microphone->isMonitor);
-    EXPECT_FALSE(microphone->description.empty());
-    const auto monitor = findSource(*sources, "out.monitor");
+    EXPECT_FALSE(microphone.value().isMonitor);
+    EXPECT_FALSE(microphone.value().description.empty());
+    const auto monitor = findSource(sources.value(), "out.monitor");
     ASSERT_TRUE(monitor.has_value());
-    EXPECT_TRUE(monitor->isMonitor);
+    EXPECT_TRUE(monitor.value().isMonitor);
 }
 
 TEST_F(

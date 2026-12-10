@@ -288,7 +288,11 @@ auto loadAstronaut() -> LoadedImage
     return loaded;
 }
 
-int32_t previewStatus = -1;
+auto previewStatus() -> int32_t&
+{
+    static int32_t status = -1;
+    return status;
+}
 
 } // namespace
 
@@ -332,13 +336,13 @@ TEST(
     EXPECT_EQ(emotions->status, UFEEL_EMOTIONS_STATUS_VALID);
     ufeel_free_emotions_result(emotions);
 
-    previewStatus = -1;
+    previewStatus() = -1;
     ufeel_get_emotions_result_from_frame(
         processor, &loaded.frame, [](UFeelEmotionsResult* result) -> void {
-            previewStatus = result->status;
+            previewStatus() = result->status;
         }
     );
-    EXPECT_EQ(previewStatus, UFEEL_EMOTIONS_STATUS_VALID);
+    EXPECT_EQ(previewStatus(), UFEEL_EMOTIONS_STATUS_VALID);
 
     EXPECT_EQ(
         ufeel_update_eye_tracking_from_frame(processor, &loaded.frame), UFEEL_STATUS_NO_EYE_TRACKING
@@ -348,13 +352,13 @@ TEST(
     EXPECT_EQ(eyeTracking->status, UFEEL_EYE_TRACKING_STATUS_NOT_CALIBRATED);
     ufeel_free_eye_tracking_result(eyeTracking);
 
-    previewStatus = -1;
+    previewStatus() = -1;
     ufeel_get_eye_tracking_result_from_frame(
         processor, &loaded.frame, [](UFeelEyeTrackingResult* result) -> void {
-            previewStatus = result->status;
+            previewStatus() = result->status;
         }
     );
-    EXPECT_EQ(previewStatus, UFEEL_EYE_TRACKING_STATUS_NOT_CALIBRATED);
+    EXPECT_EQ(previewStatus(), UFEEL_EYE_TRACKING_STATUS_NOT_CALIBRATED);
 
     UFeelFrame* frame = ufeel_get_frame(processor);
     ASSERT_NE(frame, nullptr);
