@@ -19,7 +19,7 @@ Automated tests use GoogleTest, and xUnit for the C# adapter. On Linux, run them
 
 Tests labelled `hardware` (the e2e tests) use the real camera, microphone and the fixed heart-rate ports `8000` and `9999`. Run them manually with `./build.sh test-e2e` or `ctest -L hardware`.
 
-Every other test must pass without devices or network. Build `DataProcessor` with `DataProcessorDevices` to replace each device:
+Every other test must pass without devices or network. The library, integration and feature-loading test programs point `DBUS_SYSTEM_BUS_ADDRESS` and `PULSE_SERVER` at missing sockets ([NoSystemServices.cpp](../tests/unit/cpp/support/NoSystemServices.cpp)), so the default heart-rate and microphone sources never reach the services of the machine. Build `DataProcessor` with `DataProcessorDevices` to replace each device:
 
 | Device | Test replacement |
 | --- | --- |
