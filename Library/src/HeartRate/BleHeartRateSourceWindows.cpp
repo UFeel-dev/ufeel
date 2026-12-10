@@ -39,11 +39,6 @@ using winrt::Windows::Devices::Enumeration::DeviceInformation;
 
 using Clock = std::chrono::steady_clock;
 
-constexpr int kPollMs = 200;
-constexpr auto kRetryWait = std::chrono::seconds(5);
-constexpr auto kMaxConnectWait = std::chrono::seconds(30);
-constexpr auto kSilenceLimit = std::chrono::seconds(10);
-
 struct HeartRateDevice
 {
     BluetoothLEDevice device{nullptr};
@@ -59,13 +54,13 @@ struct Subscription
 };
 
 void waitForAny(
-    const std::stop_token& stop, Clock::duration duration
+    const std::stop_token& stop, Clock::duration duration, std::chrono::milliseconds poll
 )
 {
     const auto end = Clock::now() + duration;
     while (!stop.stop_requested() && Clock::now() < end)
     {
-        std::this_thread::sleep_for(std::chrono::milliseconds(kPollMs));
+        std::this_thread::sleep_for(poll);
     }
 }
 
@@ -150,8 +145,11 @@ auto setNotifications(
 
 } // namespace
 
-BleHeartRateSource::BleHeartRateSource()
-    : worker_([this](const std::stop_token& stop) -> void { run(stop); })
+BleHeartRateSource::BleHeartRateSource(
+    BleTimings timings
+)
+    : timings_(timings)
+    , worker_([this](const std::stop_token& stop) -> void { run(stop); })
 {
 }
 
@@ -202,7 +200,7 @@ void BleHeartRateSource::run(
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
 
     std::string lastFailure;
-    auto connectWait = Clock::duration(kRetryWait);
+    auto connectWait = Clock::duration(timings_.retryWait);
     while (!stop.stop_requested())
     {
         std::string failure;
@@ -230,13 +228,13 @@ void BleHeartRateSource::run(
                 logMessage(LogLevel::Info, "Bluetooth heart rate unavailable: ", failure);
                 lastFailure = failure;
             }
-            waitForAny(stop, kRetryWait);
+            waitForAny(stop, timings_.retryWait, timings_.poll);
             continue;
         }
 
         if (!device)
         {
-            waitForAny(stop, kRetryWait);
+            waitForAny(stop, timings_.retryWait, timings_.poll);
             continue;
         }
 
@@ -283,16 +281,16 @@ void BleHeartRateSource::run(
         {
             logMessage(LogLevel::Info, "Bluetooth heart rate connected: ", device->name);
             lastFailure.clear();
-            connectWait = kRetryWait;
+            connectWait = timings_.retryWait;
             {
                 const std::scoped_lock lock(subscription->mutex);
                 subscription->lastValue = Clock::now();
             }
             while (!stop.stop_requested())
             {
-                std::this_thread::sleep_for(std::chrono::milliseconds(kPollMs));
+                std::this_thread::sleep_for(timings_.poll);
                 const std::scoped_lock lock(subscription->mutex);
-                if (Clock::now() - subscription->lastValue >= kSilenceLimit)
+                if (Clock::now() - subscription->lastValue >= timings_.silenceLimit)
                 {
                     break;
                 }
@@ -330,8 +328,8 @@ void BleHeartRateSource::run(
 
         if (!failure.empty())
         {
-            waitForAny(stop, connectWait);
-            connectWait = std::min<Clock::duration>(connectWait * 2, kMaxConnectWait);
+            waitForAny(stop, connectWait, timings_.poll);
+            connectWait = std::min<Clock::duration>(connectWait * 2, timings_.maxConnectWait);
         }
         else if (!stop.stop_requested())
         {
