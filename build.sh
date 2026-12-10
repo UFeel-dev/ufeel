@@ -81,7 +81,8 @@ Commands:
   coverage                Run the native tests of "test" and report their coverage
   format                  Format C++ files
   check-format            Report unformatted C++ files without changing them
-  lint                    Run clang-tidy and check-format (lint --fix applies both fixes)
+  lint                    Run clang-tidy on the sources and tests, then check-format
+                          (lint --no-tests skips the tests, lint --fix applies both fixes)
   fix                     Same as lint --fix
   include-fix             Run include-what-you-use fixes
   deps                    Run build-deps.sh: build the dependencies into .cache/deps (done automatically)
@@ -766,14 +767,14 @@ check_format()
 
 static_analysis()
 {
-    local include_tests=false
+    local include_tests=true
     local apply_fixes=false
     local -a targets=()
     local target
 
     for target in "$@"; do
         case "$target" in
-            --tests) include_tests=true ;;
+            --no-tests) include_tests=false ;;
             --fix) apply_fixes=true ;;
             *) targets+=("$target") ;;
         esac
@@ -782,7 +783,11 @@ static_analysis()
     local directory
     if "$include_tests"; then
         directory="$BUILD_ROOT/tests"
-        is_configured "$directory" || configure_test_build "$directory"
+        if is_configured "$directory"; then
+            run cmake --build "$directory" --target build.ninja
+        else
+            configure_test_build "$directory"
+        fi
     else
         directory="$(build_dir Release)"
     fi
@@ -815,7 +820,7 @@ lint()
     for argument in "$@"; do
         case "$argument" in
             --fix) apply_fixes=true ;;
-            --tests) ;;
+            --no-tests) ;;
             *)
                 has_targets=true
                 [[ -f "$argument" ]] && format_targets+=("$argument")
