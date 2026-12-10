@@ -169,12 +169,13 @@ TEST(
 }
 
 TEST_F(
-    BleHeartRateSourceTest, KeepsLookingWhileBluezHasNoAdapter
+    BleHeartRateSourceTest, ReportsAMissingAdapterOnceAndKeepsLooking
 )
 {
     const BleHeartRateSource source(kFastTimings);
 
     ASSERT_TRUE(waitUntil([this] -> bool { return bluez_->calls("GetManagedObjects") >= 3; }));
+    EXPECT_EQ(log_.count("Bluetooth heart rate unavailable: no adapter"), 1);
     EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
 }
 

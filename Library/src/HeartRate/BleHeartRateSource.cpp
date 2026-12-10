@@ -459,13 +459,13 @@ void BleHeartRateSource::run(
         const auto objects = findObjects(bus.get(), timings_, stop, failure);
         if (!objects || objects->adapter.empty())
         {
+            if (failure.empty())
+            {
+                failure = "no adapter";
+            }
             if (failure != lastFailure)
             {
-                logMessage(
-                    LogLevel::Info,
-                    "Bluetooth heart rate unavailable: ",
-                    failure.empty() ? "no adapter" : failure
-                );
+                logMessage(LogLevel::Info, "Bluetooth heart rate unavailable: ", failure);
                 lastFailure = failure;
             }
             waitForAny(stop, timings_.retryWait, timings_.poll);
