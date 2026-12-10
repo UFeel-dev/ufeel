@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <ios>
 #include <istream>
 #include <ostream>
 #include <string>
@@ -91,4 +92,31 @@ TEST_F(
 {
     EXPECT_FALSE(readProfileFile(path(), [](std::istream&) -> bool { return true; }));
     EXPECT_FALSE(write(path() / "inside-a-missing-directory.txt", "valid"));
+}
+
+TEST_F(
+    ProfileFileTest, KeepsThePreviousProfileWhenWritingFails
+)
+{
+    ASSERT_TRUE(write(path(), "valid-first"));
+
+    EXPECT_FALSE(writeProfileFile(path(), [](std::ostream& output) -> void {
+        output.setstate(std::ios::failbit);
+    }));
+
+    EXPECT_EQ(read(path()), "valid-first");
+    EXPECT_FALSE(std::filesystem::exists(profileTemporaryPath(path())));
+}
+
+TEST_F(
+    ProfileFileTest, KeepsThePreviousProfileWhenTheBackupCannotBeReplaced
+)
+{
+    ASSERT_TRUE(write(path(), "valid-first"));
+    std::filesystem::create_directories(profileBackupPath(path()) / "occupied");
+
+    EXPECT_FALSE(write(path(), "valid-second"));
+
+    EXPECT_EQ(read(path()), "valid-first");
+    EXPECT_FALSE(std::filesystem::exists(profileTemporaryPath(path())));
 }
