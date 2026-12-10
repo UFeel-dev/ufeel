@@ -35,6 +35,8 @@ readonly CPP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/cpp"
 readonly CSHARP_TESTS_PROJECT="${ROOT_DIR}/tests/unit/csharp/UFeel.Core.Tests"
 readonly GENERATOR="Ninja"
 readonly FEATURES=(emotions eye-tracking speech-to-text heart-rate)
+readonly COVERAGE_LINE_TARGET=90
+readonly COVERAGE_BRANCH_TARGET=80
 
 configuration="Release"
 clean=false
@@ -653,13 +655,37 @@ run_native_tests_with_coverage()
         tests/unit/cpp/Adapters/cpp/run_cpp_adapter_unit_tests; do
         objects+=("-object=$(coverage_binary "$directory" "$test")")
     done
-    run "$cov" report "$(coverage_binary "$directory" tests/unit/cpp/Library/run_library_unit_tests)" \
-        "${objects[@]}" \
-        -object="$directory/$DETECTION_LIBRARY" \
-        -object="$directory/$WRAPPER_BUILD_DIR/$WRAPPER_LIBRARY" \
-        -instr-profile="$directory/coverage.profdata" \
+    local -a report=(
+        "$cov" report "$(coverage_binary "$directory" tests/unit/cpp/Library/run_library_unit_tests)"
+        "${objects[@]}"
+        -object="$directory/$DETECTION_LIBRARY"
+        -object="$directory/$WRAPPER_BUILD_DIR/$WRAPPER_LIBRARY"
+        -instr-profile="$directory/coverage.profdata"
         -ignore-filename-regex='([/\\](tests|_deps|\.cache|usr)[/\\]|googletest|3rdparty[/\\]|Microsoft Visual Studio|Windows Kits)'
+    )
+    run "${report[@]}"
+    "${report[@]}" -use-color=false >"$directory/coverage-report.txt"
+    report_coverage_targets "$directory"
     configuration="$old_configuration"
+}
+
+report_coverage_targets()
+{
+    local directory="$1"
+    awk -v lineTarget="$COVERAGE_LINE_TARGET" -v branchTarget="$COVERAGE_BRANCH_TARGET" '
+        $1 == "TOTAL" {
+            lines = $10 + 0
+            branches = $13 + 0
+            printf "line %.2f %d\nbranch %.2f %d\n", lines, lineTarget, branches, branchTarget \
+                > summary
+            printf "\nCoverage: lines %.2f%% (target %d%%), branches %.2f%% (target %d%%)\n",
+                lines, lineTarget, branches, branchTarget
+            if (lines < lineTarget)
+                printf "warning: line coverage is below the %d%% target\n", lineTarget
+            if (branches < branchTarget)
+                printf "warning: branch coverage is below the %d%% target\n", branchTarget
+        }
+    ' summary="$directory/coverage-summary.txt" "$directory/coverage-report.txt"
 }
 
 test_feature_matrix()
