@@ -28,7 +28,7 @@ UFeel: native C++ library (emotion recognition, eye tracking, speech to text, he
 
 - Process, coding standards, commit format: [CONTRIBUTING.md](CONTRIBUTING.md)
 - PR template: [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md)
-- Reviewers: [CODEOWNERS.md](CODEOWNERS.md)
+- Reviewers: [.github/CODEOWNERS](.github/CODEOWNERS)
 - Releases and tags: [VERSIONING.md](VERSIONING.md)
 
 ## Policies
