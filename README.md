@@ -12,6 +12,14 @@
 
 The **UFeel native library** provides emotion recognition, eye tracking, speech to text and heart rate sensing through a C ABI.
 
+It is meant for games and interactive software that react to the player. They read the results each frame through the C# or C++ adapter, or from any language with a C FFI. The [Unity package](https://github.com/UFeel-dev/ufeel-unity) and the [Godot addon](https://github.com/UFeel-dev/ufeel-godot) build on the C# adapter. The [Unity](https://github.com/UFeel-dev/ufeel-unity-game-hub) and [Godot](https://github.com/UFeel-dev/ufeel-godot-game-hub) game hubs are playable demos of every feature, and `./build.sh test-harness` shows the results live on the camera image.
+
+It does not:
+
+- send camera, microphone or sensor data off the machine (every model runs locally)
+- run on macOS yet ([#79](https://github.com/UFeel-dev/ufeel/pull/79))
+- give medical-grade measurements (see the [Disclaimer](DISCLAIMER.md))
+
 ## Requirements
 
 **Linux with Docker** (recommended): Linux x86-64, Git and Docker >= 20.0. The [Dockerfile](docker/linux/Dockerfile) holds every build tool.
@@ -253,6 +261,10 @@ The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, 
 | Document | Description |
 | --- | --- |
 | [Contributing](CONTRIBUTING.md) | Contribution guidelines |
+| [Governance](GOVERNANCE.md) | Maintainers, decision rules, releases, long-term maintenance |
+| [Roadmap](ROADMAP.md) | Planned work and what is open to contributions |
+| [Contributors](CONTRIBUTORS.md) | Team and external contributors |
+| [Code of conduct](CODE_OF_CONDUCT.md) | Expected behavior |
 | [Disclaimer](DISCLAIMER.md) | Limitations and prohibited use |
 | [Architecture](docs/architecture.md) | Layers, feature flags, adapters, packaging |
 | [Changelog](CHANGELOG.md) | Changes per version |
