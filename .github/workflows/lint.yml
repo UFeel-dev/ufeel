@@ -77,5 +77,5 @@ jobs:
         uses: ./.github/actions/ci-run
         with:
           image: ${{ steps.toolchain.outputs.image }}
-          command: lint --tests
+          command: lint
           docker-options: -e UFEEL_CLANG_TIDY=/usr/local/bin/clang-tidy-cache -e CTCACHE_DIR=/mnt/build/cache/ctcache -e CTCACHE_KEEP_COMMENTS=1

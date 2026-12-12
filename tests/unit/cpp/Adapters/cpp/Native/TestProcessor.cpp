@@ -2,6 +2,8 @@
 #include "DataProcessor.hpp"
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "HeartRate/HeartRateSource.hpp"
+#include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
@@ -611,4 +613,66 @@ TEST(
     EXPECT_FALSE(processor.setSpeechModel("missing"));
     backend->speechModelStatus = DataProcessorStatus::UnsupportedFeature;
     EXPECT_THROW(static_cast<void>(processor.setSpeechModel("models/fr")), ufeel::Error);
+}
+
+TEST(
+    ProcessorTest, MapsEveryLibraryEyeTrackingStatus
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    const std::vector<std::pair<::EyeTrackingStatus, ufeel::EyeTrackingStatus>> statuses{
+        {::EyeTrackingStatus::NotCalibrated, ufeel::EyeTrackingStatus::NotCalibrated},
+        {::EyeTrackingStatus::FaceUnavailable, ufeel::EyeTrackingStatus::FaceUnavailable},
+        {::EyeTrackingStatus::LowQuality, ufeel::EyeTrackingStatus::LowQuality},
+        {::EyeTrackingStatus::Calibrating, ufeel::EyeTrackingStatus::Calibrating},
+        {::EyeTrackingStatus::Valid, ufeel::EyeTrackingStatus::Valid},
+        {::EyeTrackingStatus::Disabled, ufeel::EyeTrackingStatus::Disabled},
+        {::EyeTrackingStatus::FrameUnavailable, ufeel::EyeTrackingStatus::FrameUnavailable},
+    };
+
+    for (const auto& [library, adapter] : statuses)
+    {
+        backend->eyeTracking.status = library;
+        EXPECT_EQ(processor.eyeTracking().status, adapter);
+    }
+}
+
+TEST(
+    ProcessorTest, MapsEveryLibrarySpeechStatus
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    const std::vector<std::pair<::SpeechToTextStatus, ufeel::SpeechToTextStatus>> statuses{
+        {::SpeechToTextStatus::Disabled, ufeel::SpeechToTextStatus::Disabled},
+        {::SpeechToTextStatus::NoSpeech, ufeel::SpeechToTextStatus::NoSpeech},
+        {::SpeechToTextStatus::Valid, ufeel::SpeechToTextStatus::Valid},
+        {static_cast<::SpeechToTextStatus>(200), ufeel::SpeechToTextStatus::InternalError},
+    };
+
+    for (const auto& [library, adapter] : statuses)
+    {
+        backend->speech.status = library;
+        EXPECT_EQ(processor.speechToText().status, adapter);
+    }
+}
+
+TEST(
+    ProcessorTest, MapsEveryLibraryHeartRateStatus
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    const std::vector<std::pair<::HeartRateStatus, ufeel::HeartRateStatus>> statuses{
+        {::HeartRateStatus::JsonParseError, ufeel::HeartRateStatus::JsonParseError},
+        {::HeartRateStatus::JsonParseOutOfRange, ufeel::HeartRateStatus::JsonParseOutOfRange},
+        {::HeartRateStatus::RequestFailed, ufeel::HeartRateStatus::RequestFailed},
+        {::HeartRateStatus::Valid, ufeel::HeartRateStatus::Valid},
+        {::HeartRateStatus::NoData, ufeel::HeartRateStatus::NoData},
+        {static_cast<::HeartRateStatus>(200), ufeel::HeartRateStatus::InternalError},
+    };
+
+    for (const auto& [library, adapter] : statuses)
+    {
+        backend->heartRate.status = library;
+        EXPECT_EQ(processor.heartRate().status, adapter);
+    }
 }

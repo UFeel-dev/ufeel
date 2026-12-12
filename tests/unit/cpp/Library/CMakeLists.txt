@@ -9,6 +9,7 @@ add_executable(
     Utils/TestLog.cpp
     Utils/TestProfileFile.cpp
     Utils/TestUtf8Path.cpp
+    $<$<PLATFORM_ID:Linux>:../support/NoSystemServices.cpp>
 )
 
 if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
@@ -60,6 +61,7 @@ if(UFEEL_ENABLE_SPEECH_TO_TEXT)
         SpeechToText/TestAudioCapture.cpp
         SpeechToText/TestSpeechRecognizer.cpp
         SpeechToText/TestSpeechToTextDetector.cpp
+        $<$<PLATFORM_ID:Linux>:SpeechToText/TestPulseSources.cpp>
     )
 endif()
 
@@ -70,7 +72,9 @@ if(UFEEL_ENABLE_HEART_RATE)
         HeartRate/TestHeartRateSource.cpp
         HeartRate/TestSensorHeartRateSource.cpp
         HeartRate/TestWatchHeartRateSource.cpp
+        $<$<PLATFORM_ID:Linux>:HeartRate/TestBleHeartRateSource.cpp>
     )
+    target_link_libraries(run_library_unit_tests PRIVATE $<$<PLATFORM_ID:Linux>:ufeel_dbus>)
 endif()
 
 target_link_libraries(

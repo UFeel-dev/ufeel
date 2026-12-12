@@ -1,6 +1,10 @@
+#include "ufeel.h"
 #include "ufeel/Model/Status.hpp"
 
+#include <cstddef>
 #include <gtest/gtest.h>
+#include <set>
+#include <string_view>
 
 TEST(
     StatusTest, NamesStatuses
@@ -39,4 +43,24 @@ TEST(
 
     EXPECT_EQ(ufeel::toString(unknown), "Unknown");
     EXPECT_EQ(ufeel::describe(unknown), "An unknown native-library error occurred.");
+}
+
+TEST(
+    StatusTest, NamesAndDescribesEveryStatusDistinctly
+)
+{
+    std::set<std::string_view> names;
+    std::set<std::string_view> descriptions;
+    for (int value = UFEEL_STATUS_OK; value <= UFEEL_STATUS_CAMERA_UNAVAILABLE; ++value)
+    {
+        const auto status = static_cast<ufeel::Status>(value);
+        names.insert(ufeel::toString(status));
+        descriptions.insert(ufeel::describe(status));
+    }
+
+    constexpr auto kStatusCount = static_cast<std::size_t>(UFEEL_STATUS_CAMERA_UNAVAILABLE) + 1;
+    EXPECT_EQ(names.size(), kStatusCount);
+    EXPECT_FALSE(names.contains("Unknown"));
+    EXPECT_EQ(descriptions.size(), kStatusCount);
+    EXPECT_FALSE(descriptions.contains("An unknown native-library error occurred."));
 }

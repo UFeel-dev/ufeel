@@ -23,8 +23,13 @@ RUN apt-get update && \
         libasound2-dev \
         libpulse-dev \
         meson \
+        dbus \
+        pulseaudio \
         && \
     rm -rf /var/lib/apt/lists/*
+
+# ! pulseaudio pulls in the ALSA JACK plugin, which leaks when PortAudio probes it and fails the sanitizer tests.
+RUN rm /etc/alsa/conf.d/50-jack.conf
 
 ARG CMAKE_VERSION=3.31.6
 
@@ -106,5 +111,3 @@ RUN apt-get update && \
         libxrandr-dev \
         && \
     rm -rf /var/lib/apt/lists/*
-
-# TODO: make generated files editable by the host
