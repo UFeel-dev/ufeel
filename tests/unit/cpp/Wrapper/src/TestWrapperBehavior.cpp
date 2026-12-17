@@ -32,6 +32,7 @@ public:
     bool failFrameData = false;
     bool failEmotionPairs = false;
     bool failMicrophones = false;
+    bool failCameras = false;
     bool failSpeechWords = false;
     int32_t failStringAt = -1;
     int32_t stringAllocations = 0;
@@ -66,7 +67,7 @@ public:
         std::size_t count
     ) noexcept -> UFeelCamera* override
     {
-        return new (std::nothrow) UFeelCamera[count]{};
+        return failCameras ? nullptr : new (std::nothrow) UFeelCamera[count]{};
     }
 
     [[nodiscard]] auto allocateSpeechWords(
@@ -1160,6 +1161,49 @@ TEST(
     EXPECT_EQ(ufeel_select_camera(&test.processor, nullptr, 0, 0, 0), UFEEL_STATUS_INVALID_STATE);
     EXPECT_EQ(ufeel_get_cameras_result(nullptr, cameras.get()), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(cameras->count, 0);
+}
+
+TEST(
+    WrapperBehaviorTest, ReportsCameraListAllocationFailures
+)
+{
+    TestProcessor test;
+    std::unique_ptr<UFeelCamerasResult, decltype(&ufeel_free_cameras_result)> cameras(
+        ufeel_create_cameras_result(), &ufeel_free_cameras_result
+    );
+
+    test.allocator.failCameras = true;
+    EXPECT_EQ(
+        ufeel_get_cameras_result(&test.processor, cameras.get()), UFEEL_STATUS_INTERNAL_ERROR
+    );
+    EXPECT_EQ(cameras->count, 0);
+
+    test.allocator.failCameras = false;
+    test.allocator.failStringAt = 1;
+    EXPECT_EQ(
+        ufeel_get_cameras_result(&test.processor, cameras.get()), UFEEL_STATUS_INTERNAL_ERROR
+    );
+    EXPECT_EQ(cameras->count, 0);
+    EXPECT_EQ(cameras->cameras, nullptr);
+}
+
+TEST(
+    WrapperBehaviorTest, ListsNoCamerasAndSelectsYuyv
+)
+{
+    TestProcessor test;
+    test.backend->cameraList.clear();
+    UFeelCamerasResult cameras{};
+
+    EXPECT_EQ(ufeel_get_cameras_result(&test.processor, &cameras), UFEEL_STATUS_OK);
+    EXPECT_EQ(cameras.count, 0);
+    EXPECT_EQ(ufeel_get_cameras_result(&test.processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(
+        ufeel_select_camera(&test.processor, "", 0, 0, UFEEL_CAMERA_FORMAT_YUYV), UFEEL_STATUS_OK
+    );
+    EXPECT_EQ(test.backend->selectedCamera.format, CameraFormat::Yuyv);
+    EXPECT_EQ(ufeel_select_camera(nullptr, "", 0, 0, 0), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_NO_THROW(ufeel_free_cameras_result(nullptr));
 }
 
 TEST(

@@ -263,3 +263,213 @@ TEST(
         ufeel_copy_frame_bgra(processor, destination.data(), 4, 0, 1), UFEEL_STATUS_INVALID_ARGUMENT
     );
 }
+
+namespace
+{
+
+struct LoadedImage
+{
+    cv::Mat image;
+    UFeelFrame frame{};
+};
+
+auto loadAstronaut() -> LoadedImage
+{
+    LoadedImage loaded{
+        .image = cv::imread(std::string(RESOURCES_DIR_PATH) + "/astronaut.png", cv::IMREAD_COLOR)};
+    loaded.frame = {
+        .data = loaded.image.data,
+        .width = loaded.image.cols,
+        .height = loaded.image.rows,
+        .channels = loaded.image.channels(),
+        .stride = static_cast<int32_t>(loaded.image.step),
+        .dataSize = static_cast<uint64_t>(loaded.image.step * loaded.image.rows),
+    };
+    return loaded;
+}
+
+auto previewStatus() -> int32_t&
+{
+    static int32_t status = -1;
+    return status;
+}
+
+} // namespace
+
+TEST(
+    ProcessorApiTest, ExternalSourceHasNoFrameToCaptureOrCameraToSelect
+)
+{
+    const auto source = externalSource();
+    UFeelProcessor* processor = ufeel_create(UFEEL_TEST_MODEL_DIR, nullptr, &source);
+    ASSERT_NE(processor, nullptr);
+
+    EXPECT_EQ(ufeel_update_emotions(processor), UFEEL_STATUS_INVALID_FRAME);
+    EXPECT_EQ(ufeel_update_eye_tracking(processor), UFEEL_STATUS_INVALID_FRAME);
+    EXPECT_EQ(ufeel_get_frame(processor), nullptr);
+    EXPECT_EQ(ufeel_select_camera(processor, nullptr, 0, 0, 0), UFEEL_STATUS_INVALID_STATE);
+    UFeelCamerasResult* cameras = ufeel_create_cameras_result();
+    EXPECT_EQ(ufeel_get_cameras_result(processor, cameras), UFEEL_STATUS_OK);
+    EXPECT_GE(cameras->count, 0);
+    for (const auto& camera : std::span(cameras->cameras, static_cast<std::size_t>(cameras->count)))
+    {
+        EXPECT_EQ(camera.isDefault, 0);
+    }
+
+    ufeel_free_cameras_result(cameras);
+    ufeel_destroy(processor);
+}
+
+TEST(
+    ProcessorApiTest, FeatureCallsReachTheRealDetectors
+)
+{
+    const auto source = externalSource();
+    UFeelProcessor* processor = ufeel_create(UFEEL_TEST_MODEL_DIR, nullptr, &source);
+    ASSERT_NE(processor, nullptr);
+    const auto loaded = loadAstronaut();
+    ASSERT_FALSE(loaded.image.empty());
+
+    EXPECT_EQ(ufeel_update_emotions_from_frame(processor, &loaded.frame), UFEEL_STATUS_OK);
+    UFeelEmotionsResult* emotions = ufeel_create_emotions_result();
+    EXPECT_EQ(ufeel_get_emotions_result(processor, emotions), UFEEL_STATUS_OK);
+    EXPECT_EQ(emotions->status, UFEEL_EMOTIONS_STATUS_VALID);
+    ufeel_free_emotions_result(emotions);
+
+    previewStatus() = -1;
+    ufeel_get_emotions_result_from_frame(
+        processor, &loaded.frame, [](UFeelEmotionsResult* result) -> void {
+            previewStatus() = result->status;
+        }
+    );
+    EXPECT_EQ(previewStatus(), UFEEL_EMOTIONS_STATUS_VALID);
+
+    EXPECT_EQ(
+        ufeel_update_eye_tracking_from_frame(processor, &loaded.frame), UFEEL_STATUS_NO_EYE_TRACKING
+    );
+    UFeelEyeTrackingResult* eyeTracking = ufeel_create_eye_tracking_result();
+    EXPECT_EQ(ufeel_get_eye_tracking_result(processor, eyeTracking), UFEEL_STATUS_NO_EYE_TRACKING);
+    EXPECT_EQ(eyeTracking->status, UFEEL_EYE_TRACKING_STATUS_NOT_CALIBRATED);
+    ufeel_free_eye_tracking_result(eyeTracking);
+
+    previewStatus() = -1;
+    ufeel_get_eye_tracking_result_from_frame(
+        processor, &loaded.frame, [](UFeelEyeTrackingResult* result) -> void {
+            previewStatus() = result->status;
+        }
+    );
+    EXPECT_EQ(previewStatus(), UFEEL_EYE_TRACKING_STATUS_NOT_CALIBRATED);
+
+    UFeelFrame* frame = ufeel_get_frame(processor);
+    ASSERT_NE(frame, nullptr);
+    EXPECT_EQ(frame->width, loaded.image.cols);
+    EXPECT_EQ(frame->height, loaded.image.rows);
+    ufeel_free_frame(frame);
+
+    EXPECT_EQ(ufeel_update_heart_rate(processor), UFEEL_STATUS_NO_HEARTRATE);
+    UFeelHeartRateResult* heartRate = ufeel_create_heart_rate_result();
+    EXPECT_EQ(ufeel_get_heart_rate_result(processor, heartRate), UFEEL_STATUS_NO_HEARTRATE);
+    EXPECT_EQ(heartRate->status, UFEEL_HEARTRATE_STATUS_NO_DATA);
+    ufeel_free_heart_rate_result(heartRate);
+    float variability = -1.0F;
+    EXPECT_EQ(ufeel_get_heart_rate_variability(processor, &variability), UFEEL_STATUS_NO_HEARTRATE);
+    EXPECT_EQ(ufeel_set_heart_rate_pairing_code(processor, "1234"), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_set_heart_rate_pairing_code(processor, "12:34"), UFEEL_STATUS_INVALID_ARGUMENT);
+
+    ufeel_destroy(processor);
+}
+
+TEST(
+    ProcessorApiTest, CalibrationCallsReachTheRealDetectors
+)
+{
+    const auto source = externalSource();
+    UFeelProcessor* processor = ufeel_create(UFEEL_TEST_MODEL_DIR, nullptr, &source);
+    ASSERT_NE(processor, nullptr);
+    const std::string missingProfile = "missing-directory/profile.txt";
+
+    EXPECT_EQ(ufeel_begin_eye_tracking_calibration(processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_set_eye_tracking_calibration_target(processor, 0.5F, 0.5F), UFEEL_STATUS_OK);
+    UFeelEyeTrackingCalibrationProgress eyeProgress{};
+    EXPECT_EQ(
+        ufeel_get_eye_tracking_calibration_progress(processor, &eyeProgress), UFEEL_STATUS_OK
+    );
+    EXPECT_EQ(eyeProgress.targetCount, 1);
+    EXPECT_EQ(
+        ufeel_finish_eye_tracking_calibration(processor),
+        UFEEL_STATUS_EYE_TRACKING_CALIBRATION_FAILED
+    );
+    UFeelEyeTrackingCalibrationDiagnostics eyeDiagnostics{};
+    EXPECT_EQ(
+        ufeel_get_eye_tracking_calibration_diagnostics(processor, &eyeDiagnostics), UFEEL_STATUS_OK
+    );
+    EXPECT_NE(eyeDiagnostics.failureReason, 0);
+    EXPECT_EQ(ufeel_cancel_eye_tracking_calibration(processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_set_eye_tracking_head_weight(processor, 0.5F), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_correct_eye_tracking_drift(processor, 0.5F, 0.5F), UFEEL_STATUS_INVALID_STATE);
+    EXPECT_EQ(ufeel_reset_eye_tracking_drift_correction(processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(
+        ufeel_save_eye_tracking_calibration_profile(processor, missingProfile.c_str()),
+        UFEEL_STATUS_EYE_TRACKING_PROFILE_FAILED
+    );
+    EXPECT_EQ(
+        ufeel_load_eye_tracking_calibration_profile(processor, missingProfile.c_str()),
+        UFEEL_STATUS_EYE_TRACKING_PROFILE_FAILED
+    );
+
+    EXPECT_EQ(ufeel_begin_emotion_calibration(processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_set_emotion_calibration_target(processor, "Happy"), UFEEL_STATUS_OK);
+    UFeelEmotionCalibrationProgress emotionProgress{};
+    EXPECT_EQ(ufeel_get_emotion_calibration_progress(processor, &emotionProgress), UFEEL_STATUS_OK);
+    EXPECT_GT(emotionProgress.targetCount, 0);
+    EXPECT_EQ(ufeel_finish_emotion_calibration(processor), UFEEL_STATUS_EMOTION_CALIBRATION_FAILED);
+    UFeelEmotionCalibrationDiagnostics emotionDiagnostics{};
+    EXPECT_EQ(
+        ufeel_get_emotion_calibration_diagnostics(processor, &emotionDiagnostics), UFEEL_STATUS_OK
+    );
+    EXPECT_NE(emotionDiagnostics.failureReason, 0);
+    EXPECT_EQ(ufeel_cancel_emotion_calibration(processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_clear_emotion_calibration(processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(
+        ufeel_save_emotion_calibration_profile(processor, missingProfile.c_str()),
+        UFEEL_STATUS_EMOTION_PROFILE_FAILED
+    );
+    EXPECT_EQ(
+        ufeel_load_emotion_calibration_profile(processor, missingProfile.c_str()),
+        UFEEL_STATUS_EMOTION_PROFILE_FAILED
+    );
+
+    ufeel_destroy(processor);
+}
+
+TEST(
+    ProcessorApiTest, SpeechCallsReachTheRealRecognizer
+)
+{
+    const auto source = externalSource();
+    UFeelProcessor* processor =
+        ufeel_create(UFEEL_TEST_MODEL_DIR, UFEEL_TEST_SPEECH_MODEL_DIR, &source);
+    ASSERT_NE(processor, nullptr);
+
+    const UFeelSpeechEndpointer endpointer{
+        .mode = UFEEL_SPEECH_ENDPOINTER_SHORT,
+        .startMaxSeconds = 5.0F,
+        .endSilenceSeconds = 0.5F,
+        .maxSeconds = 20.0F,
+    };
+    EXPECT_EQ(ufeel_set_speech_endpointer(processor, &endpointer), UFEEL_STATUS_OK);
+    UFeelSpeechUtterance* utterance = ufeel_create_speech_utterance();
+    EXPECT_EQ(ufeel_poll_speech_utterance(processor, utterance), UFEEL_STATUS_NO_SPEECH);
+    ufeel_free_speech_utterance(utterance);
+    int32_t known = 0;
+    EXPECT_EQ(ufeel_is_speech_word_known(processor, "light", &known), UFEEL_STATUS_OK);
+    EXPECT_EQ(known, 1);
+    EXPECT_EQ(ufeel_is_speech_word_known(processor, "qxzvwk", &known), UFEEL_STATUS_OK);
+    EXPECT_EQ(known, 0);
+    UFeelSpeechToTextResult* speech = ufeel_create_speech_to_text_result();
+    EXPECT_EQ(ufeel_get_speech_to_text_result(processor, speech), UFEEL_STATUS_NO_SPEECH);
+    EXPECT_EQ(speech->status, UFEEL_SPEECH_STATUS_DISABLED);
+    ufeel_free_speech_to_text_result(speech);
+
+    ufeel_destroy(processor);
+}

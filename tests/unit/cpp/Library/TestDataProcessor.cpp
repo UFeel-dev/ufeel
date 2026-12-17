@@ -10,16 +10,20 @@
 #include "Library/TestSupport/Fixtures.hpp"
 #include "SpeechToText/AudioCapture.hpp"
 #include "SpeechToText/AudioSource.hpp"
+#include "SpeechToText/SpeechTypes.hpp"
 #include "SpeechToText/TestDoubles.hpp"
 #include "Utils/CameraList.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <gtest/gtest.h>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -397,4 +401,106 @@ TEST(
     EXPECT_EQ(processor.selectMicrophone("USB"), DataProcessorStatus::InvalidArgument);
     EXPECT_EQ(processor.updateMicrophonesChanged(), DataProcessorStatus::Ok);
     EXPECT_FALSE(processor.getMicrophonesChanged());
+}
+
+TEST(
+    DataProcessorTest, ValidatesTheSpeechEndpointer
+)
+{
+    auto processor = createProcessor();
+
+    EXPECT_EQ(processor.setSpeechEndpointer({}), DataProcessorStatus::Ok);
+    for (const SpeechEndpointer& invalid : {
+             SpeechEndpointer{.mode = -1},
+             SpeechEndpointer{.mode = 4},
+             SpeechEndpointer{.startMaxSeconds = 0.0F},
+             SpeechEndpointer{.endSilenceSeconds = -1.0F},
+             SpeechEndpointer{.maxSeconds = std::numeric_limits<float>::quiet_NaN()},
+         })
+    {
+        EXPECT_EQ(processor.setSpeechEndpointer(invalid), DataProcessorStatus::InvalidArgument);
+    }
+}
+
+TEST(
+    DataProcessorTest, PollsUtterancesAndLooksUpWords
+)
+{
+    speech_to_text_test::VoskFake::reset();
+    auto processor = createProcessor();
+    std::optional<SpeechUtterance> utterance = SpeechUtterance{};
+    bool known = false;
+
+    EXPECT_EQ(processor.pollSpeechUtterance(utterance), DataProcessorStatus::Ok);
+    EXPECT_FALSE(utterance.has_value());
+    EXPECT_EQ(processor.isSpeechWordKnown("hello", known), DataProcessorStatus::Ok);
+    EXPECT_TRUE(known);
+    EXPECT_EQ(processor.isSpeechWordKnown("", known), DataProcessorStatus::Ok);
+    EXPECT_FALSE(known);
+}
+
+TEST(
+    DataProcessorTest, SpeechOperationsNeedASpeechModel
+)
+{
+    DataProcessor processor(DATA_PROCESSOR_MODEL_DIR_PATH, "", makeDevices());
+    std::optional<SpeechUtterance> utterance = SpeechUtterance{};
+    bool known = true;
+
+    EXPECT_FALSE(processor.isSupported(Speech));
+    EXPECT_EQ(processor.setSpeechEndpointer({}), DataProcessorStatus::UnsupportedFeature);
+    EXPECT_EQ(processor.pollSpeechUtterance(utterance), DataProcessorStatus::UnsupportedFeature);
+    EXPECT_FALSE(utterance.has_value());
+    EXPECT_EQ(processor.isSpeechWordKnown("hello", known), DataProcessorStatus::UnsupportedFeature);
+    EXPECT_FALSE(known);
+    EXPECT_EQ(processor.setSpeechVocabulary({"hello"}), DataProcessorStatus::UnsupportedFeature);
+    EXPECT_EQ(processor.setSpeechModel("model"), DataProcessorStatus::UnsupportedFeature);
+    EXPECT_EQ(
+        processor.setSpeechClearDelay(std::chrono::milliseconds(1)),
+        DataProcessorStatus::UnsupportedFeature
+    );
+    EXPECT_EQ(processor.updateSpeechToText(), DataProcessorStatus::UnsupportedFeature);
+    EXPECT_EQ(processor.updateMicrophones(), DataProcessorStatus::UnsupportedFeature);
+    EXPECT_EQ(processor.selectMicrophone(""), DataProcessorStatus::UnsupportedFeature);
+    EXPECT_EQ(processor.updateMicrophonesChanged(), DataProcessorStatus::UnsupportedFeature);
+}
+
+TEST(
+    DataProcessorTest, ValidatesTheHeartRatePairingCode
+)
+{
+    auto processor = createProcessor();
+
+    EXPECT_EQ(processor.setHeartRatePairingCode("1234"), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.setHeartRatePairingCode(""), DataProcessorStatus::Ok);
+    EXPECT_EQ(
+        processor.setHeartRatePairingCode("12345678901234567"), DataProcessorStatus::InvalidArgument
+    );
+    EXPECT_EQ(processor.setHeartRatePairingCode("12:34"), DataProcessorStatus::InvalidArgument);
+}
+
+TEST(
+    DataProcessorTest, ReportsTheVariabilityOfTheHeartRateSource
+)
+{
+    auto devices = makeDevices();
+    devices.heartRateSources.clear();
+    devices.heartRateSources.push_back(std::make_unique<HeartRateSourceFake>(kHeartRate, 31.5));
+    const auto processor = createProcessor(std::move(devices));
+
+    EXPECT_EQ(processor.getHeartRateVariability(), 31.5);
+}
+
+TEST(
+    DataProcessorTest, KeepsTrackingAfterAHeadWeightChange
+)
+{
+    auto processor = createProcessor();
+    const cv::Mat frame(480, 640, CV_8UC3, cv::Scalar(0, 0, 0));
+
+    processor.setEyeTrackingHeadWeight(0.25F);
+    processor.setEyeTrackingHeadWeight(std::numeric_limits<float>::infinity());
+
+    EXPECT_EQ(processor.updateFromFrame(EyeTracking, frame), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getEyeTracking().status, EyeTrackingStatus::FaceUnavailable);
 }

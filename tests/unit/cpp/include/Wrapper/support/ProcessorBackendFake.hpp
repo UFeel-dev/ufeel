@@ -14,12 +14,14 @@
 #include "opencv2/core/mat.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <deque>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -30,6 +32,8 @@ public:
     std::uint32_t unsupportedFeatures = None;
     DataProcessorStatus updateStatus = DataProcessorStatus::Ok;
     DataProcessorStatus updateFrameStatus = DataProcessorStatus::Ok;
+    std::chrono::milliseconds updateFrameDelay{0};
+    std::atomic<int> updateFrameCalls = 0;
     DataProcessorStatus setFrameStatus = DataProcessorStatus::Ok;
     DataProcessorStatus emotionStatus = DataProcessorStatus::Ok;
     DataProcessorStatus eyeTrackingStatus = DataProcessorStatus::Ok;
@@ -276,6 +280,8 @@ public:
 
     auto updateFrame() -> DataProcessorStatus override
     {
+        ++updateFrameCalls;
+        std::this_thread::sleep_for(updateFrameDelay);
         return updateFrameStatus;
     }
 

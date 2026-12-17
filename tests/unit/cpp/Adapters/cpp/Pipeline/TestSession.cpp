@@ -360,3 +360,19 @@ TEST(
     }));
     EXPECT_EQ(session.execute([](ufeel::Processor&) -> int { return 1; }).get(), 1);
 }
+
+TEST(
+    SessionTest, ListsAndSelectsCamerasOnTheSessionThread
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    ufeel::Session session(std::move(processor));
+    session.start();
+
+    EXPECT_EQ(session.cameras().get().size(), 2U);
+    EXPECT_TRUE(session.selectCamera({.id = "/dev/video2", .width = 640, .height = 480}).get());
+    EXPECT_EQ(backend->selectedCamera.path, "/dev/video2");
+    EXPECT_EQ(backend->selectedCamera.width, 640);
+    backend->selectCameraStatus = DataProcessorStatus::InvalidArgument;
+    EXPECT_FALSE(session.selectCamera({.id = "unplugged"}).get());
+}

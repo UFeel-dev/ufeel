@@ -64,3 +64,32 @@ jobs:
         with:
           image: ${{ steps.toolchain.outputs.image }}
           command: test-csharp
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up the toolchain
+        id: toolchain
+        uses: ./.github/actions/toolchain
+
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
+        with:
+          ccache-key: ccache-coverage
+
+      - name: Measure the coverage
+        uses: ./.github/actions/ci-run
+        with:
+          image: ${{ steps.toolchain.outputs.image }}
+          command: coverage
+
+      - name: Report the coverage
+        run: bash .github/scripts/report-coverage.sh build/coverage/coverage-summary.txt

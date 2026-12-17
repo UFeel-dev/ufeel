@@ -13,19 +13,21 @@ Automated tests use GoogleTest, and xUnit for the C# adapter. On Linux, run them
 | Feature matrix | `./build.sh test-feature-matrix` | `package/matrix` | Builds, packages and runs the hardware-free tests for every feature combination. Runs nightly. |
 | Sanitizers | `./build.sh test-sanitizers` | `build/sanitizers` | The tests of `test` in a Debug build with AddressSanitizer, LeakSanitizer and UBSan. Leaks inside third-party libraries go in [lsan.supp](../tests/sanitizers/lsan.supp). Runs nightly. |
 | All | `./build.sh test` | | Every test except the `hardware` group. Runs in CI on Linux and Windows. |
-| Coverage | `./build.sh coverage` | `build/coverage` | The tests of `test` in a Debug build with a coverage report. |
+| Coverage | `./build.sh coverage` | `build/coverage` | The tests of `test` in a Debug build with a coverage report. Warns below 90% of lines or 80% of branches. The `Coverage` CI job shows the same warning on pull requests without failing them. |
 
 ## Hardware
 
 Tests labelled `hardware` (the e2e tests) use the real camera, microphone and the fixed heart-rate ports `8000` and `9999`. Run them manually with `./build.sh test-e2e` or `ctest -L hardware`.
 
-Every other test must pass without devices or network. Build `DataProcessor` with `DataProcessorDevices` to replace each device:
+Every other test must pass without devices or network. On Linux, the library, integration and feature-loading test programs point `DBUS_SYSTEM_BUS_ADDRESS` and `PULSE_SERVER` at missing sockets ([NoSystemServices.cpp](../tests/unit/cpp/support/NoSystemServices.cpp)), so the default heart-rate and microphone sources never reach the services of the machine. Build `DataProcessor` with `DataProcessorDevices` to replace each device:
 
 | Device | Test replacement |
 | --- | --- |
 | Camera | `frameReader`, for example `frameSequence()` from [Fixtures.hpp](../tests/unit/cpp/include/Library/TestSupport/Fixtures.hpp), or a `frameSource` of kind `VideoFile` or `External` |
 | Microphone | `audioSource`, for example [WavAudioSource](../tests/unit/cpp/include/Library/SpeechToText/TestSupport/WavAudioSource.hpp) |
 | Heart rate | `heartRateSources`, for example [HeartRateSourceFake](../tests/unit/cpp/include/Library/HeartRate/TestSupport/HeartRateSourceFake.hpp), or real sources on ephemeral ports (`WatchHeartRateSource(0)`, [LocalHttpServer](../tests/unit/cpp/include/Library/HeartRate/TestSupport/LocalHttpServer.hpp)) |
+| Bluetooth heart rate | [FakeBluez](../tests/unit/cpp/include/Library/HeartRate/TestSupport/FakeBluez.hpp) on a [PrivateDbusBus](../tests/unit/cpp/include/Library/TestSupport/PrivateDbusBus.hpp) (needs `dbus-daemon`), with short `BleTimings` |
+| PulseAudio device list | [PulseServer](../tests/unit/cpp/include/Library/SpeechToText/TestSupport/PulseServer.hpp), a `pulseaudio` with a null source and sink |
 | Face landmarks | [SimulatedFace](../tests/unit/cpp/include/Library/EyeTracking/TestSupport/SimulatedFace.hpp), a 3D head and eyes looking at a screen, for `EyeTrackingDetector` |
 | Clock | Pass a time point to `LatestReading`, `SpeechToTextDetector::process`, `EyeTrackingDetector::process`, `EmotionDetector::process` and both detectors' `setCalibrationTarget` instead of sleeping |
 

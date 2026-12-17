@@ -9,6 +9,9 @@
 #include "ufeel/Text/Text.hpp"
 
 #include <gtest/gtest.h>
+#include <set>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace
@@ -244,5 +247,125 @@ TEST(
     EXPECT_EQ(
         ufeel::text::emotionCalibrationHint(ufeel::Emotion::Sad),
         "Sad was hard to tell apart: recalibrate with a clearer expression"
+    );
+}
+
+TEST(
+    TextTest, DescribesEveryUnavailableStatus
+)
+{
+    using ufeel::EmotionStatus;
+    using ufeel::EyeTrackingStatus;
+    using ufeel::HeartRateStatus;
+    using ufeel::SpeechToTextStatus;
+
+    EXPECT_EQ(
+        ufeel::text::emotions({.status = EmotionStatus::FrameUnavailable, .scores = {}}),
+        "Camera frame unavailable"
+    );
+    EXPECT_EQ(
+        ufeel::text::emotions({.status = EmotionStatus::UnsupportedFeature, .scores = {}}),
+        "Emotion detection is not built in"
+    );
+    EXPECT_EQ(
+        ufeel::text::emotions({.status = EmotionStatus::InvalidProcessor, .scores = {}}),
+        "Emotion data unavailable"
+    );
+    EXPECT_EQ(ufeel::text::emotions({.status = EmotionStatus::Valid, .scores = {}}), "No data");
+
+    EXPECT_EQ(
+        ufeel::text::directions({.status = EyeTrackingStatus::FaceUnavailable}), "Face not detected"
+    );
+    EXPECT_EQ(
+        ufeel::text::directions({.status = EyeTrackingStatus::Disabled}), "Eye tracking is disabled"
+    );
+    for (const auto status :
+         {EyeTrackingStatus::NotCalibrated,
+          EyeTrackingStatus::Calibrating,
+          EyeTrackingStatus::Valid,
+          EyeTrackingStatus::InvalidProcessor,
+          EyeTrackingStatus::InternalError})
+    {
+        EXPECT_EQ(ufeel::text::directions({.status = status}), "Eye tracking unavailable");
+    }
+
+    EXPECT_EQ(
+        ufeel::text::speechToText({.status = SpeechToTextStatus::InternalError}),
+        "Speech result unavailable"
+    );
+    EXPECT_EQ(
+        ufeel::text::heartRate({.status = HeartRateStatus::JsonParseError}), "JSON parse error"
+    );
+    EXPECT_EQ(
+        ufeel::text::heartRate({.status = HeartRateStatus::JsonParseOutOfRange}),
+        "JSON parse - out of range"
+    );
+    EXPECT_EQ(
+        ufeel::text::heartRate({.status = HeartRateStatus::InternalError}), "Heart rate unavailable"
+    );
+}
+
+TEST(
+    TextTest, ExplainsEveryCalibrationFailureDistinctly
+)
+{
+    const std::string_view eyeFallback = ufeel::text::eyeTrackingCalibrationFailure(
+        ufeel::EyeTrackingCalibrationFailureReason::None
+    );
+    std::set<std::string_view> eyeReasons;
+    for (auto reason = static_cast<int>(ufeel::EyeTrackingCalibrationFailureReason::NotCalibrating);
+         reason <=
+         static_cast<int>(ufeel::EyeTrackingCalibrationFailureReason::InvalidCrossValidationResult);
+         ++reason)
+    {
+        eyeReasons.insert(
+            ufeel::text::eyeTrackingCalibrationFailure(
+                static_cast<ufeel::EyeTrackingCalibrationFailureReason>(reason)
+            )
+        );
+    }
+    EXPECT_EQ(eyeReasons.size(), 10U);
+    EXPECT_FALSE(eyeReasons.contains(eyeFallback));
+
+    const std::string_view emotionFallback =
+        ufeel::text::emotionCalibrationFailure(ufeel::EmotionCalibrationFailureReason::None);
+    std::set<std::string_view> emotionReasons;
+    for (auto reason = static_cast<int>(ufeel::EmotionCalibrationFailureReason::NotCalibrating);
+         reason <= static_cast<int>(ufeel::EmotionCalibrationFailureReason::IndistinctExpressions);
+         ++reason)
+    {
+        emotionReasons.insert(
+            ufeel::text::emotionCalibrationFailure(
+                static_cast<ufeel::EmotionCalibrationFailureReason>(reason)
+            )
+        );
+    }
+    EXPECT_EQ(emotionReasons.size(), 6U);
+    EXPECT_FALSE(emotionReasons.contains(emotionFallback));
+}
+
+TEST(
+    TextTest, ListsBothExceededCrossValidationThresholds
+)
+{
+    const auto text = ufeel::text::eyeTrackingCalibrationFailure(
+        ufeel::EyeTrackingCalibrationDiagnostics{
+            .failureReason =
+                ufeel::EyeTrackingCalibrationFailureReason::CrossValidationMaxErrorExceeded,
+            .meanErrorExceeded = true,
+            .maximumErrorExceeded = true,
+        }
+    );
+
+    EXPECT_NE(text.find("The mean-error threshold was exceeded."), std::string::npos);
+    EXPECT_NE(text.find("The maximum-error threshold was exceeded."), std::string::npos);
+}
+
+TEST(
+    TextTest, FallsBackForAnUnknownEmotion
+)
+{
+    EXPECT_EQ(
+        ufeel::text::emotionCalibrationTip(static_cast<ufeel::Emotion>(99)), "Act the emotion"
     );
 }

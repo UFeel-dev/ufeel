@@ -35,6 +35,8 @@ readonly CPP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/cpp"
 readonly CSHARP_TESTS_PROJECT="${ROOT_DIR}/tests/unit/csharp/UFeel.Core.Tests"
 readonly GENERATOR="Ninja"
 readonly FEATURES=(emotions eye-tracking speech-to-text heart-rate)
+readonly COVERAGE_LINE_TARGET=90
+readonly COVERAGE_BRANCH_TARGET=80
 
 configuration="Release"
 clean=false
@@ -79,7 +81,8 @@ Commands:
   coverage                Run the native tests of "test" and report their coverage
   format                  Format C++ files
   check-format            Report unformatted C++ files without changing them
-  lint                    Run clang-tidy and check-format (lint --fix applies both fixes)
+  lint                    Run clang-tidy on the sources and tests, then check-format
+                          (lint --no-tests skips the tests, lint --fix applies both fixes)
   fix                     Same as lint --fix
   include-fix             Run include-what-you-use fixes
   deps                    Run build-deps.sh: build the dependencies into .cache/deps (done automatically)
@@ -653,13 +656,37 @@ run_native_tests_with_coverage()
         tests/unit/cpp/Adapters/cpp/run_cpp_adapter_unit_tests; do
         objects+=("-object=$(coverage_binary "$directory" "$test")")
     done
-    run "$cov" report "$(coverage_binary "$directory" tests/unit/cpp/Library/run_library_unit_tests)" \
-        "${objects[@]}" \
-        -object="$directory/$DETECTION_LIBRARY" \
-        -object="$directory/$WRAPPER_BUILD_DIR/$WRAPPER_LIBRARY" \
-        -instr-profile="$directory/coverage.profdata" \
+    local -a report=(
+        "$cov" report "$(coverage_binary "$directory" tests/unit/cpp/Library/run_library_unit_tests)"
+        "${objects[@]}"
+        -object="$directory/$DETECTION_LIBRARY"
+        -object="$directory/$WRAPPER_BUILD_DIR/$WRAPPER_LIBRARY"
+        -instr-profile="$directory/coverage.profdata"
         -ignore-filename-regex='([/\\](tests|_deps|\.cache|usr)[/\\]|googletest|3rdparty[/\\]|Microsoft Visual Studio|Windows Kits)'
+    )
+    run "${report[@]}"
+    "${report[@]}" -use-color=false >"$directory/coverage-report.txt"
+    report_coverage_targets "$directory"
     configuration="$old_configuration"
+}
+
+report_coverage_targets()
+{
+    local directory="$1"
+    awk -v lineTarget="$COVERAGE_LINE_TARGET" -v branchTarget="$COVERAGE_BRANCH_TARGET" '
+        $1 == "TOTAL" {
+            lines = $10 + 0
+            branches = $13 + 0
+            printf "line %.2f %d\nbranch %.2f %d\n", lines, lineTarget, branches, branchTarget \
+                > summary
+            printf "\nCoverage: lines %.2f%% (target %d%%), branches %.2f%% (target %d%%)\n",
+                lines, lineTarget, branches, branchTarget
+            if (lines < lineTarget)
+                printf "warning: line coverage is below the %d%% target\n", lineTarget
+            if (branches < branchTarget)
+                printf "warning: branch coverage is below the %d%% target\n", branchTarget
+        }
+    ' summary="$directory/coverage-summary.txt" "$directory/coverage-report.txt"
 }
 
 test_feature_matrix()
@@ -740,14 +767,14 @@ check_format()
 
 static_analysis()
 {
-    local include_tests=false
+    local include_tests=true
     local apply_fixes=false
     local -a targets=()
     local target
 
     for target in "$@"; do
         case "$target" in
-            --tests) include_tests=true ;;
+            --no-tests) include_tests=false ;;
             --fix) apply_fixes=true ;;
             *) targets+=("$target") ;;
         esac
@@ -756,7 +783,11 @@ static_analysis()
     local directory
     if "$include_tests"; then
         directory="$BUILD_ROOT/tests"
-        is_configured "$directory" || configure_test_build "$directory"
+        if is_configured "$directory"; then
+            run cmake --build "$directory" --target build.ninja
+        else
+            configure_test_build "$directory"
+        fi
     else
         directory="$(build_dir Release)"
     fi
@@ -789,7 +820,7 @@ lint()
     for argument in "$@"; do
         case "$argument" in
             --fix) apply_fixes=true ;;
-            --tests) ;;
+            --no-tests) ;;
             *)
                 has_targets=true
                 [[ -f "$argument" ]] && format_targets+=("$argument")
