@@ -42,7 +42,7 @@ endif()
 if(UFEEL_ENABLE_EYE_TRACKING)
     target_sources(run_library_unit_tests PRIVATE
         EyeTracking/IrisDetection/TestDetectionPostProcess.cpp
-        EyeTracking/IrisDetection/TestModelLoader.cpp
+        Inference/TestModelLoader.cpp
         EyeTracking/IrisDetection/TestFaceDetection.cpp
         EyeTracking/IrisDetection/TestFaceLandmark.cpp
         EyeTracking/IrisDetection/TestIrisLandmark.cpp

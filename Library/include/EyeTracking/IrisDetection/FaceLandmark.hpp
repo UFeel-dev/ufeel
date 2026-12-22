@@ -1,8 +1,8 @@
 #ifndef EYETRACKING_IRISDETECTION_FACELANDMARK_HPP
 #define EYETRACKING_IRISDETECTION_FACELANDMARK_HPP
 
-#include "EyeTracking/IrisDetection/ModelLoader.hpp"
 #include "FaceDetection.hpp"
+#include "Inference/ModelLoader.hpp"
 #include "opencv2/core/types.hpp"
 
 #include <memory>

@@ -1,4 +1,4 @@
-#include "EyeTracking/IrisDetection/ModelLoader.hpp"
+#include "Inference/ModelLoader.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"

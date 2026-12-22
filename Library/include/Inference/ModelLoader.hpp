@@ -1,5 +1,5 @@
-#ifndef EYETRACKING_IRISDETECTION_MODELLOADER_HPP
-#define EYETRACKING_IRISDETECTION_MODELLOADER_HPP
+#ifndef INFERENCE_MODELLOADER_HPP
+#define INFERENCE_MODELLOADER_HPP
 
 #include "opencv2/core/mat.hpp"
 #include "tensorflow/lite/interpreter.h"
@@ -50,8 +50,9 @@ public:
     Constructor from a .tflite file
     Parameters:
         modelPath: path to .tflite
+        numThreads: threads used by an inference, -1 for the TensorFlow Lite default
     */
-    explicit ModelLoader(const std::string& modelPath);
+    explicit ModelLoader(const std::string& modelPath, int numThreads = -1);
     ModelLoader(const ModelLoader& other) = delete;
     auto operator=(const ModelLoader& other) -> ModelLoader& = delete;
     ModelLoader(ModelLoader&&) = delete;
@@ -171,7 +172,7 @@ private:
     Constructor helper functions
     */
     void loadModel(const char* modelPath);
-    void buildInterpreter(int numThreads = -1);
+    void buildInterpreter(int numThreads);
     void allocateTensors();
     void fillInputTensors();
     void fillOutputTensors();
@@ -232,4 +233,4 @@ private:
 
 }; // namespace my
 
-#endif // EYETRACKING_IRISDETECTION_MODELLOADER_HPP
+#endif // INFERENCE_MODELLOADER_HPP

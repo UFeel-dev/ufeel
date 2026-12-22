@@ -1,4 +1,4 @@
-#include "EyeTracking/IrisDetection/ModelLoader.hpp"
+#include "Inference/ModelLoader.hpp"
 
 #include "Utils/Log.hpp"
 #include "Utils/Utf8Path.hpp"
@@ -18,17 +18,12 @@
 #include <utility>
 #include <vector>
 
-namespace
-{
-
-} // namespace
-
 my::ModelLoader::ModelLoader(
-    const std::string& modelPath
+    const std::string& modelPath, int numThreads
 )
 {
     loadModel(modelPath.c_str());
-    buildInterpreter();
+    buildInterpreter(numThreads);
     allocateTensors();
     fillInputTensors();
     fillOutputTensors();
