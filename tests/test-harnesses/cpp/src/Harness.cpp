@@ -47,15 +47,17 @@ constexpr float scrollbarWidth = 6.0F;
 constexpr float markerRadius = 12.0F;
 constexpr float cameraInset = 8.0F;
 
-constexpr std::array<std::string_view, 5> tabLabels{
+constexpr std::size_t handTrackingTab = 5;
+constexpr std::array<std::string_view, 6> tabLabels{
     "Devices",
     "Emotions",
     "Eye tracking",
     "Speech",
     "Heart rate",
+    "Hand tracking",
 };
-constexpr std::array tabKeys{KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE};
-constexpr std::array tabKeypadKeys{KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5};
+constexpr std::array tabKeys{KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE, KEY_SIX};
+constexpr std::array tabKeypadKeys{KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6};
 
 struct ProfileLoad
 {
@@ -322,6 +324,7 @@ void Harness::pollPending()
                                                              requestedPairingCode_ + " is accepted";
     });
     poll(pendingHeadWeight_, []() -> void {});
+    poll(pendingMaxHands_, []() -> void {});
     poll(pendingDriftReset_, [this]() -> void {
         idleStatus_ = "Eye-tracking drift correction reset";
     });
@@ -398,6 +401,10 @@ void Harness::draw()
     else
     {
         drawGazeMarker();
+        if (tab_ == handTrackingTab)
+        {
+            drawHandPointer();
+        }
     }
 }
 
@@ -421,9 +428,10 @@ auto Harness::calibrating() const -> bool
 
 auto Harness::libraryText() const -> std::string
 {
-    constexpr std::array<std::pair<ufeel::DetectionType, std::string_view>, 4> features{{
+    constexpr std::array<std::pair<ufeel::DetectionType, std::string_view>, 5> features{{
         {ufeel::DetectionType::Emotions, "emotions"},
         {ufeel::DetectionType::EyeTracking, "eye tracking"},
+        {ufeel::DetectionType::HandTracking, "hand tracking"},
         {ufeel::DetectionType::SpeechToText, "speech"},
         {ufeel::DetectionType::HeartRate, "heart rate"},
     }};
@@ -444,6 +452,7 @@ auto Harness::timingsText() const -> std::string
 {
     return timing("emotions", snapshot_->emotionsTiming) + " | " +
            timing("eye tracking", snapshot_->eyeTrackingTiming) + " | " +
+           timing("hand tracking", snapshot_->handTrackingTiming) + " | " +
            timing("speech", snapshot_->speechToTextTiming) + " | " +
            timing("heart rate", snapshot_->heartRateTiming);
 }
@@ -486,6 +495,10 @@ void Harness::drawCamera(
             ui::color::faceOutline
         );
     }
+    if (frame)
+    {
+        drawHands(*frame);
+    }
 }
 
 void Harness::drawPanel(
@@ -522,8 +535,11 @@ void Harness::drawPanel(
     case 3:
         panelHeight_ = drawSpeechTab(position, bounds.width, interactive);
         break;
-    default:
+    case 4:
         panelHeight_ = drawHeartRateTab(position, bounds.width, interactive);
+        break;
+    default:
+        panelHeight_ = drawHandTrackingTab(position, bounds.width, interactive);
         break;
     }
 }

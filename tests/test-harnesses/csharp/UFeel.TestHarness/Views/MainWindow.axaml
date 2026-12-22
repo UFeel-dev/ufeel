@@ -1,6 +1,7 @@
 <Window
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:UFeelTest"
     x:Class="UFeelTest.MainWindow"
     x:ClassModifier="internal"
     Width="1280"
@@ -99,6 +100,7 @@
                 <TabStripItem Content="Eye tracking" />
                 <TabStripItem Content="Speech" />
                 <TabStripItem Content="Heart rate" />
+                <TabStripItem Content="Hand tracking" />
             </TabStrip>
 
             <Grid Grid.Row="1" ColumnDefinitions="*,400" ColumnSpacing="16">
@@ -129,7 +131,7 @@
                             ClipToBounds="True">
                             <Grid>
                                 <Viewbox Stretch="Uniform">
-                                    <Grid>
+                                    <Grid RenderTransform="scaleX(-1)">
                                         <Image
                                             x:Name="FrameImage"
                                             Stretch="None" />
@@ -140,6 +142,9 @@
                                                 Stroke="#35D07F"
                                                 StrokeThickness="3" />
                                         </Canvas>
+                                        <local:HandSkeletonView
+                                            x:Name="HandSkeleton"
+                                            IsHitTestVisible="False" />
                                     </Grid>
                                 </Viewbox>
                                 <Border
@@ -456,6 +461,42 @@
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
+
+                    <ScrollViewer x:Name="HandTrackingTab" IsVisible="False" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="12">
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="title" Text="Hand tracking" />
+                                    <TextBlock
+                                        x:Name="HandTrackingText"
+                                        Classes="data"
+                                        Text="Waiting for data..." />
+                                    <TextBlock
+                                        Classes="muted"
+                                        Text="The circle follows the hand tracked the longest, solid while pinching." />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Classes="card">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Classes="title" Text="Max hands" />
+                                    <StackPanel Orientation="Horizontal" Spacing="16">
+                                        <RadioButton
+                                            x:Name="OneHandButton"
+                                            GroupName="MaxHands"
+                                            Content="1"
+                                            IsCheckedChanged="MaxHandsButton_OnChecked" />
+                                        <RadioButton
+                                            x:Name="TwoHandsButton"
+                                            GroupName="MaxHands"
+                                            Content="2"
+                                            IsChecked="True"
+                                            IsCheckedChanged="MaxHandsButton_OnChecked" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Panel>
             </Grid>
 
@@ -494,6 +535,21 @@
                     Width="24"
                     Height="24"
                     Fill="#F2C94C"
+                    Stroke="#17202A"
+                    StrokeThickness="3" />
+            </Canvas>
+        </Grid>
+
+        <Grid
+            x:Name="HandPointerOverlay"
+            IsVisible="False"
+            IsHitTestVisible="False">
+            <Canvas x:Name="HandPointerCanvas">
+                <Ellipse
+                    x:Name="HandPointerMarker"
+                    Width="32"
+                    Height="32"
+                    Fill="#35D07F"
                     Stroke="#17202A"
                     StrokeThickness="3" />
             </Canvas>
