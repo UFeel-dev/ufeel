@@ -35,6 +35,7 @@ internal sealed partial class MainWindow
         HeartRateText.Text = $"BPM: {UFeelText.HeartRate(snapshot.HeartRate)}";
         HeartRateVariabilityText.Text = HeartRateVariability(snapshot.HeartRate);
         ShowHandTracking(snapshot.HandTracking);
+        ShowBodyTracking(snapshot.BodyTracking);
 
         CameraSourceText.Text = CameraSource();
         TimingsText.Text = string.Join(
@@ -42,6 +43,7 @@ internal sealed partial class MainWindow
             Timing("emotions", snapshot.EmotionsTiming),
             Timing("eye tracking", snapshot.EyeTrackingTiming),
             Timing("hand tracking", snapshot.HandTrackingTiming),
+            Timing("body tracking", snapshot.BodyTrackingTiming),
             Timing("speech", snapshot.SpeechToTextTiming),
             Timing("heart rate", snapshot.HeartRateTiming));
     }

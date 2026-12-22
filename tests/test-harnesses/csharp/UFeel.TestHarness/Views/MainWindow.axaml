@@ -101,6 +101,7 @@
                 <TabStripItem Content="Speech" />
                 <TabStripItem Content="Heart rate" />
                 <TabStripItem Content="Hand tracking" />
+                <TabStripItem Content="Body tracking" />
             </TabStrip>
 
             <Grid Grid.Row="1" ColumnDefinitions="*,400" ColumnSpacing="16">
@@ -142,6 +143,9 @@
                                                 Stroke="#35D07F"
                                                 StrokeThickness="3" />
                                         </Canvas>
+                                        <local:BodySkeletonView
+                                            x:Name="BodySkeleton"
+                                            IsHitTestVisible="False" />
                                         <local:HandSkeletonView
                                             x:Name="HandSkeleton"
                                             IsHitTestVisible="False" />
@@ -496,6 +500,18 @@
                                 </StackPanel>
                             </Border>
                         </StackPanel>
+                    </ScrollViewer>
+
+                    <ScrollViewer x:Name="BodyTrackingTab" IsVisible="False" VerticalScrollBarVisibility="Auto">
+                        <Border Classes="card">
+                            <StackPanel Spacing="10">
+                                <TextBlock Classes="title" Text="Body tracking" />
+                                <TextBlock
+                                    x:Name="BodyTrackingText"
+                                    Classes="data"
+                                    Text="Waiting for data..." />
+                            </StackPanel>
+                        </Border>
                     </ScrollViewer>
                 </Panel>
             </Grid>

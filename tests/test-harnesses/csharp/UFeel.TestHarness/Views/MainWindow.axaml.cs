@@ -20,7 +20,7 @@ internal sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        tabs = [DevicesTab, EmotionsTab, EyeTrackingTab, SpeechTab, HeartRateTab, HandTrackingTab];
+        tabs = [DevicesTab, EmotionsTab, EyeTrackingTab, SpeechTab, HeartRateTab, HandTrackingTab, BodyTrackingTab];
         Tabs.SelectionChanged += Tabs_OnSelectionChanged;
         Tabs.SelectedIndex = 0;
 
@@ -96,6 +96,7 @@ internal sealed partial class MainWindow : Window
                 (DetectionType.Emotions, "emotions"),
                 (DetectionType.EyeTracking, "eye tracking"),
                 (DetectionType.HandTracking, "hand tracking"),
+                (DetectionType.BodyTracking, "body tracking"),
                 (DetectionType.SpeechToText, "speech"),
                 (DetectionType.HeartRate, "heart rate"),
             }
@@ -128,8 +129,8 @@ internal sealed partial class MainWindow : Window
 
         int tab = e.Key switch
         {
-            >= Key.D1 and <= Key.D6 => e.Key - Key.D1,
-            >= Key.NumPad1 and <= Key.NumPad6 => e.Key - Key.NumPad1,
+            >= Key.D1 and <= Key.D7 => e.Key - Key.D1,
+            >= Key.NumPad1 and <= Key.NumPad7 => e.Key - Key.NumPad1,
             _ => -1,
         };
 

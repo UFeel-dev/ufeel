@@ -33,6 +33,7 @@ add_executable(ufeel_test_harness
     src/HarnessEmotions.cpp
     src/HarnessEyeTracking.cpp
     src/HarnessHandTracking.cpp
+    src/HarnessBodyTracking.cpp
     src/HarnessHeartRate.cpp
     src/HarnessSpeech.cpp
     src/Ui.cpp

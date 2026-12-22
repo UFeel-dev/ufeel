@@ -92,6 +92,8 @@ private:
     void setMaxHands(std::size_t count);
     void drawHands(Rectangle frame) const;
     void drawHandPointer() const;
+    [[nodiscard]] auto drawBodyTrackingTab(Vector2 position, float width) const -> float;
+    void drawBody(Rectangle frame) const;
 
     template <typename Result, typename Handler>
     void poll(std::future<Result>& pending, Handler handle);
