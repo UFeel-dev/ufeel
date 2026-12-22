@@ -1,11 +1,14 @@
 #ifndef UFEEL_PIPELINE_SESSION_HPP
 #define UFEEL_PIPELINE_SESSION_HPP
 
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/Frame.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
@@ -134,6 +137,9 @@ private:
     EyeTrackingResult eyeTracking_;
     SpeechToTextResult speechToText_;
     HeartRateResult heartRate_;
+    HandTrackingResult handTracking_;
+    BodyTrackingResult bodyTracking_;
+    FaceRecognitionResult faceRecognition_;
     std::array<FeatureTiming, singleDetectionTypes.size()> timings_{};
     DetectionType lastActive_ = DetectionType::None;
     bool frameAvailable_ = false;

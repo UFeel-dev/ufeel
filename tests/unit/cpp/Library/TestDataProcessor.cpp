@@ -1,8 +1,14 @@
+#include "BodyTracking/BodyTrackingDetector.hpp"
+#include "BodyTracking/BodyTrackingResult.hpp"
 #include "DataProcessor.hpp"
 #include "Emotions/EmotionCalibrationModel.hpp"
+#include "Emotions/EmotionDetector.hpp"
 #include "Emotions/EmotionResult.hpp"
+#include "Emotions/Inference/FaceDetector.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "FaceRecognition/FaceRecognitionResult.hpp"
+#include "HandTracking/HandTrackingResult.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "Library/HeartRate/TestSupport/HeartRateSourceFake.hpp"
@@ -13,12 +19,15 @@
 #include "SpeechToText/SpeechTypes.hpp"
 #include "SpeechToText/TestDoubles.hpp"
 #include "Utils/CameraList.hpp"
+#include "Utils/CameraReader.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
+#include "opencv2/imgcodecs.hpp"
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <gtest/gtest.h>
 #include <limits>
@@ -28,6 +37,9 @@
 #include <utility>
 #include <vector>
 
+#ifndef RESOURCES_DIR_PATH
+#define RESOURCES_DIR_PATH ""
+#endif // RESOURCES_DIR_PATH
 #ifndef DATA_PROCESSOR_MODEL_DIR_PATH
 #define DATA_PROCESSOR_MODEL_DIR_PATH ""
 #endif // DATA_PROCESSOR_MODEL_DIR_PATH
@@ -62,6 +74,45 @@ auto createProcessor(
     return {DATA_PROCESSOR_MODEL_DIR_PATH, "fake-model", std::move(devices)};
 }
 
+class CountingCamera final : public CameraDevice
+{
+public:
+
+    explicit CountingCamera(
+        int& decodes
+    )
+        : decodes_(&decodes)
+    {
+    }
+
+    auto open(
+        const CameraSettings& /*settings*/
+    ) -> bool override
+    {
+        return true;
+    }
+
+    auto grab() -> bool override
+    {
+        return true;
+    }
+
+    auto retrieve(
+        cv::Mat& frame
+    ) -> bool override
+    {
+        ++*decodes_;
+        frame = cv::Mat(8, 8, CV_8UC3, cv::Scalar::all(*decodes_));
+        return true;
+    }
+
+    void release() override {}
+
+private:
+
+    int* decodes_;
+};
+
 auto startSpeech() -> std::unique_ptr<DataProcessor>
 {
     auto audioSource = makeAudioSource();
@@ -82,7 +133,12 @@ TEST(
     DataProcessorTest, SupportsEveryFeatureWhenAllAreBuilt
 )
 {
-    EXPECT_TRUE(DataProcessor::isBuiltIn(Emotions | EyeTracking | Speech | HeartRate));
+    EXPECT_TRUE(
+        DataProcessor::isBuiltIn(
+            Emotions | EyeTracking | Speech | HeartRate | HandTracking | BodyTracking |
+            FaceRecognition
+        )
+    );
 }
 
 TEST(
@@ -106,6 +162,15 @@ TEST(
 #endif
 #if !UFEEL_ENABLE_HEART_RATE
     EXPECT_EQ(processor.update(HeartRate), DataProcessorStatus::UnsupportedFeature);
+#endif
+#if !UFEEL_ENABLE_HAND_TRACKING
+    EXPECT_EQ(processor.update(HandTracking), DataProcessorStatus::UnsupportedFeature);
+#endif
+#if !UFEEL_ENABLE_BODY_TRACKING
+    EXPECT_EQ(processor.update(BodyTracking), DataProcessorStatus::UnsupportedFeature);
+#endif
+#if !UFEEL_ENABLE_FACE_RECOGNITION
+    EXPECT_EQ(processor.update(FaceRecognition), DataProcessorStatus::UnsupportedFeature);
 #endif
 }
 
@@ -137,6 +202,35 @@ TEST(
     EXPECT_EQ(processor.getEyeTracking().status, EyeTrackingStatus::FrameUnavailable);
     EXPECT_EQ(processor.updateEmotions(), DataProcessorStatus::CameraUnavailable);
     EXPECT_EQ(processor.updateEyeTracking(), DataProcessorStatus::CameraUnavailable);
+    EXPECT_EQ(processor.updateHandTracking(), DataProcessorStatus::CameraUnavailable);
+    EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::FrameUnavailable);
+    EXPECT_EQ(processor.updateBodyTracking(), DataProcessorStatus::CameraUnavailable);
+    EXPECT_EQ(processor.getBodyTracking().status, BodyTrackingStatus::FrameUnavailable);
+}
+
+TEST(
+    DataProcessorTest, DecodesACameraFrameOnlyWhenItIsUsed
+)
+{
+    int decodes = 0;
+    auto devices = makeDevices();
+    devices.frameReader = nullptr;
+    devices.camera = std::make_unique<CountingCamera>(decodes);
+    auto processor = createProcessor(std::move(devices));
+
+    ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+    ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+    EXPECT_EQ(decodes, 0);
+
+    EXPECT_FALSE(processor.getFrame().empty());
+    EXPECT_FALSE(processor.getFrame().empty());
+    EXPECT_EQ(decodes, 1);
+
+    const cv::Mat frame(8, 8, CV_8UC3, cv::Scalar::all(200));
+    ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+    ASSERT_EQ(processor.setFrame(frame), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getFrame().at<std::uint8_t>(0, 0), 200U);
+    EXPECT_EQ(decodes, 1);
 }
 
 TEST(
@@ -217,6 +311,63 @@ TEST(
     EXPECT_EQ(processor.updateFromFrame(HeartRate, cv::Mat{}), DataProcessorStatus::Ok);
     EXPECT_EQ(processor.getHeartRate().status, kHeartRate.status);
     EXPECT_EQ(processor.getHeartRate().bpm, kHeartRate.bpm);
+}
+
+TEST(
+    DataProcessorTest, TracksHands
+)
+{
+    auto processor = createProcessor();
+    const cv::Mat hand = cv::imread(RESOURCES_DIR_PATH "/hand.jpg");
+    const cv::Mat blank(480, 640, CV_8UC3, cv::Scalar(0, 0, 0));
+    ASSERT_FALSE(hand.empty());
+
+    EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::HandUnavailable);
+    EXPECT_EQ(processor.updateFromFrame(HandTracking, hand), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::Valid);
+    EXPECT_EQ(processor.getHandTracking().hands.size(), 1U);
+
+    EXPECT_EQ(processor.updateHandTrackingFromFrame(blank), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::HandUnavailable);
+    EXPECT_EQ(processor.updateHandTrackingFromFrame(cv::Mat{}), DataProcessorStatus::InvalidFrame);
+    EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::FrameUnavailable);
+}
+
+TEST(
+    DataProcessorTest, TracksABody
+)
+{
+    auto processor = createProcessor();
+    const cv::Mat astronaut = cv::imread(RESOURCES_DIR_PATH "/astronaut.png");
+    const cv::Mat blank(480, 640, CV_8UC3, cv::Scalar(0, 0, 0));
+    ASSERT_FALSE(astronaut.empty());
+
+    EXPECT_EQ(processor.getBodyTracking().status, BodyTrackingStatus::BodyUnavailable);
+    EXPECT_EQ(processor.updateFromFrame(BodyTracking, astronaut), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getBodyTracking().status, BodyTrackingStatus::Valid);
+
+    EXPECT_EQ(processor.updateBodyTrackingFromFrame(blank), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getBodyTracking().status, BodyTrackingStatus::BodyUnavailable);
+    EXPECT_EQ(processor.updateBodyTrackingFromFrame(cv::Mat{}), DataProcessorStatus::InvalidFrame);
+    EXPECT_EQ(processor.getBodyTracking().status, BodyTrackingStatus::FrameUnavailable);
+}
+
+TEST(
+    DataProcessorTest, ValidatesHandTrackingSettings
+)
+{
+    auto processor = createProcessor();
+
+    EXPECT_EQ(processor.setHandTrackingMaxHands(1), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.setHandTrackingMaxHands(3), DataProcessorStatus::InvalidArgument);
+    EXPECT_EQ(
+        processor.setHandTrackingPointerArea({.x = 0.0F, .y = 0.0F, .width = 1.0F, .height = 1.0F}),
+        DataProcessorStatus::Ok
+    );
+    EXPECT_EQ(
+        processor.setHandTrackingPointerArea({.x = 0.5F, .y = 0.5F, .width = 1.0F, .height = 1.0F}),
+        DataProcessorStatus::InvalidArgument
+    );
 }
 
 TEST(
@@ -354,6 +505,7 @@ TEST(
 
     processor.beginEyeTrackingCalibration();
     processor.cancelEyeTrackingCalibration();
+    processor.clearEyeTrackingCalibration();
     EXPECT_FALSE(processor.finishEyeTrackingCalibration());
     EXPECT_FALSE(processor.saveEyeTrackingCalibrationProfile("/missing/path/profile.json"));
     EXPECT_FALSE(processor.loadEyeTrackingCalibrationProfile("/missing/path/profile.json"));
@@ -503,4 +655,76 @@ TEST(
 
     EXPECT_EQ(processor.updateFromFrame(EyeTracking, frame), DataProcessorStatus::Ok);
     EXPECT_EQ(processor.getEyeTracking().status, EyeTrackingStatus::FaceUnavailable);
+}
+
+TEST(
+    DataProcessorTest, RemembersAndForgetsAFace
+)
+{
+    auto processor = createProcessor();
+    const cv::Mat astronaut = cv::imread(RESOURCES_DIR_PATH "/astronaut.png");
+    ASSERT_FALSE(astronaut.empty());
+
+    EXPECT_EQ(processor.updateFaceRecognitionFromFrame(astronaut), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getFaceRecognition().status, FaceRecognitionStatus::Unknown);
+    processor.beginRememberingFace();
+    EXPECT_EQ(processor.getFaceRecognition().status, FaceRecognitionStatus::Remembering);
+    processor.cancelRememberingFace();
+    EXPECT_EQ(processor.getFaceRecognition().status, FaceRecognitionStatus::FaceUnavailable);
+
+    EXPECT_EQ(
+        processor.updateFaceRecognitionFromFrame(cv::Mat{}), DataProcessorStatus::InvalidFrame
+    );
+    EXPECT_EQ(processor.getFaceRecognition().status, FaceRecognitionStatus::FrameUnavailable);
+    EXPECT_EQ(processor.updateFaceRecognition(), DataProcessorStatus::FrameUnavailable);
+
+    EXPECT_TRUE(processor.getPeople().empty());
+    EXPECT_FALSE(processor.forgetPerson(1));
+    EXPECT_FALSE(processor.loadPeople("missing-people.txt"));
+    EXPECT_NO_THROW(processor.forgetEveryone());
+}
+
+TEST(
+    DataProcessorTest, FollowingTheOnlyFaceChangesNoResult
+)
+{
+    const std::string models(DATA_PROCESSOR_MODEL_DIR_PATH);
+    const cv::Mat astronaut = cv::imread(RESOURCES_DIR_PATH "/astronaut.png");
+    ASSERT_FALSE(astronaut.empty());
+    FaceDetector faces(models + "/Emotions/face_detection_yunet_2023mar.onnx");
+    const cv::Rect2f face = faces.detect(astronaut).value_or(FaceDetection{}).box;
+    ASSERT_FALSE(face.empty());
+    const auto width = static_cast<float>(astronaut.cols);
+    const auto height = static_cast<float>(astronaut.rows);
+    const cv::Rect2f followed(
+        face.x / width, face.y / height, face.width / width, face.height / height
+    );
+
+    EmotionDetector emotions{std::filesystem::path(models)};
+    EmotionDetector followedEmotions{std::filesystem::path(models)};
+    EyeTrackingDetector eyes(models);
+    EyeTrackingDetector followedEyes(models);
+    BodyTrackingDetector body(models);
+    BodyTrackingDetector followedBody(models);
+    auto now = std::chrono::steady_clock::now();
+    for (int brightness = 0; brightness < 12; ++brightness)
+    {
+        cv::Mat frame;
+        astronaut.convertTo(frame, -1, 1.0, brightness);
+        now += std::chrono::milliseconds(200);
+        followedEmotions.follow(followed);
+        followedEyes.follow(followed);
+        followedBody.follow(followed);
+
+        EXPECT_EQ(emotions.process(frame, now).scores, followedEmotions.process(frame, now).scores);
+        const auto gaze = eyes.process(frame, now);
+        const auto followedGaze = followedEyes.process(frame, now);
+        EXPECT_EQ(gaze.status, followedGaze.status);
+        EXPECT_EQ(gaze.gazeX, followedGaze.gazeX);
+        EXPECT_EQ(gaze.gazeY, followedGaze.gazeY);
+        const auto nose = body.process(frame, now).body.landmarks.at(0);
+        const auto followedNose = followedBody.process(frame, now).body.landmarks.at(0);
+        EXPECT_EQ(nose.x, followedNose.x);
+        EXPECT_EQ(nose.y, followedNose.y);
+    }
 }

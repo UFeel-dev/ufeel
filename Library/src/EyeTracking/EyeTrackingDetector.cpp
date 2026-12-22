@@ -86,6 +86,13 @@ public:
         landmarker_.resetTracking();
     }
 
+    void follow(
+        const std::optional<cv::Rect2f>& face
+    ) override
+    {
+        landmarker_.follow(face);
+    }
+
     [[nodiscard]] auto getFaceRoi() const -> cv::Rect override
     {
         return landmarker_.getFaceRoi();
@@ -504,6 +511,13 @@ void EyeTrackingDetector::recordEstimate(
     }
 }
 
+void EyeTrackingDetector::follow(
+    const std::optional<cv::Rect2f>& face
+)
+{
+    landmarkProvider_->follow(face);
+}
+
 void EyeTrackingDetector::resetTracking()
 {
     gazeFilter_.reset();
@@ -621,6 +635,14 @@ void EyeTrackingDetector::cancelCalibration()
     calibrationGazeSamples_.clear();
     resetEstimates();
     lastCalibrationDiagnostics_ = {};
+}
+
+void EyeTrackingDetector::clearCalibration()
+{
+    cancelCalibration();
+    calibrationModel_ = {};
+    driftCorrection_.reset();
+    gazeDirection_.applyRange(std::nullopt);
 }
 
 auto EyeTrackingDetector::correctDrift(

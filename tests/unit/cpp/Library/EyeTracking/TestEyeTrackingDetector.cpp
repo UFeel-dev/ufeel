@@ -517,6 +517,10 @@ TEST(
     auto const rightUp = simulation.step(30);
     EXPECT_EQ(rightUp.status, EyeTrackingStatus::Valid);
     EXPECT_EQ(rightUp.directions, EyeTrackingRight | EyeTrackingUp);
+
+    simulation.detector->clearCalibration();
+    EXPECT_EQ(simulation.step(30).status, EyeTrackingStatus::NotCalibrated);
+    EXPECT_FALSE(simulation.detector->saveCalibrationProfile(profile.path.string()));
 }
 
 TEST(

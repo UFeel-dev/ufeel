@@ -1,8 +1,11 @@
+#include "BodyTracking/BodyTrackingResult.hpp"
 #include "DataProcessor.hpp"
 #include "Emotions/EmotionCalibrationModel.hpp"
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "FaceRecognition/FaceRecognitionResult.hpp"
+#include "HandTracking/HandTrackingResult.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/SpeechTypes.hpp"
@@ -274,6 +277,112 @@ public:
         return processor_.getHeartRateVariability();
     }
 
+    auto updateHandTracking() -> DataProcessorStatus override
+    {
+        return processor_.updateHandTracking();
+    }
+
+    auto updateHandTrackingFromFrame(
+        const cv::Mat& frame
+    ) -> DataProcessorStatus override
+    {
+        return processor_.updateHandTrackingFromFrame(frame);
+    }
+
+    [[nodiscard]] auto getHandTracking() const -> HandTrackingResult override
+    {
+        return processor_.getHandTracking();
+    }
+
+    auto setHandTrackingMaxHands(
+        int count
+    ) -> DataProcessorStatus override
+    {
+        return processor_.setHandTrackingMaxHands(count);
+    }
+
+    auto setHandTrackingPointerArea(
+        const HandPointerArea& area
+    ) -> DataProcessorStatus override
+    {
+        return processor_.setHandTrackingPointerArea(area);
+    }
+
+    auto updateBodyTracking() -> DataProcessorStatus override
+    {
+        return processor_.updateBodyTracking();
+    }
+
+    auto updateBodyTrackingFromFrame(
+        const cv::Mat& frame
+    ) -> DataProcessorStatus override
+    {
+        return processor_.updateBodyTrackingFromFrame(frame);
+    }
+
+    [[nodiscard]] auto getBodyTracking() const -> BodyTrackingResult override
+    {
+        return processor_.getBodyTracking();
+    }
+
+    auto updateFaceRecognition() -> DataProcessorStatus override
+    {
+        return processor_.updateFaceRecognition();
+    }
+
+    auto updateFaceRecognitionFromFrame(
+        const cv::Mat& frame
+    ) -> DataProcessorStatus override
+    {
+        return processor_.updateFaceRecognitionFromFrame(frame);
+    }
+
+    [[nodiscard]] auto getFaceRecognition() const -> FaceRecognitionResult override
+    {
+        return processor_.getFaceRecognition();
+    }
+
+    void beginRememberingFace() override
+    {
+        processor_.beginRememberingFace();
+    }
+
+    void cancelRememberingFace() override
+    {
+        processor_.cancelRememberingFace();
+    }
+
+    [[nodiscard]] auto getPeople() const -> std::vector<std::uint32_t> override
+    {
+        return processor_.getPeople();
+    }
+
+    [[nodiscard]] auto forgetPerson(
+        std::uint32_t personId
+    ) -> bool override
+    {
+        return processor_.forgetPerson(personId);
+    }
+
+    void forgetEveryone() override
+    {
+        processor_.forgetEveryone();
+    }
+
+    [[nodiscard]] auto savePeople(
+        const std::string& path
+    ) const -> bool override
+    {
+        return processor_.savePeople(path);
+    }
+
+    [[nodiscard]] auto loadPeople(
+        const std::string& path
+    ) -> bool override
+    {
+        return processor_.loadPeople(path);
+    }
+
     void beginEyeTrackingCalibration() override
     {
         processor_.beginEyeTrackingCalibration();
@@ -294,6 +403,11 @@ public:
     void cancelEyeTrackingCalibration() override
     {
         processor_.cancelEyeTrackingCalibration();
+    }
+
+    void clearEyeTrackingCalibration() override
+    {
+        processor_.clearEyeTrackingCalibration();
     }
 
     void setEyeTrackingHeadWeight(

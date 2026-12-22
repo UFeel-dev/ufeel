@@ -43,6 +43,11 @@ public:
     virtual void loadImageToInput(const cv::Mat& frame) = 0;
     virtual void runInference() = 0;
     virtual void resetTracking() {}
+    virtual void follow(
+        const std::optional<cv::Rect2f>& /*face*/
+    )
+    {
+    }
     [[nodiscard]] virtual auto getFaceRoi() const -> cv::Rect = 0;
     [[nodiscard]] virtual auto getAllEyeLandmarks(bool leftEye, bool iris) const
         -> std::vector<cv::Point2f> = 0;
@@ -118,6 +123,8 @@ public:
     auto operator=(EyeTrackingDetector&&) -> EyeTrackingDetector& = delete;
 
     auto process(const cv::Mat& frame, Clock::time_point now = Clock::now()) -> EyeTrackingResult;
+    /** Prefers the face at this place (normalized) while several are visible. */
+    void follow(const std::optional<cv::Rect2f>& face);
     [[nodiscard]] auto preview(const cv::Mat& frame, Clock::time_point now = Clock::now())
         -> EyeTrackingResult;
     void toggleEyeTrackingDetection(bool state);
@@ -128,6 +135,7 @@ public:
         -> bool;
     [[nodiscard]] auto finishCalibration() -> bool;
     void cancelCalibration();
+    void clearCalibration();
     [[nodiscard]] auto calibrationProgress() const -> EyeTrackingCalibrationProgress;
     [[nodiscard]] auto calibrationDiagnostics() const -> const EyeTrackingCalibrationDiagnostics&;
     [[nodiscard]] auto correctDrift(float x, float y, Clock::time_point now = Clock::now()) -> bool;

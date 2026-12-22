@@ -33,7 +33,7 @@ auto readPixel(
 ) -> int
 {
     cv::Mat frame;
-    if (!reader.read(frame))
+    if (!reader.grab() || !reader.retrieve(frame))
     {
         return -1;
     }
@@ -71,5 +71,15 @@ TEST(
     VideoFileReader reader(writeSequence("frame_000.png"), false);
 
     EXPECT_EQ(readPixel(reader), 0);
+    EXPECT_EQ(readPixel(reader), 255);
+}
+
+TEST(
+    VideoFileReaderTest, SkipsFramesWithoutDecodingThem
+)
+{
+    VideoFileReader reader(writeSequence(), false);
+
+    EXPECT_TRUE(reader.grab());
     EXPECT_EQ(readPixel(reader), 255);
 }

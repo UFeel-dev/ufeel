@@ -12,17 +12,21 @@ add_executable(
     $<$<PLATFORM_ID:Linux>:../support/NoSystemServices.cpp>
 )
 
-if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
+if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING OR
+   UFEEL_ENABLE_BODY_TRACKING OR UFEEL_ENABLE_FACE_RECOGNITION)
     target_sources(run_library_unit_tests PRIVATE Utils/TestVideoFileReader.cpp)
 endif()
 
 if(NOT UFEEL_ENABLE_EMOTIONS AND NOT UFEEL_ENABLE_EYE_TRACKING AND
-   NOT UFEEL_ENABLE_SPEECH_TO_TEXT AND NOT UFEEL_ENABLE_HEART_RATE)
+   NOT UFEEL_ENABLE_SPEECH_TO_TEXT AND NOT UFEEL_ENABLE_HEART_RATE AND
+   NOT UFEEL_ENABLE_HAND_TRACKING AND NOT UFEEL_ENABLE_BODY_TRACKING AND
+   NOT UFEEL_ENABLE_FACE_RECOGNITION)
     target_sources(run_library_unit_tests PRIVATE TestFeatureSelection.cpp)
 endif()
 
 if(UFEEL_ENABLE_EMOTIONS AND UFEEL_ENABLE_EYE_TRACKING AND
-   UFEEL_ENABLE_SPEECH_TO_TEXT AND UFEEL_ENABLE_HEART_RATE)
+   UFEEL_ENABLE_SPEECH_TO_TEXT AND UFEEL_ENABLE_HEART_RATE AND UFEEL_ENABLE_HAND_TRACKING AND
+   UFEEL_ENABLE_BODY_TRACKING AND UFEEL_ENABLE_FACE_RECOGNITION)
     target_sources(run_library_unit_tests PRIVATE TestDataProcessor.cpp)
 endif()
 
@@ -42,7 +46,6 @@ endif()
 if(UFEEL_ENABLE_EYE_TRACKING)
     target_sources(run_library_unit_tests PRIVATE
         EyeTracking/IrisDetection/TestDetectionPostProcess.cpp
-        EyeTracking/IrisDetection/TestModelLoader.cpp
         EyeTracking/IrisDetection/TestFaceDetection.cpp
         EyeTracking/IrisDetection/TestFaceLandmark.cpp
         EyeTracking/IrisDetection/TestIrisLandmark.cpp
@@ -53,6 +56,40 @@ if(UFEEL_ENABLE_EYE_TRACKING)
         EyeTracking/TestEyeTrackingDriftCorrection.cpp
         EyeTracking/TestEyeTrackingFilter.cpp
         EyeTracking/TestEyeTrackingGeometry.cpp
+    )
+endif()
+
+if(UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING OR
+   UFEEL_ENABLE_BODY_TRACKING)
+    target_sources(run_library_unit_tests PRIVATE
+        Inference/TestModelLoader.cpp
+        Inference/TestOneEuroFilter.cpp
+    )
+endif()
+
+if(UFEEL_ENABLE_HAND_TRACKING)
+    target_sources(run_library_unit_tests PRIVATE
+        HandTracking/TestHandFingers.cpp
+        HandTracking/TestHandInteraction.cpp
+        HandTracking/TestHandModels.cpp
+        HandTracking/TestHandRegion.cpp
+        HandTracking/TestHandSmoother.cpp
+        HandTracking/TestHandTrackingDetector.cpp
+        HandTracking/TestPalmDetection.cpp
+    )
+endif()
+
+if(UFEEL_ENABLE_BODY_TRACKING)
+    target_sources(run_library_unit_tests PRIVATE
+        BodyTracking/TestBodyPose.cpp
+        BodyTracking/TestBodyTrackingDetector.cpp
+    )
+endif()
+
+if(UFEEL_ENABLE_FACE_RECOGNITION)
+    target_sources(run_library_unit_tests PRIVATE
+        FaceRecognition/TestFaceRecognitionDetector.cpp
+        FaceRecognition/TestKnownPeople.cpp
     )
 endif()
 
@@ -84,12 +121,8 @@ target_link_libraries(
         ufeel_detection_library
 )
 
-if(UFEEL_ENABLE_EYE_TRACKING)
-    target_link_libraries(
-        run_library_unit_tests
-        PRIVATE
-            ${EYE_TRACKING_LINK_LIBRARIES}
-    )
+if(TFLITE_LINK_LIBRARIES)
+    target_link_libraries(run_library_unit_tests PRIVATE ${TFLITE_LINK_LIBRARIES})
 endif()
 
 target_include_directories(run_library_unit_tests PRIVATE

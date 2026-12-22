@@ -34,7 +34,7 @@ readonly CSHARP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/csharp/UF
 readonly CPP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/cpp"
 readonly CSHARP_TESTS_PROJECT="${ROOT_DIR}/tests/unit/csharp/UFeel.Core.Tests"
 readonly GENERATOR="Ninja"
-readonly FEATURES=(emotions eye-tracking speech-to-text heart-rate)
+readonly FEATURES=(emotions eye-tracking speech-to-text heart-rate hand-tracking body-tracking face-recognition)
 readonly COVERAGE_LINE_TARGET=90
 readonly COVERAGE_BRANCH_TARGET=80
 
@@ -50,6 +50,9 @@ declare -A feature_state=(
     [eye-tracking]=ON
     [speech-to-text]=ON
     [heart-rate]=ON
+    [hand-tracking]=ON
+    [body-tracking]=ON
+    [face-recognition]=ON
 )
 feature_selection=false
 
@@ -100,7 +103,8 @@ Options:
   -h, --help              Show this help
 
 Features:
-  emotions, eye-tracking, speech-to-text, heart-rate
+  emotions, eye-tracking, speech-to-text, heart-rate, hand-tracking, body-tracking,
+  face-recognition
 EOF
     printf '\nAdapters:\n  %s\n' "$(available_adapters | paste -sd ' ')"
 }

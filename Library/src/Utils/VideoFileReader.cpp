@@ -73,9 +73,7 @@ VideoFileReader::VideoFileReader(
     restartClock();
 }
 
-auto VideoFileReader::read(
-    cv::Mat& frame
-) -> bool
+auto VideoFileReader::grab() -> bool
 {
     const auto due = start_ + (frameIndex_ * period_);
     const auto now = Clock::now();
@@ -89,13 +87,13 @@ auto VideoFileReader::read(
     }
 
     const bool pastLastImage = imageCount_ > 0 && frameIndex_ >= imageCount_;
-    if (!pastLastImage && readNext(frame))
+    if (!pastLastImage && capture_.grab())
     {
         ++frameIndex_;
         return true;
     }
 
-    if (!loop_ || !capture_.set(cv::CAP_PROP_POS_FRAMES, 0.0) || !readNext(frame))
+    if (!loop_ || !capture_.set(cv::CAP_PROP_POS_FRAMES, 0.0) || !capture_.grab())
     {
         return false;
     }
@@ -110,11 +108,11 @@ auto VideoFileReader::framePeriod() const -> Clock::duration
     return period_;
 }
 
-auto VideoFileReader::readNext(
+auto VideoFileReader::retrieve(
     cv::Mat& frame
 ) -> bool
 {
-    return capture_.read(frame) && !frame.empty();
+    return capture_.retrieve(frame) && !frame.empty();
 }
 
 void VideoFileReader::restartClock()

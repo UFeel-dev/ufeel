@@ -53,6 +53,9 @@ namespace UFeel
         private EyeTrackingResult eyeTracking = UFeelSnapshot.Initial.EyeTracking;
         private SpeechToTextResult speechToText = UFeelSnapshot.Initial.SpeechToText;
         private HeartRateResult heartRate = UFeelSnapshot.Initial.HeartRate;
+        private HandTrackingResult handTracking = UFeelSnapshot.Initial.HandTracking;
+        private BodyTrackingResult bodyTracking = UFeelSnapshot.Initial.BodyTracking;
+        private FaceRecognitionResult faceRecognition = UFeelSnapshot.Initial.FaceRecognition;
         private DetectionType lastActive;
         private bool frameAvailable;
         private UFeelStatus frameStatus = UFeelStatus.InvalidFrame;
@@ -430,6 +433,9 @@ namespace UFeel
             frameStatus = status;
             emotions = EmotionResult.Unavailable(EmotionStatus.FrameUnavailable);
             eyeTracking = EyeTrackingResult.Unavailable(EyeTrackingStatus.FrameUnavailable);
+            handTracking = HandTrackingResult.Unavailable(HandTrackingStatus.FrameUnavailable);
+            bodyTracking = BodyTrackingResult.Unavailable(BodyTrackingStatus.FrameUnavailable);
+            faceRecognition = FaceRecognitionResult.Unavailable(FaceRecognitionStatus.FrameUnavailable);
             ResetTimings(DetectionTypes.Image);
             smoother.Reset();
             return false;
@@ -521,6 +527,15 @@ namespace UFeel
 
             if (features.Includes(DetectionType.HeartRate))
                 heartRate = processor.GetHeartRate();
+
+            if (features.Includes(DetectionType.HandTracking))
+                handTracking = processor.GetHandTracking();
+
+            if (features.Includes(DetectionType.BodyTracking))
+                bodyTracking = processor.GetBodyTracking();
+
+            if (features.Includes(DetectionType.FaceRecognition))
+                faceRecognition = processor.GetFaceRecognition();
         }
 
         private void ResetInactive(DetectionType active)
@@ -539,6 +554,15 @@ namespace UFeel
 
             if (!active.Includes(DetectionType.HeartRate))
                 heartRate = UFeelSnapshot.Initial.HeartRate;
+
+            if (!active.Includes(DetectionType.HandTracking))
+                handTracking = UFeelSnapshot.Initial.HandTracking;
+
+            if (!active.Includes(DetectionType.BodyTracking))
+                bodyTracking = UFeelSnapshot.Initial.BodyTracking;
+
+            if (!active.Includes(DetectionType.FaceRecognition))
+                faceRecognition = UFeelSnapshot.Initial.FaceRecognition;
         }
 
         private void MarkUnsupported(DetectionType feature)
@@ -559,6 +583,15 @@ namespace UFeel
                     break;
                 case DetectionType.HeartRate:
                     heartRate = HeartRateResult.Unavailable(HeartRateStatus.UnsupportedFeature);
+                    break;
+                case DetectionType.HandTracking:
+                    handTracking = HandTrackingResult.Unavailable(HandTrackingStatus.UnsupportedFeature);
+                    break;
+                case DetectionType.BodyTracking:
+                    bodyTracking = BodyTrackingResult.Unavailable(BodyTrackingStatus.UnsupportedFeature);
+                    break;
+                case DetectionType.FaceRecognition:
+                    faceRecognition = FaceRecognitionResult.Unavailable(FaceRecognitionStatus.UnsupportedFeature);
                     break;
             }
         }
@@ -612,7 +645,13 @@ namespace UFeel
                 timings[DetectionTypes.IndexOf(DetectionType.Emotions)],
                 timings[DetectionTypes.IndexOf(DetectionType.EyeTracking)],
                 timings[DetectionTypes.IndexOf(DetectionType.SpeechToText)],
-                timings[DetectionTypes.IndexOf(DetectionType.HeartRate)]);
+                timings[DetectionTypes.IndexOf(DetectionType.HeartRate)],
+                handTracking,
+                timings[DetectionTypes.IndexOf(DetectionType.HandTracking)],
+                bodyTracking,
+                timings[DetectionTypes.IndexOf(DetectionType.BodyTracking)],
+                faceRecognition,
+                timings[DetectionTypes.IndexOf(DetectionType.FaceRecognition)]);
         }
 
         private interface IPendingCommand

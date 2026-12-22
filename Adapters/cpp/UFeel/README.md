@@ -64,10 +64,11 @@ const bool profileRemoved = emotionProfiles.remove(); // false when a profile fi
 | `FrameSource` | Camera, video file (played at its frame rate) or frames submitted to the session. |
 | `Session` | Runs the processor on a thread: `latest()` snapshot, `execute()` commands. |
 | `FeatureDemand` | Features that run: pinned, or requested in the last 2 s. |
-| `FeatureScheduler` | Per-feature intervals, one image feature per frame. |
+| `FeatureScheduler` | Per-feature intervals, one image feature per frame. `setMode(PerformanceMode::Light)` runs the costly ones about half as often, for games that need the processor. |
 | `EyeTrackingCalibration` | Guided eye-tracking calibration through an `EyeTrackingCalibrationPresenter`, advanced by `update()`. |
 | `EmotionCalibration` | Guided per-player emotion calibration through an `EmotionCalibrationPresenter`, advanced by `update()`. |
 | `EyeTrackingCalibrationProfileStore`, `EmotionCalibrationProfileStore` | Calibration profile files, shared with the C# adapter. |
+| `PeopleStore` | File of the remembered people, shared with the C# adapter. |
 | `PackageLayout` | Model paths and speech language of a package, or of the package of the platform in a release folder. |
 | `RuleSet` | Condition to action rules, evaluated on the main thread. |
 | `ufeel::text` | Display strings for results. |

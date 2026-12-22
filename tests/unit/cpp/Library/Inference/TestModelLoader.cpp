@@ -1,4 +1,4 @@
-#include "EyeTracking/IrisDetection/ModelLoader.hpp"
+#include "Inference/ModelLoader.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
@@ -356,4 +356,19 @@ TEST_F(
     ASSERT_NO_THROW(loader_->runInference());
 
     EXPECT_THROW(loader_->runInference(), std::runtime_error);
+}
+
+TEST_F(
+    TestModelLoader, GivesTheSameOutputWithSeveralThreads
+)
+{
+    my::ModelLoader threaded(MODEL_LOADER_TEST_MODEL_PATH, 2);
+    auto const image = createImage();
+    for (auto* loader : {loader_.get(), &threaded})
+    {
+        loader->loadImageToInput(image);
+        loader->runInference();
+    }
+
+    EXPECT_EQ(threaded.loadOutput(), loader_->loadOutput());
 }

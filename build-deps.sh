@@ -33,6 +33,8 @@ readonly OPENCV_SHA256="62f650467a60a38794d681ae7e66e3e8cfba38f445e0bf87867e2f2c
 readonly OPENCV_MODULES="core,imgproc,imgcodecs,videoio,dnn,objdetect,calib3d,features2d,flann"
 readonly TFLITE_URL="https://github.com/tensorflow/tensorflow/archive/refs/tags/v2.15.0.tar.gz"
 readonly TFLITE_SHA256="9cec5acb0ecf2d47b16891f8bc5bc6fbfdffe1700bdadc0d9ebe27ea34f0c220"
+readonly PSIMD_URL="https://github.com/Maratyszcza/psimd/archive/072586a71b55b7f8c584153d223e95687148a900.tar.gz"
+readonly PSIMD_SHA256="f6c4dab91ae9a03b3019e7cab0572743afd0e1b6e75b97fcca50259c737c924e"
 readonly FLATBUFFERS_URL="https://github.com/google/flatbuffers/archive/0100f6a5779831fa7a651e4b67ef389a8752bd9b.tar.gz"
 readonly FLATBUFFERS_SHA256="85db3520acc4010b21984e2fb5ead3ec0d2c48df8009b614cb73562a82846554"
 readonly GENERATOR="${UFEEL_GENERATOR:-Ninja}"
@@ -349,11 +351,14 @@ build_tflite()
     source="$(fetch_archive "$TFLITE_URL" "$TFLITE_SHA256" tensorflow "$build_directory")"
     anchor_tflite_kernel_filter "$source"
     local build="$build_directory/tflite"
+    local psimd
+    psimd="$(fetch_archive "$PSIMD_URL" "$PSIMD_SHA256" psimd "$build_directory")"
     local -a platform_options=()
     [[ "$PLATFORM" == windows ]] && platform_options+=(-DCMAKE_CXX_FLAGS_INIT=-DTFLITE_MMAP_DISABLED)
     run cmake -S "$source/tensorflow/lite" -B "$build" "$@" "${platform_options[@]}" \
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-        -DTFLITE_ENABLE_XNNPACK=OFF \
+        -DTFLITE_ENABLE_XNNPACK=ON \
+        "-DPSIMD_SOURCE_DIR=$psimd" \
         -DTFLITE_ENABLE_GPU=OFF \
         "-DOVERRIDABLE_FETCH_CONTENT_flatbuffers_URL=$FLATBUFFERS_URL" \
         "-DOVERRIDABLE_FETCH_CONTENT_flatbuffers_URL_HASH=SHA256=$FLATBUFFERS_SHA256"

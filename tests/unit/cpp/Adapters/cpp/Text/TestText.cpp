@@ -1,8 +1,11 @@
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/Flags.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
@@ -157,6 +160,112 @@ TEST(
         "Recorded: (0.125, 1.000)\nEstimated: (0.500, 0.250)\nConfidence: 88 %"
     );
     EXPECT_EQ(ufeel::text::eyeTracking({}), "Screen position unavailable");
+}
+
+TEST(
+    TextTest, DescribesTheBody
+)
+{
+    using ufeel::BodyFeedback;
+    using ufeel::BodyTrackingStatus;
+
+    ufeel::Body body{.lean = -2.0F, .leftArm = {.angle = 90.0F}, .rightArm = {.angle = 45.0F}};
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::Valid, .body = body}),
+        "Left arm 90 deg, right arm 45 deg, lean -2 deg"
+    );
+    body.feedback = BodyFeedback::TooFar | BodyFeedback::LeftEdge;
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::Valid, .body = body}),
+        "Left arm 90 deg, right arm 45 deg, lean -2 deg, Come closer"
+    );
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::BodyUnavailable, .body = {}}),
+        "No body"
+    );
+    EXPECT_EQ(ufeel::text::bodyTracking({}), "Camera frame unavailable");
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::UnsupportedFeature, .body = {}}),
+        "Body tracking is not built in"
+    );
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::InternalError, .body = {}}),
+        "Body tracking unavailable"
+    );
+    EXPECT_EQ(ufeel::text::bodyPlacement(BodyFeedback::BottomEdge), "Step back");
+    EXPECT_EQ(ufeel::text::bodyPlacement(BodyFeedback::LeftEdge), "Move right");
+    EXPECT_EQ(ufeel::text::bodyPlacement(BodyFeedback::RightEdge), "Move left");
+    EXPECT_TRUE(ufeel::text::bodyPlacement(BodyFeedback::None).empty());
+}
+
+TEST(
+    TextTest, DescribesTheRecognizedPerson
+)
+{
+    using ufeel::FaceRecognitionStatus;
+    using ufeel::text::faceRecognition;
+
+    EXPECT_EQ(
+        faceRecognition(
+            {.status = FaceRecognitionStatus::Valid, .personId = 2, .similarity = 0.756F}
+        ),
+        "Person 2, similarity 0.76"
+    );
+    EXPECT_EQ(
+        faceRecognition({.status = FaceRecognitionStatus::Remembering, .rememberProgress = 0.4F}),
+        "Remembering, 40%"
+    );
+    EXPECT_EQ(faceRecognition({.status = FaceRecognitionStatus::Checking}), "Checking the face");
+    EXPECT_EQ(faceRecognition({.status = FaceRecognitionStatus::Unknown}), "Nobody remembered");
+    EXPECT_EQ(faceRecognition({.status = FaceRecognitionStatus::FaceUnavailable}), "No face");
+    EXPECT_EQ(faceRecognition({}), "Camera frame unavailable");
+    EXPECT_EQ(
+        faceRecognition({.status = FaceRecognitionStatus::UnsupportedFeature}),
+        "Face recognition is not built in"
+    );
+    EXPECT_EQ(
+        faceRecognition({.status = FaceRecognitionStatus::InternalError}),
+        "Face recognition unavailable"
+    );
+}
+
+TEST(
+    TextTest, DescribesHands
+)
+{
+    using ufeel::HandFeedback;
+    using ufeel::HandTrackingStatus;
+
+    ufeel::Hand left{.handedness = ufeel::Handedness::Left, .pointerX = 0.25F, .pointerY = 0.5F};
+    left.gesture = ufeel::HandGesture::OpenPalm;
+    ufeel::Hand right{.handedness = ufeel::Handedness::Right, .pinching = true};
+    right.feedback = HandFeedback::TooFar | HandFeedback::LeftEdge;
+
+    EXPECT_EQ(
+        ufeel::text::handTracking({.status = HandTrackingStatus::Valid, .hands = {left, right}}),
+        "Left hand: Open palm, pointer (0.25, 0.50)\nRight hand: No gesture, pinching, pointer "
+        "(0.50, 0.50), Come closer"
+    );
+    EXPECT_EQ(
+        ufeel::text::handTracking({.status = HandTrackingStatus::HandUnavailable, .hands = {}}),
+        "No hand"
+    );
+    EXPECT_EQ(ufeel::text::handTracking({}), "Camera frame unavailable");
+    EXPECT_EQ(
+        ufeel::text::handTracking({.status = HandTrackingStatus::UnsupportedFeature, .hands = {}}),
+        "Hand tracking is not built in"
+    );
+    EXPECT_EQ(
+        ufeel::text::handTracking({.status = HandTrackingStatus::InternalError, .hands = {}}),
+        "Hand tracking unavailable"
+    );
+    EXPECT_EQ(ufeel::text::handPlacement(HandFeedback::TooClose), "Move back");
+    EXPECT_EQ(ufeel::text::handPlacement(HandFeedback::RightEdge), "Move left");
+    EXPECT_EQ(ufeel::text::handPlacement(HandFeedback::TopEdge), "Move down");
+    EXPECT_EQ(ufeel::text::handPlacement(HandFeedback::BottomEdge), "Raise your hand");
+    EXPECT_TRUE(ufeel::text::handPlacement(HandFeedback::None).empty());
+    EXPECT_EQ(ufeel::text::handGesture(ufeel::HandGesture::Fist), "Fist");
+    EXPECT_EQ(ufeel::text::handGesture(ufeel::HandGesture::ILoveYou), "I love you");
 }
 
 TEST(

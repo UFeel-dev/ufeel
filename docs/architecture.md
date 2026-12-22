@@ -12,6 +12,9 @@ flowchart TD
     Library["Library/ - ufeel_detection_library<br/>(static library)"]
     Emotions["ufeel_feature_emotions<br/>(OpenCV DNN)"]
     EyeTracking["ufeel_feature_eye_tracking<br/>(TFLite)"]
+    HandTracking["ufeel_feature_hand_tracking<br/>(TFLite)"]
+    BodyTracking["ufeel_feature_body_tracking<br/>(TFLite)"]
+    FaceRecognition["ufeel_feature_face_recognition<br/>(OpenCV)"]
     SpeechToText["ufeel_feature_speech_to_text<br/>(Vosk, PortAudio, PulseAudio)"]
     HeartRate["ufeel_feature_heart_rate<br/>(libcurl, libdbus or WinRT, UDP/HTTP/Bluetooth sources)"]
 
@@ -21,6 +24,9 @@ flowchart TD
     Wrapper -->|DataProcessor| Library
     Library --> Emotions
     Library --> EyeTracking
+    Library --> HandTracking
+    Library --> BodyTracking
+    Library --> FaceRecognition
     Library --> SpeechToText
     Library --> HeartRate
 ```
@@ -37,7 +43,7 @@ flowchart TD
 
 ## Feature flags
 
-Each domain (emotions, eye tracking, speech to text, heart rate) is toggled by a `UFEEL_ENABLE_*` CMake option, defined in [CMakeLists.txt](../CMakeLists.txt) and documented in the [README](../README.md#selecting-features). Rules:
+Each domain (emotions, eye tracking, hand tracking, body tracking, face recognition, speech to text, heart rate) is toggled by a `UFEEL_ENABLE_*` CMake option, defined in [CMakeLists.txt](../CMakeLists.txt) and documented in the [README](../README.md#selecting-features). Rules:
 
 - Guard domain code with `#if UFEEL_ENABLE_<DOMAIN>`.
 - Targets that include `DataProcessor.hpp` link `ufeel_detection_library` or `ufeel_feature_flags`.

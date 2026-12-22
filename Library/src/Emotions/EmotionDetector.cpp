@@ -10,6 +10,7 @@
 #include "Utils/FrameFormat.hpp"
 #include "Utils/Utf8Path.hpp"
 #include "opencv2/core/mat.hpp"
+#include "opencv2/core/types.hpp"
 #include "opencv2/dnn/dnn.hpp"
 
 #include <algorithm>
@@ -82,6 +83,13 @@ EmotionDetector::~EmotionDetector() = default;
 auto EmotionDetector::classes() const -> const std::vector<std::string>&
 {
     return spec_.classes;
+}
+
+void EmotionDetector::follow(
+    const std::optional<cv::Rect2f>& face
+)
+{
+    pipeline_->follow(face);
 }
 
 auto EmotionDetector::process(

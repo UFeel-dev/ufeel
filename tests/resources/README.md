@@ -33,6 +33,22 @@ license applies to the source code only.
 - scikit-image data documentation: <https://scikit-image.org/docs/stable/api/skimage.data.html>
 - image downloaded from the NASA Great Images database: <https://www.flickr.com/photos/nasacommons/16504233985/>
 
+## hand.jpg
+
+| | |
+| --- | --- |
+| **Description** | Photograph of an open left hand, back to the camera, fingers up, under water |
+| **Used for** | Hand fixture of the hand tracking and `DataProcessor` tests (expected: one left hand, open palm, wrist near the bottom centre) |
+| **Original source** | "Hand Palm" by Toa Heftiba on StockSnap: <https://stocksnap.io/photo/hand-palm-Y8KRPWD8ZO> |
+| **Modifications** | Resized from 960x638 to 640x425 and saved as JPEG at quality 90 |
+
+### License / usage rights
+
+Released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). It may be used, copied and redistributed without permission or attribution.
+
+This image is **not** covered by this repository's license. The repository's
+license applies to the source code only.
+
 ## turn_on_the_light.wav
 
 | | |

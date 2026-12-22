@@ -57,6 +57,7 @@ else()
         src/Configuration/EmotionCalibrationProfileStore.cpp
         src/Configuration/EyeTrackingCalibrationProfileStore.cpp
         src/Configuration/PackageLayout.cpp
+        src/Configuration/PeopleStore.cpp
         src/Configuration/ProfileStorage.cpp
         src/Model/Detection.cpp
         src/Model/EmotionResult.cpp

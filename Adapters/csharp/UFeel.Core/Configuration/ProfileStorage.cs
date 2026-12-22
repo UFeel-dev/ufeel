@@ -61,5 +61,20 @@ namespace UFeel
 
             return removed;
         }
+
+        internal static bool RemoveFolder(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
     }
 }

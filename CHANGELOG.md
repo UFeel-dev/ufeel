@@ -2,6 +2,29 @@
 
 > [<- Back to README](README.md)
 
+## Unreleased
+
+### Added
+
+- **Hand tracking**: up to two hands tracked from the camera, each with its 21 landmarks, handedness, a screen pointer, finger curl, pinch, swipes, the 7 MediaPipe gestures and feedback telling the player where to move the hand (see [Hand tracking](docs/hand-tracking.md)). `ufeel_update_hand_tracking()` and `ufeel_get_hand_tracking_result()` read it, `ufeel_set_hand_tracking_max_hands()` and `ufeel_set_hand_tracking_pointer_area()` configure it. `UFEEL_ENABLE_HAND_TRACKING` leaves it out of the build.
+- **Body tracking**: the 33 landmarks of one player, the direction and bend of each arm, the position and lean of the shoulders, and feedback telling the player where to stand (see [Body tracking](docs/body-tracking.md)). `ufeel_update_body_tracking()` and `ufeel_get_body_tracking_result()` read it. `UFEEL_ENABLE_BODY_TRACKING` leaves it out of the build.
+- **Face recognition**: remembers the face of a person who asks for it, and recognizes them later (see [Face recognition](docs/face-recognition.md)). Emotions, eye tracking and body tracking then prefer that person when several are in view. `ufeel_begin_remembering_face()`, `ufeel_update_face_recognition()` and `ufeel_forget_person()` control it. `UFEEL_ENABLE_FACE_RECOGNITION` leaves it out of the build.
+- **C# adapter**: `PeopleRecognition` gives each remembered person their own calibrations.
+- **Eye tracking**: `ufeel_clear_eye_tracking_calibration()` returns to the uncalibrated gaze.
+- **Adapters**: a light performance mode runs hand tracking, body tracking, emotions and face recognition about half as often, for games that need the processor.
+- **Adapters**: hand tracking, body tracking and face recognition as detection types, with their results and timings in the session snapshot. `UFeelProcessor` and `ufeel::Processor` read and configure them.
+
+### Changed
+
+- **Eye tracking**: faster, TensorFlow Lite now runs with XNNPACK.
+- **Emotions**: use at most 3 processor threads, which leaves more of the processor to the game. The limit applies to every OpenCV call of the process.
+- **Camera and video**: pictures are decoded only when a feature or the host uses them.
+
+### Internal
+
+- **Docker**: the Linux image has NASM, so the package decodes camera pictures faster.
+- **Library**: `Library/include/Inference` holds the model loader, detection decoding, crop and smoothing code shared by eye, hand and body tracking.
+
 ## [2.3.0]
 
 ### Added

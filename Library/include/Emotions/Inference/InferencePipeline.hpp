@@ -3,6 +3,7 @@
 
 #include "FaceCrop.hpp"
 #include "opencv2/core/mat.hpp"
+#include "opencv2/core/types.hpp"
 #include "opencv2/dnn/dnn.hpp"
 
 #include <cstddef>
@@ -38,6 +39,7 @@ public:
     );
 
     [[nodiscard]] auto predict(const cv::Mat& image) -> std::optional<EmotionPrediction>;
+    void follow(const std::optional<cv::Rect2f>& face);
 
 private:
 
