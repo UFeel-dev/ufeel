@@ -220,6 +220,9 @@ public:
 private:
 
     [[nodiscard]] auto validateDetectionType(uint32_t detectionType) const -> DataProcessorStatus;
+    [[nodiscard]] auto captureFrame() -> DataProcessorStatus;
+    [[nodiscard]] auto currentFrame() const -> const cv::Mat&;
+    void releaseFrame();
     void markFrameUnavailable(uint32_t detectionType);
     void processCurrentFrame(uint32_t detectionType);
     void recognizeFace();
@@ -229,8 +232,10 @@ private:
     std::unique_ptr<CameraReader> camera_;
     std::function<std::vector<CameraInfo>()> cameraLister_;
     int cameraIndex_ = 0;
-    std::function<FrameRead(cv::Mat&)> frameReader_;
-    cv::Mat frame_;
+    std::function<FrameRead()> grabFrame_;
+    std::function<bool(cv::Mat&)> decodeFrame_;
+    mutable cv::Mat frame_;
+    mutable bool isFrameEncoded_ = false;
 
     EmotionResult emotions_;
     EyeTrackingResult eyeTracking_;

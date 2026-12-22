@@ -212,8 +212,8 @@ DataProcessor::DataProcessor(
 
     if (devices.frameReader)
     {
-        frameReader_ = [reader = std::move(devices.frameReader)](cv::Mat& frame) -> FrameRead {
-            return toFrameRead(reader(frame));
+        grabFrame_ = [this, reader = std::move(devices.frameReader)] -> FrameRead {
+            return toFrameRead(reader(frame_) && !frame_.empty());
         };
         return;
     }
@@ -226,15 +226,15 @@ DataProcessor::DataProcessor(
         camera_ = std::make_unique<CameraReader>(
             CameraSettings{.index = source.cameraIndex}, std::move(devices.camera)
         );
-        frameReader_ = [this](cv::Mat& frame) -> FrameRead { return camera_->read(frame); };
+        grabFrame_ = [this] -> FrameRead { return camera_->grab(); };
+        decodeFrame_ = [this](cv::Mat& frame) -> bool { return camera_->retrieve(frame); };
         break;
     case FrameSourceKind::VideoFile: {
 #if UFEEL_ENABLE_EMOTIONS || UFEEL_ENABLE_EYE_TRACKING || UFEEL_ENABLE_HAND_TRACKING ||            \
     UFEEL_ENABLE_BODY_TRACKING || UFEEL_ENABLE_FACE_RECOGNITION
         auto reader = std::make_shared<VideoFileReader>(source.videoPath, source.loop);
-        frameReader_ = [reader](cv::Mat& frame) -> FrameRead {
-            return toFrameRead(reader->read(frame));
-        };
+        grabFrame_ = [reader] -> FrameRead { return toFrameRead(reader->grab()); };
+        decodeFrame_ = [reader](cv::Mat& frame) -> bool { return reader->retrieve(frame); };
         break;
 #else
         throw std::invalid_argument(
@@ -244,7 +244,7 @@ DataProcessor::DataProcessor(
     }
     case FrameSourceKind::External:
         externalFrames_ = true;
-        frameReader_ = [](cv::Mat&) -> FrameRead { return FrameRead::NoFrame; };
+        grabFrame_ = [] -> FrameRead { return FrameRead::NoFrame; };
         break;
     }
 }
@@ -292,7 +292,7 @@ auto DataProcessor::selectCamera(
     }
 
     camera_->select(std::move(settings));
-    frame_.release();
+    releaseFrame();
     return DataProcessorStatus::Ok;
 }
 
@@ -304,17 +304,44 @@ auto DataProcessor::updateFrame() -> DataProcessorStatus
         return DataProcessorStatus::FrameUnavailable;
     }
 
-    cv::Mat capturedFrame;
-    const auto read = frameReader_(capturedFrame);
-    if (read != FrameRead::Frame || capturedFrame.empty())
+    releaseFrame();
+    const auto read = grabFrame_();
+    if (read != FrameRead::Frame)
     {
-        frame_.release();
+        releaseFrame();
         return read == FrameRead::CameraUnavailable ? DataProcessorStatus::CameraUnavailable
                                                     : DataProcessorStatus::FrameUnavailable;
     }
 
-    frame_ = std::move(capturedFrame);
+    isFrameEncoded_ = static_cast<bool>(decodeFrame_);
     return DataProcessorStatus::Ok;
+}
+
+auto DataProcessor::captureFrame() -> DataProcessorStatus
+{
+    const auto status = updateFrame();
+    return status == DataProcessorStatus::Ok && currentFrame().empty()
+               ? DataProcessorStatus::FrameUnavailable
+               : status;
+}
+
+auto DataProcessor::currentFrame() const -> const cv::Mat&
+{
+    if (isFrameEncoded_)
+    {
+        isFrameEncoded_ = false;
+        if (!decodeFrame_(frame_))
+        {
+            frame_.release();
+        }
+    }
+    return frame_;
+}
+
+void DataProcessor::releaseFrame()
+{
+    frame_.release();
+    isFrameEncoded_ = false;
 }
 
 auto DataProcessor::setFrame(
@@ -334,6 +361,7 @@ auto DataProcessor::setFrame(
     }
 
     frame_ = std::move(ownedFrame);
+    isFrameEncoded_ = false;
     return DataProcessorStatus::Ok;
 }
 
@@ -358,7 +386,7 @@ auto DataProcessor::supportedDetections() const -> uint32_t
 
 auto DataProcessor::getFrame() const -> cv::Mat
 {
-    return frame_;
+    return currentFrame();
 }
 
 auto DataProcessor::validateDetectionType(
@@ -489,7 +517,7 @@ auto DataProcessor::updateFromCurrentFrame(
         return status;
     }
 
-    if (needsVideoFrame(detectionType) && frame_.empty())
+    if (needsVideoFrame(detectionType) && currentFrame().empty())
     {
         markFrameUnavailable(detectionType);
         return DataProcessorStatus::FrameUnavailable;
@@ -510,7 +538,7 @@ auto DataProcessor::update(
 
     if (needsVideoFrame(detectionType))
     {
-        const auto frameStatus = updateFrame();
+        const auto frameStatus = captureFrame();
         if (frameStatus != DataProcessorStatus::Ok)
         {
             markFrameUnavailable(detectionType);
@@ -527,7 +555,7 @@ auto DataProcessor::updateEmotions() -> DataProcessorStatus
 #if !UFEEL_ENABLE_EMOTIONS
     return DataProcessorStatus::UnsupportedFeature;
 #else
-    const auto frameStatus = updateFrame();
+    const auto frameStatus = captureFrame();
     if (frameStatus != DataProcessorStatus::Ok)
     {
         emotions_ = {.status = EmotionStatus::FrameUnavailable};
@@ -586,7 +614,7 @@ auto DataProcessor::updateEyeTracking() -> DataProcessorStatus
 #if !UFEEL_ENABLE_EYE_TRACKING
     return DataProcessorStatus::UnsupportedFeature;
 #else
-    const auto frameStatus = updateFrame();
+    const auto frameStatus = captureFrame();
     if (frameStatus != DataProcessorStatus::Ok)
     {
         eyeTracking_ = {.status = EyeTrackingStatus::FrameUnavailable};
@@ -645,7 +673,7 @@ auto DataProcessor::updateHandTracking() -> DataProcessorStatus
 #if !UFEEL_ENABLE_HAND_TRACKING
     return DataProcessorStatus::UnsupportedFeature;
 #else
-    const auto frameStatus = updateFrame();
+    const auto frameStatus = captureFrame();
     if (frameStatus != DataProcessorStatus::Ok)
     {
         handTracking_ = {.status = HandTrackingStatus::FrameUnavailable};
@@ -713,7 +741,7 @@ auto DataProcessor::updateBodyTracking() -> DataProcessorStatus
 #if !UFEEL_ENABLE_BODY_TRACKING
     return DataProcessorStatus::UnsupportedFeature;
 #else
-    const auto frameStatus = updateFrame();
+    const auto frameStatus = captureFrame();
     if (frameStatus != DataProcessorStatus::Ok)
     {
         bodyTracking_ = {.status = BodyTrackingStatus::FrameUnavailable};

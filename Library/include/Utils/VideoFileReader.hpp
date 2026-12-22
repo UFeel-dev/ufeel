@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <string>
 
-/** Reads a video file at its frame rate: a read waits until the next frame is due, like a camera.
+/** Reads a video file at its frame rate: a grab waits until the next frame is due, like a camera.
  */
 class VideoFileReader
 {
@@ -19,7 +19,8 @@ public:
     /** Throws std::runtime_error when the file cannot be opened. */
     VideoFileReader(const std::string& path, bool loop);
 
-    [[nodiscard]] auto read(cv::Mat& frame) -> bool;
+    [[nodiscard]] auto grab() -> bool;
+    [[nodiscard]] auto retrieve(cv::Mat& frame) -> bool;
 
     [[nodiscard]] auto framePeriod() const -> Clock::duration;
 
@@ -32,7 +33,6 @@ private:
     std::int64_t frameIndex_ = 0;
     std::int64_t imageCount_ = 0;
 
-    [[nodiscard]] auto readNext(cv::Mat& frame) -> bool;
     void restartClock();
 };
 

@@ -19,6 +19,7 @@
 #include "SpeechToText/SpeechTypes.hpp"
 #include "SpeechToText/TestDoubles.hpp"
 #include "Utils/CameraList.hpp"
+#include "Utils/CameraReader.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
@@ -72,6 +73,45 @@ auto createProcessor(
 {
     return {DATA_PROCESSOR_MODEL_DIR_PATH, "fake-model", std::move(devices)};
 }
+
+class CountingCamera final : public CameraDevice
+{
+public:
+
+    explicit CountingCamera(
+        int& decodes
+    )
+        : decodes_(&decodes)
+    {
+    }
+
+    auto open(
+        const CameraSettings& /*settings*/
+    ) -> bool override
+    {
+        return true;
+    }
+
+    auto grab() -> bool override
+    {
+        return true;
+    }
+
+    auto retrieve(
+        cv::Mat& frame
+    ) -> bool override
+    {
+        ++*decodes_;
+        frame = cv::Mat(8, 8, CV_8UC3, cv::Scalar::all(*decodes_));
+        return true;
+    }
+
+    void release() override {}
+
+private:
+
+    int* decodes_;
+};
 
 auto startSpeech() -> std::unique_ptr<DataProcessor>
 {
@@ -166,6 +206,31 @@ TEST(
     EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::FrameUnavailable);
     EXPECT_EQ(processor.updateBodyTracking(), DataProcessorStatus::CameraUnavailable);
     EXPECT_EQ(processor.getBodyTracking().status, BodyTrackingStatus::FrameUnavailable);
+}
+
+TEST(
+    DataProcessorTest, DecodesACameraFrameOnlyWhenItIsUsed
+)
+{
+    int decodes = 0;
+    auto devices = makeDevices();
+    devices.frameReader = nullptr;
+    devices.camera = std::make_unique<CountingCamera>(decodes);
+    auto processor = createProcessor(std::move(devices));
+
+    ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+    ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+    EXPECT_EQ(decodes, 0);
+
+    EXPECT_FALSE(processor.getFrame().empty());
+    EXPECT_FALSE(processor.getFrame().empty());
+    EXPECT_EQ(decodes, 1);
+
+    const cv::Mat frame(8, 8, CV_8UC3, cv::Scalar::all(200));
+    ASSERT_EQ(processor.updateFrame(), DataProcessorStatus::Ok);
+    ASSERT_EQ(processor.setFrame(frame), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getFrame().at<std::uint8_t>(0, 0), 200U);
+    EXPECT_EQ(decodes, 1);
 }
 
 TEST(
