@@ -498,8 +498,4 @@ if(UFEEL_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
-# TODO: improve device discovery logic
-
 # TODO: remove the 'k' usage for constants -> find a cleaner solution
-
-# TODO: bundle package back into a Linux/x86_64 subdirectory
