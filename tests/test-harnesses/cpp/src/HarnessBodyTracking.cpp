@@ -87,7 +87,7 @@ void Harness::drawBody(
     const auto& landmarks = result.body.landmarks;
     const auto at = [&](std::size_t index) -> Vector2 {
         return {
-            .x = frame.x + (landmarks.at(index).x * frame.width),
+            .x = frame.x + ((1.0F - landmarks.at(index).x) * frame.width),
             .y = frame.y + (landmarks.at(index).y * frame.height)};
     };
     for (const auto& [from, to] : ufeel::bodyBones)

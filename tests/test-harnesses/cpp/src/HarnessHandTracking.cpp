@@ -153,7 +153,8 @@ void Harness::drawHands(
         const auto at = [&](std::size_t index) -> Vector2 {
             const ufeel::HandPoint& point = hand.landmarks.at(index);
             return {
-                .x = frame.x + (point.x * frame.width), .y = frame.y + (point.y * frame.height)};
+                .x = frame.x + ((1.0F - point.x) * frame.width),
+                .y = frame.y + (point.y * frame.height)};
         };
         for (const auto& [from, to] : ufeel::handBones)
         {

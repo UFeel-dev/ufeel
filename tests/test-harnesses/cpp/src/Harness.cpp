@@ -489,7 +489,7 @@ void Harness::drawCamera(
     {
         const ufeel::FaceBox& face = *snapshot_->emotions.face;
         DrawRectangleLinesEx(
-            {.x = frame->x + (face.x * frame->width),
+            {.x = frame->x + ((1.0F - face.x - face.width) * frame->width),
              .y = frame->y + (face.y * frame->height),
              .width = face.width * frame->width,
              .height = face.height * frame->height},
