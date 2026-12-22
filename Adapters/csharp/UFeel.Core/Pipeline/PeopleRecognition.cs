@@ -340,7 +340,7 @@ namespace UFeel
         private void Report(Task task)
         {
             task.ContinueWith(
-                failed => Failed?.Invoke(failed.Exception!.GetBaseException()),
+                failed => Failed?.Invoke(failed.Exception.GetBaseException()),
                 CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default);
