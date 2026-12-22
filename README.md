@@ -10,7 +10,7 @@
 ![C#](https://img.shields.io/badge/c%23-%23239120.svg?style=for-the-badge&logo=csharp&logoColor=white)
 ![Espressif](https://img.shields.io/badge/espressif-E7352C.svg?style=for-the-badge&logo=espressif&logoColor=white)
 
-The **UFeel native library** provides emotion recognition, eye tracking, hand and body tracking, speech to text and heart rate sensing through a C ABI.
+The **UFeel native library** provides emotion recognition, eye tracking, hand and body tracking, face recognition, speech to text and heart rate sensing through a C ABI.
 
 It is meant for games and interactive software that react to the player. They read the results each frame through the C# or C++ adapter, or from any language with a C FFI. The [Unity package](https://github.com/UFeel-dev/ufeel-unity) and the [Godot addon](https://github.com/UFeel-dev/ufeel-godot) build on the C# adapter. The [Unity](https://github.com/UFeel-dev/ufeel-unity-game-hub) and [Godot](https://github.com/UFeel-dev/ufeel-godot-game-hub) game hubs are playable demos of every feature, and `./build.sh test-harness` shows the results live on the camera image.
 
@@ -227,13 +227,14 @@ The default build includes every detection domain. To produce a smaller library 
   -DUFEEL_ENABLE_EYE_TRACKING=ON \
   -DUFEEL_ENABLE_HAND_TRACKING=OFF \
   -DUFEEL_ENABLE_BODY_TRACKING=OFF \
+  -DUFEEL_ENABLE_FACE_RECOGNITION=OFF \
   -DUFEEL_ENABLE_SPEECH_TO_TEXT=OFF \
   -DUFEEL_ENABLE_HEART_RATE=OFF
 ./build.sh build
 ./build.sh package
 ```
 
-The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, `UFEEL_ENABLE_HAND_TRACKING`, `UFEEL_ENABLE_BODY_TRACKING`, `UFEEL_ENABLE_SPEECH_TO_TEXT`, and `UFEEL_ENABLE_HEART_RATE`. All default to `ON`. The package contains only the selected domain's models and native runtime dependencies. The C ABI remains available for disabled domains and returns `UFEEL_STATUS_UNSUPPORTED_FEATURE` when a disabled domain is requested.
+The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, `UFEEL_ENABLE_HAND_TRACKING`, `UFEEL_ENABLE_BODY_TRACKING`, `UFEEL_ENABLE_FACE_RECOGNITION`, `UFEEL_ENABLE_SPEECH_TO_TEXT`, and `UFEEL_ENABLE_HEART_RATE`. All default to `ON`. The package contains only the selected domain's models and native runtime dependencies. The C ABI remains available for disabled domains and returns `UFEEL_STATUS_UNSUPPORTED_FEATURE` when a disabled domain is requested.
 
 ### Package size
 
@@ -275,6 +276,7 @@ The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, 
 | [Eye tracking](docs/eye-tracking.md) | Eye-tracking pipeline, calibration, head-pose compensation, drift correction and accuracy |
 | [Hand tracking](docs/hand-tracking.md) | Hand-tracking pipeline, pointer, pinch, swipes, gestures and placement feedback |
 | [Body tracking](docs/body-tracking.md) | Body-tracking pipeline, arm angles, position and placement feedback |
+| [Face recognition](docs/face-recognition.md) | Remembering a person, calibrations per person, privacy and limits |
 | [Heart rate](docs/heart-rate.md) | Heart-rate sources: Bluetooth strap or watch, smartwatch app and sensor |
 | [Testing](docs/testing.md) | Test levels, layout and rules |
 | [Versioning](VERSIONING.md) | Semantic Versioning policy |

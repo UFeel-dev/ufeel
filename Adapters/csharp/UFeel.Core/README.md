@@ -49,6 +49,13 @@ await new EmotionCalibration(session, emotionPresenter, emotionProfiles).RunAsyn
 await session.ExecuteAsync(p => p.ClearEmotionCalibration()); // back to the general model
 bool profileRemoved = emotionProfiles.Remove(); // false when a profile file could not be deleted
 
+var people = new PeopleRecognition(session, PeopleStore.CreateDefault(), eyeTrackingProfiles, emotionProfiles);
+people.Load(processor); // before Start(), replaces the two Load() calls above
+people.SetEnabled(true); // off by default
+people.Update(canChangePerson: !isPlaying); // each frame, loads the calibrations of the recognized person
+uint person = await people.RememberAsync(); // ask them first, 0 when cancelled
+bool forgotten = await people.ForgetAsync(person); // false when a file could not be changed
+
 session.Dispose();
 ```
 
@@ -64,6 +71,7 @@ session.Dispose();
 | `EyeTrackingCalibration` | Guided eye-tracking calibration through an `IEyeTrackingCalibrationPresenter`. |
 | `EmotionCalibration` | Guided per-player emotion calibration through an `IEmotionCalibrationPresenter`. |
 | `EyeTrackingCalibrationProfileStore`, `EmotionCalibrationProfileStore` | Calibration profile files, shared by every host by default. |
+| `PeopleRecognition`, `PeopleStore` | Remembered people, each with their own calibrations. See [face recognition](https://github.com/UFeel-dev/ufeel/blob/main/docs/face-recognition.md). |
 | `RuleSet` | Condition to action rules, evaluated on the host's main thread. |
 | `UFeelText` | Display strings for results. |
 

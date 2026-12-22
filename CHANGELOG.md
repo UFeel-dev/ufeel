@@ -8,7 +8,10 @@
 
 - **Hand tracking**: up to two hands tracked from the camera, each with its 21 landmarks, handedness, a screen pointer, finger curl, pinch, swipes, the 7 MediaPipe gestures and feedback telling the player where to move the hand (see [Hand tracking](docs/hand-tracking.md)). `ufeel_update_hand_tracking()` and `ufeel_get_hand_tracking_result()` read it, `ufeel_set_hand_tracking_max_hands()` and `ufeel_set_hand_tracking_pointer_area()` configure it. `UFEEL_ENABLE_HAND_TRACKING` leaves it out of the build.
 - **Body tracking**: the 33 landmarks of one player, the direction and bend of each arm, the position and lean of the shoulders, and feedback telling the player where to stand (see [Body tracking](docs/body-tracking.md)). `ufeel_update_body_tracking()` and `ufeel_get_body_tracking_result()` read it. `UFEEL_ENABLE_BODY_TRACKING` leaves it out of the build.
-- **Adapters**: hand and body tracking as detection types, with their results and timings in the session snapshot. `UFeelProcessor` and `ufeel::Processor` read and configure them.
+- **Face recognition**: remembers the face of a person who asks for it, and recognizes them later (see [Face recognition](docs/face-recognition.md)). Emotions, eye tracking and body tracking then prefer that person when several are in view. `ufeel_begin_remembering_face()`, `ufeel_update_face_recognition()` and `ufeel_forget_person()` control it. `UFEEL_ENABLE_FACE_RECOGNITION` leaves it out of the build.
+- **C# adapter**: `PeopleRecognition` gives each remembered person their own calibrations.
+- **Eye tracking**: `ufeel_clear_eye_tracking_calibration()` returns to the uncalibrated gaze.
+- **Adapters**: hand tracking, body tracking and face recognition as detection types, with their results and timings in the session snapshot. `UFeelProcessor` and `ufeel::Processor` read and configure them.
 
 ### Changed
 

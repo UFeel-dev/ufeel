@@ -41,7 +41,7 @@ Every other test must pass without devices or network. On Linux, the library, in
 
 ## Manual testing
 
-`./build.sh test-harness` builds an interactive Avalonia app ([UFeel.TestHarness](../tests/test-harnesses/csharp/UFeel.TestHarness)) on top of the [C# adapter](../Adapters/csharp/UFeel.Core/README.md) to try every feature live. `--adapter cpp` builds its raylib version ([test-harnesses/cpp](../tests/test-harnesses/cpp)) on the [C++ adapter](../Adapters/cpp/UFeel/README.md). Both show the camera image next to seven tabs:
+`./build.sh test-harness` builds an interactive Avalonia app ([UFeel.TestHarness](../tests/test-harnesses/csharp/UFeel.TestHarness)) on top of the [C# adapter](../Adapters/csharp/UFeel.Core/README.md) to try every feature live. `--adapter cpp` builds its raylib version ([test-harnesses/cpp](../tests/test-harnesses/cpp)) on the [C++ adapter](../Adapters/cpp/UFeel/README.md). Both show the camera image next to eight tabs:
 
 | Tab (key) | Contents |
 | --- | --- |
@@ -52,5 +52,6 @@ Every other test must pass without devices or network. On Linux, the library, in
 | Heart rate (`5`) | BPM, variability, watch pairing code |
 | Hand tracking (`6`) | Skeleton, pointer, pinch, swipes, gesture, placement feedback |
 | Body tracking (`7`) | Skeleton, arm angles, position, lean, placement feedback |
+| Face recognition (`8`) | On or off, remember, forget, recognized person and similarity. Faces stay in memory |
 
 `D` corrects the eye-tracking drift toward the mouse pointer and `Esc` cancels a calibration. The bottom bar shows the library version, the built-in features and the processing time of each feature. `--video PATH` plays an MJPEG `.avi` or an image sequence (`frame_%03d.png`) instead of the camera. For heart rate without hardware, use [Tools/](../Tools/TOOLS.md).

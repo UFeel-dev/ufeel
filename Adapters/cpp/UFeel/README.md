@@ -68,6 +68,7 @@ const bool profileRemoved = emotionProfiles.remove(); // false when a profile fi
 | `EyeTrackingCalibration` | Guided eye-tracking calibration through an `EyeTrackingCalibrationPresenter`, advanced by `update()`. |
 | `EmotionCalibration` | Guided per-player emotion calibration through an `EmotionCalibrationPresenter`, advanced by `update()`. |
 | `EyeTrackingCalibrationProfileStore`, `EmotionCalibrationProfileStore` | Calibration profile files, shared with the C# adapter. |
+| `PeopleStore` | File of the remembered people, shared with the C# adapter. |
 | `PackageLayout` | Model paths and speech language of a package, or of the package of the platform in a release folder. |
 | `RuleSet` | Condition to action rules, evaluated on the main thread. |
 | `ufeel::text` | Display strings for results. |
