@@ -182,10 +182,9 @@ void ufeel::internal::HandInteraction::updateGesture(
     const HandGestureScores& scores, float seconds, Hand& hand
 )
 {
-    auto const* const best = std::ranges::max_element(scores);
-    auto const index = static_cast<std::size_t>(best - scores.begin());
-    auto const seen =
-        *best >= GESTURE_MINIMUM_SCORE ? static_cast<HandGesture>(index) : HandGesture::None;
+    auto const best = static_cast<std::size_t>(std::ranges::max_element(scores) - scores.begin());
+    auto const seen = scores.at(best) >= GESTURE_MINIMUM_SCORE ? static_cast<HandGesture>(best)
+                                                               : HandGesture::None;
 
     if (seen != candidate_)
     {
