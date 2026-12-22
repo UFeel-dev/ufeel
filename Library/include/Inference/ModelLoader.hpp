@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+struct pthreadpool;
+
 namespace my
 {
 
@@ -193,9 +195,9 @@ private:
     void inputChecker();
 
     /*
-    Convert image to float and resize to getInputShape(idx)
+    Convert image to RGB and resize to getInputShape(idx)
     */
-    [[nodiscard]] auto preprocessImage(const cv::Mat& input, int index) const -> cv::Mat;
+    [[nodiscard]] auto resizeToInput(const cv::Mat& input, int index) const -> cv::Mat;
 
     /*
     Convert image of type CV_8UC3 or CV_8UC4 to RGB format
@@ -224,6 +226,8 @@ private:
     TFLite core
     */
     std::unique_ptr<tflite::Interpreter> interpreter_;
+
+    pthreadpool* threadpool_ = nullptr;
 
     /*
     Tracking inputs loaded

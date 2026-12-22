@@ -26,6 +26,8 @@ constexpr float MINIMUM_PRESENCE = 0.5F;
 constexpr float SAME_BODY_OVERLAP = 0.2F;
 constexpr auto CHECK_INTERVAL = std::chrono::seconds(1);
 constexpr auto LOST_GRACE = std::chrono::milliseconds(400);
+constexpr auto SEARCH_TIME = std::chrono::seconds(3);
+constexpr auto IDLE_CHECK_INTERVAL = std::chrono::milliseconds(100);
 constexpr float IMAGE_MINIMUM_CUTOFF = 0.05F;
 constexpr float IMAGE_BETA = 80.0F;
 constexpr float WORLD_MINIMUM_CUTOFF = 0.1F;
@@ -172,7 +174,7 @@ auto BodyTrackingDetector::observe(
     const cv::Mat& frame, Clock::time_point now
 ) -> std::optional<ufeel::internal::BodyObservation>
 {
-    if (region_ && now - checkedAt_ < CHECK_INTERVAL)
+    if (region_ && checkedAt_ && now - *checkedAt_ < CHECK_INTERVAL)
     {
         auto observation = models_->landmarks(frame, *region_);
         if (isPresent(observation))
@@ -180,6 +182,12 @@ auto BodyTrackingDetector::observe(
             return observation;
         }
         region_.reset();
+    }
+
+    bool const isSearching = region_ || (seenAt_ && now - *seenAt_ <= SEARCH_TIME);
+    if (!isSearching && checkedAt_ && now - *checkedAt_ < IDLE_CHECK_INTERVAL)
+    {
+        return std::nullopt;
     }
 
     auto const bodies = models_->detectBodies(frame);

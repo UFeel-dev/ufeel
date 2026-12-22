@@ -3,6 +3,7 @@
 #include "opencv2/core/cvstd_wrapper.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
+#include "opencv2/core/utility.hpp"
 #include "opencv2/dnn/dnn.hpp"
 #include "opencv2/imgproc.hpp"
 #include "opencv2/objdetect/face.hpp"
@@ -19,6 +20,17 @@ namespace
 {
 
 constexpr std::ptrdiff_t kLandmarksColumn = 4;
+constexpr int kMaximumThreads = 3;
+
+// ! opencv keeps one thread count for the whole process
+void limitThreads()
+{
+    const int limit = std::clamp(cv::getNumberOfCPUs() / 2, 1, kMaximumThreads);
+    if (cv::getNumThreads() > limit)
+    {
+        cv::setNumThreads(limit);
+    }
+}
 
 auto requireDetector(
     cv::Ptr<cv::FaceDetectorYN> detector, const std::string& error
@@ -52,6 +64,7 @@ FaceDetector::FaceDetector(
       ))
     , maxSide_(maxSide)
 {
+    limitThreads();
 }
 
 FaceDetector::FaceDetector(

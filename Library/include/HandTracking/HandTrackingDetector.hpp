@@ -107,6 +107,7 @@ private:
     int maxHands_ = static_cast<int>(HAND_MAX_COUNT);
     HandPointerArea pointerArea_;
     std::optional<Clock::time_point> lastDetection_;
+    std::optional<Clock::time_point> seenAt_;
 };
 
 #endif // HANDTRACKING_HANDTRACKINGDETECTOR_HPP

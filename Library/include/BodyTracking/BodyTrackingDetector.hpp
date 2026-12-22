@@ -76,7 +76,7 @@ private:
     ufeel::internal::PointSmoother<BODY_LANDMARK_COUNT> worldSmoother_;
     std::optional<std::array<float, BODY_LANDMARK_COUNT>> visibility_;
     std::optional<Clock::time_point> seenAt_;
-    Clock::time_point checkedAt_;
+    std::optional<Clock::time_point> checkedAt_;
     float trackedSeconds_ = 0.0F;
 };
 

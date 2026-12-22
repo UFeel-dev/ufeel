@@ -4,11 +4,15 @@
 #include "Utils/Utf8Path.hpp"
 #include "opencv2/imgproc.hpp"
 #include "tensorflow/lite/core/c/c_api_types.h"
+#include "tensorflow/lite/delegates/xnnpack/xnnpack_delegate.h"
+#include "tensorflow/lite/interpreter.h"
 #include "tensorflow/lite/interpreter_builder.h"
 #include "tensorflow/lite/kernels/register.h"
 #include "tensorflow/lite/model_builder.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <opencv2/core/hal/interface.h>
 #include <opencv2/core/mat.hpp>
@@ -17,6 +21,42 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+extern "C" {
+// ! the dependencies install the pthreadpool library without its header
+struct pthreadpool;
+void pthreadpool_parallelize_1d( // NOLINT(readability-identifier-naming)
+    pthreadpool* threadpool,
+    void (*task)(void*, std::size_t),
+    void* context,
+    std::size_t range,
+    std::uint32_t flags
+);
+}
+
+namespace
+{
+
+constexpr std::uint32_t PTHREADPOOL_YIELD_WORKERS = 2;
+
+// ! some models leave the inference threads spinning for tens of milliseconds
+void sleepWorkers(
+    pthreadpool* threadpool
+)
+{
+    if (threadpool != nullptr)
+    {
+        pthreadpool_parallelize_1d(
+            threadpool,
+            [](void* /*context*/, std::size_t /*index*/) -> void {},
+            nullptr,
+            2,
+            PTHREADPOOL_YIELD_WORKERS
+        );
+    }
+}
+
+} // namespace
 
 my::ModelLoader::ModelLoader(
     const std::string& modelPath, int numThreads
@@ -122,15 +162,17 @@ void my::ModelLoader::loadImageToInput(
         throw std::out_of_range("Invalid model input index.");
     }
 
-    auto const resizedImage = preprocessImage(inputImage, index);
-    auto const imageBytes = resizedImage.total() * resizedImage.elemSize();
-
-    if (imageBytes != getInputSize(index))
+    auto const image = resizeToInput(inputImage, index);
+    if (image.total() * image.channels() * sizeof(float) != getInputSize(index))
     {
         throw std::runtime_error("Preprocessed image size does not match the model input size.");
     }
 
-    loadBytesToInput(resizedImage.data, index);
+    cv::Mat input(image.size(), CV_32FC3, getInputData(index));
+    image.convertTo(
+        input, CV_32FC3, (imageInputMaximum_ - imageInputMinimum_) / 255.0F, imageInputMinimum_
+    );
+    inputLoads_.at(static_cast<std::size_t>(index)) = true;
 }
 
 void my::ModelLoader::loadBytesToInput(
@@ -159,7 +201,9 @@ void my::ModelLoader::runInference()
 {
     inputChecker();
 
-    if (interpreter_->Invoke() != kTfLiteOk)
+    auto const status = interpreter_->Invoke();
+    sleepWorkers(threadpool_);
+    if (status != kTfLiteOk)
     {
         throw std::runtime_error("TensorFlow Lite inference failed.");
     }
@@ -208,7 +252,7 @@ void my::ModelLoader::buildInterpreter(
     int numThreads
 )
 {
-    tflite::ops::builtin::BuiltinOpResolver const resolver;
+    tflite::ops::builtin::BuiltinOpResolverWithoutDefaultDelegates const resolver;
 
     if (tflite::InterpreterBuilder(*model_, resolver)(&interpreter_) != kTfLiteOk ||
         interpreter_ == nullptr)
@@ -217,6 +261,21 @@ void my::ModelLoader::buildInterpreter(
     }
 
     interpreter_->SetNumThreads(numThreads);
+
+    auto options = TfLiteXNNPackDelegateOptionsDefault();
+    options.num_threads = numThreads;
+    tflite::Interpreter::TfLiteDelegatePtr delegate(
+        TfLiteXNNPackDelegateCreate(&options), TfLiteXNNPackDelegateDelete
+    );
+    if (delegate == nullptr)
+    {
+        return;
+    }
+    threadpool_ = static_cast<pthreadpool*>(TfLiteXNNPackDelegateGetThreadPool(delegate.get()));
+    if (interpreter_->ModifyGraphWithDelegate(std::move(delegate)) != kTfLiteOk)
+    {
+        throw std::runtime_error("Failed to prepare the TensorFlow Lite model for XNNPACK.");
+    }
 }
 
 void my::ModelLoader::allocateTensors()
@@ -319,7 +378,7 @@ void my::ModelLoader::inputChecker()
     std::fill(inputLoads_.begin(), inputLoads_.end(), false); // NOLINT
 }
 
-auto my::ModelLoader::preprocessImage(
+auto my::ModelLoader::resizeToInput(
     const cv::Mat& input, int index
 ) const -> cv::Mat
 {
@@ -337,12 +396,11 @@ auto my::ModelLoader::preprocessImage(
 
     auto output = convertToRGB(input);
 
-    cv::resize(output, output, cv::Size(inputShape.at(2), inputShape.at(1)));
-
-    output.convertTo(
-        output, CV_32FC3, (imageInputMaximum_ - imageInputMinimum_) / 255.0F, imageInputMinimum_
-    );
-
+    cv::Size const inputSize(inputShape.at(2), inputShape.at(1));
+    if (output.size() != inputSize)
+    {
+        cv::resize(output, output, inputSize);
+    }
     return output;
 }
 

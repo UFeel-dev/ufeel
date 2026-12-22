@@ -357,3 +357,18 @@ TEST_F(
 
     EXPECT_THROW(loader_->runInference(), std::runtime_error);
 }
+
+TEST_F(
+    TestModelLoader, GivesTheSameOutputWithSeveralThreads
+)
+{
+    my::ModelLoader threaded(MODEL_LOADER_TEST_MODEL_PATH, 2);
+    auto const image = createImage();
+    for (auto* loader : {loader_.get(), &threaded})
+    {
+        loader->loadImageToInput(image);
+        loader->runInference();
+    }
+
+    EXPECT_EQ(threaded.loadOutput(), loader_->loadOutput());
+}

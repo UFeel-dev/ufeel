@@ -149,12 +149,35 @@ TEST_F(
 }
 
 TEST_F(
-    HandTrackingDetectorTest, LooksForHandsEveryFrameUntilOneShows
+    HandTrackingDetectorTest, LooksForHandsLessOftenWhenNoneShows
 )
 {
     EXPECT_EQ(process().status, HandTrackingStatus::HandUnavailable);
     EXPECT_EQ(process().status, HandTrackingStatus::HandUnavailable);
+    EXPECT_EQ(scene_.detections, 1);
+
+    scene_.hands = {hand({320.0F, 400.0F})};
+    EXPECT_EQ(process(std::chrono::milliseconds(100)).status, HandTrackingStatus::Valid);
     EXPECT_EQ(scene_.detections, 2);
+}
+
+TEST_F(
+    HandTrackingDetectorTest, LooksForALostHandEveryFrameForAWhile
+)
+{
+    ASSERT_TRUE(detector_.setMaxHands(1));
+    scene_.hands = {hand({320.0F, 400.0F})};
+    static_cast<void>(process());
+    scene_.hands.clear();
+
+    static_cast<void>(process(std::chrono::milliseconds(1000)));
+    static_cast<void>(process());
+    static_cast<void>(process());
+    EXPECT_EQ(scene_.detections, 4);
+
+    static_cast<void>(process(std::chrono::milliseconds(3000)));
+    static_cast<void>(process());
+    EXPECT_EQ(scene_.detections, 5);
 }
 
 TEST_F(

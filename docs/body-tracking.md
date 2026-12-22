@@ -11,7 +11,7 @@ UFeel tracks the body of one player in the camera frames and measures where each
 
 ## Pipeline
 
-1. [BodyDetectionModel](../Library/src/BodyTracking/BodyDetectionModel.cpp) letterboxes the frame and decodes 2254 anchors, keeping bodies scored 0.5 or more after weighted non-maximum suppression (overlap 0.3). It runs on every frame while no body is tracked, and once a second while one is.
+1. [BodyDetectionModel](../Library/src/BodyTracking/BodyDetectionModel.cpp) letterboxes the frame and decodes 2254 anchors, keeping bodies scored 0.5 or more after weighted non-maximum suppression (overlap 0.3). It runs once a second while a body is tracked, on every frame for 3 s after the body is lost, then every 100 ms until one shows.
 2. [BodyRegion](../Library/src/BodyTracking/BodyRegion.cpp) turns the hips and the top of the head into a rotated square crop around the whole body.
 3. [BodyLandmarkModel](../Library/src/BodyTracking/BodyLandmarkModel.cpp) runs the landmark model on that crop and refines each landmark with the heatmap of the model. Two extra points give the crop of the next frame, so the detector is skipped.
 4. [BodyTrackingDetector](../Library/src/BodyTracking/BodyTrackingDetector.cpp) starts with the largest body and stays on it when somebody else passes. It drops a body with a presence below 0.5 or without a visible shoulder, and moves to another one when the detector sees people but none where it is tracking. A One Euro filter smooths the landmarks, and a gap under 0.4 s does not restart it.

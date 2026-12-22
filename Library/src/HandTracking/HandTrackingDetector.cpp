@@ -31,6 +31,7 @@ constexpr float MINIMUM_TRACKED_PRESENCE = 0.35F;
 constexpr float DUPLICATE_OVERLAP = 0.5F;
 constexpr auto DETECTION_INTERVAL = std::chrono::milliseconds(100);
 constexpr auto LOST_GRACE = std::chrono::milliseconds(400);
+constexpr auto SEARCH_TIME = std::chrono::seconds(3);
 constexpr float REACH_PER_SECOND = 12.0F;
 constexpr float MINIMUM_HANDEDNESS_WEIGHT = 0.1F;
 
@@ -137,11 +138,16 @@ auto HandTrackingDetector::process(
     }
 
     trackHands(frame, now);
+    bool const isSearching =
+        !lost_.empty() || (hands_.empty() && seenAt_ && now - *seenAt_ <= SEARCH_TIME);
     if (std::cmp_less(hands_.size(), maxHands_) &&
-        (hands_.empty() || !lost_.empty() || !lastDetection_ ||
-         now - *lastDetection_ >= DETECTION_INTERVAL))
+        (isSearching || !lastDetection_ || now - *lastDetection_ >= DETECTION_INTERVAL))
     {
         detectHands(frame, now);
+    }
+    if (!hands_.empty())
+    {
+        seenAt_ = now;
     }
     std::erase_if(lost_, [now](const TrackedHand& hand) -> bool {
         return now - hand.seenAt > LOST_GRACE;

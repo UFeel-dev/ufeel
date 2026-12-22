@@ -146,6 +146,26 @@ TEST_F(
 }
 
 TEST_F(
+    BodyTrackingDetectorTest, LooksLessOftenWhenNobodyShows
+)
+{
+    auto const bodies = scene_.bodies;
+    scene_.bodies.clear();
+    step();
+    step();
+    EXPECT_EQ(scene_.detections, 1);
+
+    scene_.bodies = bodies;
+    EXPECT_EQ(step(100).status, BodyTrackingStatus::Valid);
+    EXPECT_EQ(scene_.detections, 2);
+
+    scene_.bodies.clear();
+    step();
+    step();
+    EXPECT_EQ(scene_.detections, 4);
+}
+
+TEST_F(
     BodyTrackingDetectorTest, PicksTheClosestBody
 )
 {
