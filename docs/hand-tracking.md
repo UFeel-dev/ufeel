@@ -13,7 +13,7 @@ UFeel tracks up to two hands in the camera frames and turns them into a screen p
 
 ## Pipeline
 
-1. [PalmDetectionModel](../Library/src/HandTracking/PalmDetectionModel.cpp) letterboxes the frame and decodes 2016 anchors, keeping palms scored 0.5 or more after weighted non-maximum suppression (overlap 0.3). It runs on every frame while no hand is tracked, then on every frame after a hand is lost and every 100 ms while fewer hands than the maximum are.
+1. [PalmDetectionModel](../Library/src/HandTracking/PalmDetectionModel.cpp) letterboxes the frame and decodes 2016 anchors, keeping palms scored 0.5 or more after weighted non-maximum suppression (overlap 0.3). It runs on every frame for 3 s after the last hand is lost, and every 100 ms otherwise while fewer hands than the maximum are tracked.
 2. [HandRegion](../Library/src/HandTracking/HandRegion.cpp) turns each palm into a square crop rotated from the wrist toward the middle finger, 2.6 times the palm box.
 3. [HandLandmarkModel](../Library/src/HandTracking/HandLandmarkModel.cpp) runs the landmark model on that crop. The next frame reuses the region around 12 palm and finger-base landmarks, so the palm detector is skipped. A presence below 0.35 drops the hand (0.5 is needed for a new one), and a hand overlapping another one by half is a duplicate.
 4. [HandTrackingDetector](../Library/src/HandTracking/HandTrackingDetector.cpp) keeps each hand's id through gaps under 0.4 s, such as the motion blur of a fast move, and averages its handedness over the frames it was seen.
@@ -39,4 +39,4 @@ The counters let a host that reads less often than the frames arrive miss no pin
 
 ## Adapters
 
-`DetectionType.HandTracking` / `DetectionType::HandTracking` runs on every camera frame, up to 100 per second. Emotions and eye tracking share the frames, the more overdue one running.
+`DetectionType.HandTracking` / `DetectionType::HandTracking` runs on every camera frame, up to 100 per second, or up to 20 per second in `PerformanceMode` `Light`. Emotions and eye tracking share the frames, the more overdue one running.

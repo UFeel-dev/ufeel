@@ -11,14 +11,18 @@
 - **Face recognition**: remembers the face of a person who asks for it, and recognizes them later (see [Face recognition](docs/face-recognition.md)). Emotions, eye tracking and body tracking then prefer that person when several are in view. `ufeel_begin_remembering_face()`, `ufeel_update_face_recognition()` and `ufeel_forget_person()` control it. `UFEEL_ENABLE_FACE_RECOGNITION` leaves it out of the build.
 - **C# adapter**: `PeopleRecognition` gives each remembered person their own calibrations.
 - **Eye tracking**: `ufeel_clear_eye_tracking_calibration()` returns to the uncalibrated gaze.
+- **Adapters**: a light performance mode runs hand tracking, body tracking, emotions and face recognition about half as often, for games that need the processor.
 - **Adapters**: hand tracking, body tracking and face recognition as detection types, with their results and timings in the session snapshot. `UFeelProcessor` and `ufeel::Processor` read and configure them.
 
 ### Changed
 
 - **Eye tracking**: faster, TensorFlow Lite now runs with XNNPACK.
+- **Emotions**: use at most 3 processor threads, which leaves more of the processor to the game. The limit applies to every OpenCV call of the process.
+- **Camera and video**: pictures are decoded only when a feature or the host uses them.
 
 ### Internal
 
+- **Docker**: the Linux image has NASM, so the package decodes camera pictures faster.
 - **Library**: `Library/include/Inference` holds the model loader, detection decoding, crop and smoothing code shared by eye, hand and body tracking.
 
 ## [2.3.0]
