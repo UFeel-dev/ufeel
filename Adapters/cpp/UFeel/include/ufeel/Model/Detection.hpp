@@ -18,25 +18,27 @@ enum class DetectionType : std::uint8_t
     EyeTracking = 1U << 1U,
     SpeechToText = 1U << 2U,
     HeartRate = 1U << 3U,
+    HandTracking = 1U << 4U,
 };
 
 template <> struct EnableFlags<DetectionType> : std::true_type
 {
 };
 
-inline constexpr std::array<DetectionType, 4> singleDetectionTypes{
+inline constexpr std::array<DetectionType, 5> singleDetectionTypes{
     DetectionType::Emotions,
     DetectionType::EyeTracking,
     DetectionType::SpeechToText,
     DetectionType::HeartRate,
+    DetectionType::HandTracking,
 };
 
 inline constexpr DetectionType allDetectionTypes =
     DetectionType::Emotions | DetectionType::EyeTracking | DetectionType::SpeechToText |
-    DetectionType::HeartRate;
+    DetectionType::HeartRate | DetectionType::HandTracking;
 
 inline constexpr DetectionType imageDetectionTypes =
-    DetectionType::Emotions | DetectionType::EyeTracking;
+    DetectionType::Emotions | DetectionType::EyeTracking | DetectionType::HandTracking;
 
 [[nodiscard]] auto detectionIndex(DetectionType feature) -> std::size_t;
 

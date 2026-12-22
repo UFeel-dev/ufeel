@@ -34,6 +34,19 @@ public class UFeelSessionTests
     }
 
     [Fact]
+    public void PinnedHandTrackingPublishesTheHand()
+    {
+        using UFeelSession session = new(TestEnvironment.HandVideoProcessor());
+        session.Demand.Pin(DetectionType.HandTracking);
+        session.Start();
+
+        Assert.True(TestEnvironment.Eventually(() => session.Latest.HandTracking.IsValid));
+        Assert.True(session.Latest.HandTrackingTiming.HasResult);
+        Assert.Equal(Handedness.Left, session.Latest.HandTracking.Primary?.Handedness);
+        Assert.Contains("Left hand", UFeelText.HandTracking(session.Latest.HandTracking));
+    }
+
+    [Fact]
     public void MissingCameraIsReportedWhileItIsReopened()
     {
         UFeelPackageLayout layout = TestEnvironment.Layout;

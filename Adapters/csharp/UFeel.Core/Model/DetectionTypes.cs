@@ -10,10 +10,12 @@ namespace UFeel
             DetectionType.Emotions |
             DetectionType.EyeTracking |
             DetectionType.SpeechToText |
-            DetectionType.HeartRate;
+            DetectionType.HeartRate |
+            DetectionType.HandTracking;
 
         /// <summary>Features that consume camera frames.</summary>
-        public const DetectionType Image = DetectionType.Emotions | DetectionType.EyeTracking;
+        public const DetectionType Image =
+            DetectionType.Emotions | DetectionType.EyeTracking | DetectionType.HandTracking;
 
         public static readonly DetectionType[] Each =
         {
@@ -21,6 +23,7 @@ namespace UFeel
             DetectionType.EyeTracking,
             DetectionType.SpeechToText,
             DetectionType.HeartRate,
+            DetectionType.HandTracking,
         };
 
         public static int IndexOf(DetectionType feature)

@@ -265,5 +265,23 @@ namespace UFeel.Interop
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void ufeel_free_heart_rate_result(IntPtr result);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_update_hand_tracking(IntPtr processor);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_get_hand_tracking_result(IntPtr processor, IntPtr result);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_set_hand_tracking_max_hands(IntPtr processor, int count);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_set_hand_tracking_pointer_area(IntPtr processor, NativeRect area);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ufeel_create_hand_tracking_result();
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void ufeel_free_hand_tracking_result(IntPtr result);
     }
 }

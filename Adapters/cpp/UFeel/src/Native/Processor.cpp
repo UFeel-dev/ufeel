@@ -10,6 +10,7 @@
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Frame.hpp"
 #include "ufeel/Model/FrameSource.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
@@ -17,6 +18,7 @@
 #include "ufeel/Native/Error.hpp"
 #include "ufeel/Native/Version.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -80,6 +82,7 @@ constexpr auto isKnown(
     case Status::NoEyeTracking:
     case Status::NoSpeech:
     case Status::NoHeartRate:
+    case Status::NoHandTracking:
     case Status::InvalidArgument:
     case Status::InvalidState:
     case Status::EyeTrackingCalibrationFailed:
@@ -165,6 +168,58 @@ constexpr auto isKnown(
     case HeartRateStatus::RequestFailed:
     case HeartRateStatus::Valid:
     case HeartRateStatus::NoData:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
+    HandTrackingStatus status
+) -> bool
+{
+    switch (status)
+    {
+    case HandTrackingStatus::InternalError:
+    case HandTrackingStatus::InvalidProcessor:
+    case HandTrackingStatus::UnsupportedFeature:
+    case HandTrackingStatus::FrameUnavailable:
+    case HandTrackingStatus::HandUnavailable:
+    case HandTrackingStatus::Valid:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
+    HandGesture gesture
+) -> bool
+{
+    switch (gesture)
+    {
+    case HandGesture::None:
+    case HandGesture::Fist:
+    case HandGesture::OpenPalm:
+    case HandGesture::PointingUp:
+    case HandGesture::ThumbDown:
+    case HandGesture::ThumbUp:
+    case HandGesture::Victory:
+    case HandGesture::ILoveYou:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
+    HandSwipe swipe
+) -> bool
+{
+    switch (swipe)
+    {
+    case HandSwipe::None:
+    case HandSwipe::Left:
+    case HandSwipe::Right:
+    case HandSwipe::Up:
+    case HandSwipe::Down:
         return true;
     }
     return false;
@@ -644,6 +699,90 @@ auto Processor::heartRate() -> HeartRateResult
         .variabilityMilliseconds =
             variability == Status::Ok ? std::optional<float>(rmssd) : std::nullopt,
     };
+}
+
+auto Processor::handTracking() -> HandTrackingResult
+{
+    constexpr std::string_view operation = "retrieve the hands";
+
+    UFeelHandTrackingResult native{};
+    const Status status = checkStatus(ufeel_get_hand_tracking_result(handle(), &native), operation);
+    if (status == Status::UnsupportedFeature)
+    {
+        return {.status = HandTrackingStatus::UnsupportedFeature, .hands = {}};
+    }
+    throwUnless(status, operation, Status::NoHandTracking);
+
+    HandTrackingResult result{
+        .status = toKnown<HandTrackingStatus>(native.status, operation, "hand-tracking status"),
+        .hands = {},
+    };
+    const auto count = std::clamp(native.count, 0, UFEEL_HAND_MAX_COUNT);
+    for (const auto& source : std::span(native.hands).first(static_cast<std::size_t>(count)))
+    {
+        Hand hand{
+            .id = source.id,
+            .handedness =
+                source.handedness == UFEEL_HANDEDNESS_LEFT ? Handedness::Left : Handedness::Right,
+            .handednessScore = source.handednessScore,
+            .presence = source.presence,
+            .box =
+                {.x = source.box.x,
+                 .y = source.box.y,
+                 .width = source.box.width,
+                 .height = source.box.height},
+            .pointerX = source.pointerX,
+            .pointerY = source.pointerY,
+            .velocityX = source.velocityX,
+            .velocityY = source.velocityY,
+            .gesture = toKnown<HandGesture>(source.gesture, operation, "hand gesture"),
+            .gestureScore = source.gestureScore,
+            .extendedFingers = static_cast<HandFingers>(source.extendedFingers & 0x1F),
+            .pinchStrength = source.pinchStrength,
+            .pinching = source.isPinching != 0,
+            .pinchCount = source.pinchCount,
+            .lastSwipe = toKnown<HandSwipe>(source.lastSwipe, operation, "hand swipe"),
+            .swipeCount = source.swipeCount,
+            .feedback = static_cast<HandFeedback>(source.feedback & 0x3F),
+            .trackedSeconds = source.trackedSeconds,
+        };
+        std::ranges::transform(
+            source.landmarks, hand.landmarks.begin(), [](const UFeelPoint3& point) -> HandPoint {
+                return {.x = point.x, .y = point.y, .z = point.z};
+            }
+        );
+        std::ranges::transform(
+            source.worldLandmarks,
+            hand.worldLandmarks.begin(),
+            [](const UFeelPoint3& point) -> HandPoint {
+                return {.x = point.x, .y = point.y, .z = point.z};
+            }
+        );
+        std::ranges::copy(source.fingerCurl, hand.fingerCurl.begin());
+        result.hands.push_back(hand);
+    }
+    return result;
+}
+
+void Processor::setHandTrackingMaxHands(
+    int count
+)
+{
+    require(
+        ufeel_set_hand_tracking_max_hands(handle(), count), "change the number of tracked hands"
+    );
+}
+
+void Processor::setHandTrackingPointerArea(
+    const FaceBox& area
+)
+{
+    require(
+        ufeel_set_hand_tracking_pointer_area(
+            handle(), {.x = area.x, .y = area.y, .width = area.width, .height = area.height}
+        ),
+        "change the hand pointer area"
+    );
 }
 
 void Processor::setSpeechToTextEnabled(

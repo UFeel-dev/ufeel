@@ -160,4 +160,46 @@ public class UFeelProcessorTests
         Assert.True(processor.GetEmotions().FacePresent);
         Assert.NotEqual(EyeTrackingStatus.FaceUnavailable, processor.GetEyeTracking().Status);
     }
+
+    [Fact]
+    public void HandFrameReportsTheTrackedHand()
+    {
+        using UFeelProcessor processor = TestEnvironment.HandVideoProcessor();
+        processor.SetHandTrackingMaxHands(1);
+
+        Assert.Equal(UFeelStatus.Ok, processor.UpdateFrame());
+        Assert.Equal(UFeelStatus.Ok, processor.UpdateFromCurrentFrame(DetectionType.HandTracking));
+        HandTrackingResult result = processor.GetHandTracking();
+
+        Assert.True(result.IsValid);
+        Hand hand = Assert.Single(result.Hands);
+        Assert.Same(hand, result.Primary);
+        Assert.Same(hand, result.Find(Handedness.Left));
+        Assert.Null(result.Find(Handedness.Right));
+        Assert.Equal(HandLandmark.Count, hand.Landmarks.Count);
+        Assert.Equal(HandLandmark.Count, hand.WorldLandmarks.Count);
+        Assert.Equal(5, hand.FingerCurl.Count);
+        Assert.Equal(0.456F, hand.Landmarks[HandLandmark.Wrist].X, 0.02F);
+        Assert.Equal(0.864F, hand.Landmarks[HandLandmark.Wrist].Y, 0.03F);
+        Assert.True(hand.IsExtended(HandFingers.Index));
+        Assert.InRange(hand.PointerX, 0F, 1F);
+        Assert.False(hand.IsPinching);
+    }
+
+    [Fact]
+    public void HandSettingsAreValidated()
+    {
+        using UFeelProcessor processor = TestEnvironment.ExternalProcessor();
+
+        processor.SetHandTrackingMaxHands(2);
+        processor.SetHandTrackingPointerArea(new FaceBox(0F, 0F, 1F, 1F));
+        Assert.Equal(
+            UFeelStatus.InvalidArgument,
+            Assert.Throws<UFeelException>(() => processor.SetHandTrackingMaxHands(3)).Status);
+        Assert.Equal(
+            UFeelStatus.InvalidArgument,
+            Assert.Throws<UFeelException>(() => processor.SetHandTrackingPointerArea(new FaceBox(0.5F, 0F, 1F, 1F))).Status);
+        Assert.Equal(HandTrackingStatus.HandUnavailable, processor.GetHandTracking().Status);
+        Assert.Empty(processor.GetHandTracking().Hands);
+    }
 }

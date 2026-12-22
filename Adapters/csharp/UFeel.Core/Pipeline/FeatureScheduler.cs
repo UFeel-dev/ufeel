@@ -5,8 +5,8 @@ using System;
 namespace UFeel
 {
     /// <summary>
-    /// At most one image feature runs per tick (the most overdue), so emotions and eye tracking
-    /// share the camera frame rate. Thread-safe.
+    /// Hand tracking runs on every camera frame. Emotions and eye tracking share the frames, at most one of them
+    /// (the most overdue) running per tick. Thread-safe.
     /// </summary>
     public sealed class FeatureScheduler
     {
@@ -16,9 +16,21 @@ namespace UFeel
         private readonly long?[] lastRun = new long?[DetectionTypes.Each.Length];
 
         public FeatureScheduler(TimeSpan emotions, TimeSpan eyeTracking, TimeSpan speechToText, TimeSpan heartRate)
+            : this(emotions, eyeTracking, speechToText, heartRate, DefaultHandTrackingInterval)
         {
-            intervals = new[] { emotions, eyeTracking, speechToText, heartRate };
         }
+
+        public FeatureScheduler(
+            TimeSpan emotions,
+            TimeSpan eyeTracking,
+            TimeSpan speechToText,
+            TimeSpan heartRate,
+            TimeSpan handTracking)
+        {
+            intervals = new[] { emotions, eyeTracking, speechToText, heartRate, handTracking };
+        }
+
+        public static TimeSpan DefaultHandTrackingInterval { get; } = TimeSpan.FromMilliseconds(10);
 
         public static FeatureScheduler CreateDefault()
         {
@@ -26,7 +38,8 @@ namespace UFeel
                 emotions: TimeSpan.FromMilliseconds(250),
                 eyeTracking: TimeSpan.FromMilliseconds(50),
                 speechToText: TimeSpan.FromMilliseconds(100),
-                heartRate: TimeSpan.FromSeconds(1));
+                heartRate: TimeSpan.FromSeconds(1),
+                handTracking: DefaultHandTrackingInterval);
         }
 
         /// <summary><see cref="TimeSpan.Zero"/> runs the feature every tick.</summary>
@@ -61,7 +74,7 @@ namespace UFeel
                     if (overdue < 1.0)
                         continue;
 
-                    if (!DetectionTypes.Image.Includes(feature))
+                    if (feature == DetectionType.HandTracking || !DetectionTypes.Image.Includes(feature))
                     {
                         lastRun[i] = timestamp;
                         due |= feature;

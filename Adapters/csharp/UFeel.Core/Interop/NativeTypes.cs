@@ -199,6 +199,83 @@ namespace UFeel.Interop
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct NativePoint3
+    {
+        public float X;
+        public float Y;
+        public float Z;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeHand
+    {
+        public const int LandmarkCount = 21;
+        public const int FingerCount = 5;
+
+        public int Id;
+        public int Handedness;
+        public float HandednessScore;
+        public float Presence;
+        public NativeRect Box;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = LandmarkCount)]
+        public NativePoint3[] Landmarks;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = LandmarkCount)]
+        public NativePoint3[] WorldLandmarks;
+
+        public float PointerX;
+        public float PointerY;
+        public float VelocityX;
+        public float VelocityY;
+        public int Gesture;
+        public float GestureScore;
+        public int ExtendedFingers;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = FingerCount)]
+        public float[] FingerCurl;
+
+        public float PinchStrength;
+        public int IsPinching;
+        public uint PinchCount;
+        public int LastSwipe;
+        public uint SwipeCount;
+        public int Feedback;
+        public float TrackedSeconds;
+
+        public static NativeHand Empty()
+        {
+            return new NativeHand
+            {
+                Landmarks = new NativePoint3[LandmarkCount],
+                WorldLandmarks = new NativePoint3[LandmarkCount],
+                FingerCurl = new float[FingerCount],
+            };
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeHandTrackingResult
+    {
+        public const int MaxHands = 2;
+
+        public int Status;
+        public int Count;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = MaxHands)]
+        public NativeHand[] Hands;
+
+        public static NativeHandTrackingResult Empty()
+        {
+            NativeHand[] hands = new NativeHand[MaxHands];
+            for (int i = 0; i < hands.Length; i++)
+                hands[i] = NativeHand.Empty();
+
+            return new NativeHandTrackingResult { Hands = hands };
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct NativeHeartRateResult
     {
         public int Status;

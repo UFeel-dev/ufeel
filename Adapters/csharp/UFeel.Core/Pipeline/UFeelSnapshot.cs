@@ -11,7 +11,8 @@ namespace UFeel
             emotions: EmotionResult.Unavailable(EmotionStatus.FrameUnavailable),
             eyeTracking: EyeTrackingResult.Unavailable(EyeTrackingStatus.FrameUnavailable),
             speechToText: SpeechToTextResult.Unavailable(SpeechToTextStatus.Disabled),
-            heartRate: HeartRateResult.Unavailable(HeartRateStatus.NoData));
+            heartRate: HeartRateResult.Unavailable(HeartRateStatus.NoData),
+            handTracking: HandTrackingResult.Unavailable(HandTrackingStatus.FrameUnavailable));
 
         public UFeelSnapshot(
             long sequence,
@@ -25,7 +26,9 @@ namespace UFeel
             FeatureTiming emotionsTiming = default,
             FeatureTiming eyeTrackingTiming = default,
             FeatureTiming speechToTextTiming = default,
-            FeatureTiming heartRateTiming = default)
+            FeatureTiming heartRateTiming = default,
+            HandTrackingResult? handTracking = null,
+            FeatureTiming handTrackingTiming = default)
         {
             Sequence = sequence;
             FrameAvailable = frameAvailable;
@@ -39,6 +42,8 @@ namespace UFeel
             EyeTrackingTiming = eyeTrackingTiming;
             SpeechToTextTiming = speechToTextTiming;
             HeartRateTiming = heartRateTiming;
+            HandTracking = handTracking ?? HandTrackingResult.Unavailable(HandTrackingStatus.FrameUnavailable);
+            HandTrackingTiming = handTrackingTiming;
         }
 
         public long Sequence { get; }
@@ -58,10 +63,12 @@ namespace UFeel
 
         public SpeechToTextResult SpeechToText { get; }
         public HeartRateResult HeartRate { get; }
+        public HandTrackingResult HandTracking { get; }
 
         public FeatureTiming EmotionsTiming { get; }
         public FeatureTiming EyeTrackingTiming { get; }
         public FeatureTiming SpeechToTextTiming { get; }
         public FeatureTiming HeartRateTiming { get; }
+        public FeatureTiming HandTrackingTiming { get; }
     }
 }

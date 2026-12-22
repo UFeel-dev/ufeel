@@ -2,6 +2,7 @@
 #include "DataProcessor.hpp"
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "HandTracking/HandTrackingResult.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "opencv2/core/hal/interface.h"
@@ -16,6 +17,7 @@
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Model/Frame.hpp"
 #include "ufeel/Model/FrameSource.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
 #include "ufeel/Model/Status.hpp"
@@ -83,6 +85,65 @@ TEST(
     backend->heartRateStatus = DataProcessorStatus::InvalidArgument;
     EXPECT_EQ(
         errorStatus([&processor] -> void { processor.setHeartRatePairingCode("4:8"); }),
+        ufeel::Status::InvalidArgument
+    );
+}
+
+TEST(
+    ProcessorTest, ReadsTrackedHands
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    Hand hand;
+    hand.id = 3;
+    hand.handedness = Handedness::Left;
+    hand.landmarks.at(8) = {.x = 0.4F, .y = 0.3F, .z = -0.1F};
+    hand.gesture = HandGesture::Victory;
+    hand.extendedFingers = HandFingerIndex | HandFingerMiddle;
+    hand.fingerCurl = {0.9F, 0.1F, 0.1F, 0.8F, 0.8F};
+    hand.pinching = true;
+    hand.pinchCount = 2;
+    hand.lastSwipe = HandSwipe::Up;
+    hand.feedback = HandFeedbackTooFar;
+    backend->handTracking = {.status = HandTrackingStatus::Valid, .hands = {hand}};
+
+    const auto result = processor.handTracking();
+
+    ASSERT_TRUE(result.isValid());
+    ASSERT_EQ(result.hands.size(), 1U);
+    const auto& read = result.hands.front();
+    EXPECT_EQ(read.id, 3);
+    EXPECT_EQ(read.handedness, ufeel::Handedness::Left);
+    EXPECT_FLOAT_EQ(read.landmarks.at(8).z, -0.1F);
+    EXPECT_EQ(read.gesture, ufeel::HandGesture::Victory);
+    EXPECT_EQ(read.extendedFingers, ufeel::HandFingers::Index | ufeel::HandFingers::Middle);
+    EXPECT_FLOAT_EQ(read.fingerCurl.at(3), 0.8F);
+    EXPECT_TRUE(read.pinching);
+    EXPECT_EQ(read.pinchCount, 2U);
+    EXPECT_EQ(read.lastSwipe, ufeel::HandSwipe::Up);
+    EXPECT_EQ(read.feedback, ufeel::HandFeedback::TooFar);
+    EXPECT_TRUE(result.find(ufeel::Handedness::Left).has_value());
+    EXPECT_FALSE(result.find(ufeel::Handedness::Right).has_value());
+
+    backend->handTracking = {.status = HandTrackingStatus::HandUnavailable, .hands = {}};
+    EXPECT_EQ(processor.handTracking().status, ufeel::HandTrackingStatus::HandUnavailable);
+    backend->unsupportedFeatures = HandTracking;
+    EXPECT_EQ(processor.handTracking().status, ufeel::HandTrackingStatus::UnsupportedFeature);
+}
+
+TEST(
+    ProcessorTest, ForwardsHandTrackingSettings
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    processor.setHandTrackingMaxHands(1);
+    processor.setHandTrackingPointerArea({.x = 0.1F, .y = 0.2F, .width = 0.6F, .height = 0.5F});
+
+    EXPECT_EQ(backend->handTrackingMaxHands, 1);
+    EXPECT_FLOAT_EQ(backend->handTrackingPointerArea.width, 0.6F);
+    EXPECT_EQ(
+        errorStatus([&processor] -> void { processor.setHandTrackingMaxHands(3); }),
         ufeel::Status::InvalidArgument
     );
 }
@@ -583,7 +644,7 @@ TEST(
     EXPECT_EQ(
         processor.supportedFeatures(),
         ufeel::DetectionType::Emotions | ufeel::DetectionType::EyeTracking |
-            ufeel::DetectionType::HeartRate
+            ufeel::DetectionType::HeartRate | ufeel::DetectionType::HandTracking
     );
 }
 

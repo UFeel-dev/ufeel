@@ -6,6 +6,7 @@
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Frame.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
@@ -134,6 +135,7 @@ private:
     EyeTrackingResult eyeTracking_;
     SpeechToTextResult speechToText_;
     HeartRateResult heartRate_;
+    HandTrackingResult handTracking_;
     std::array<FeatureTiming, singleDetectionTypes.size()> timings_{};
     DetectionType lastActive_ = DetectionType::None;
     bool frameAvailable_ = false;

@@ -5,6 +5,7 @@
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Flags.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
@@ -277,6 +278,105 @@ auto heartRate(
         break;
     }
     return "Heart rate unavailable";
+}
+
+auto handGesture(
+    HandGesture gesture
+) -> std::string_view
+{
+    switch (gesture)
+    {
+    case HandGesture::Fist:
+        return "Fist";
+    case HandGesture::OpenPalm:
+        return "Open palm";
+    case HandGesture::PointingUp:
+        return "Pointing up";
+    case HandGesture::ThumbDown:
+        return "Thumb down";
+    case HandGesture::ThumbUp:
+        return "Thumb up";
+    case HandGesture::Victory:
+        return "Victory";
+    case HandGesture::ILoveYou:
+        return "I love you";
+    case HandGesture::None:
+        break;
+    }
+    return "No gesture";
+}
+
+auto handPlacement(
+    HandFeedback feedback
+) -> std::string_view
+{
+    if (hasAny(feedback, HandFeedback::TooClose))
+    {
+        return "Move back";
+    }
+    if (hasAny(feedback, HandFeedback::TooFar))
+    {
+        return "Come closer";
+    }
+    if (hasAny(feedback, HandFeedback::LeftEdge))
+    {
+        return "Move right";
+    }
+    if (hasAny(feedback, HandFeedback::RightEdge))
+    {
+        return "Move left";
+    }
+    if (hasAny(feedback, HandFeedback::TopEdge))
+    {
+        return "Move down";
+    }
+    if (hasAny(feedback, HandFeedback::BottomEdge))
+    {
+        return "Raise your hand";
+    }
+    return {};
+}
+
+auto handTracking(
+    const HandTrackingResult& result
+) -> std::string
+{
+    if (!result.isValid())
+    {
+        switch (result.status)
+        {
+        case HandTrackingStatus::HandUnavailable:
+            return "No hand";
+        case HandTrackingStatus::FrameUnavailable:
+            return "Camera frame unavailable";
+        case HandTrackingStatus::UnsupportedFeature:
+            return "Hand tracking is not built in";
+        case HandTrackingStatus::Valid:
+        case HandTrackingStatus::InternalError:
+        case HandTrackingStatus::InvalidProcessor:
+            break;
+        }
+        return "Hand tracking unavailable";
+    }
+
+    std::vector<std::string> lines;
+    for (const auto& hand : result.hands)
+    {
+        std::string line = hand.handedness == Handedness::Left ? "Left hand: " : "Right hand: ";
+        line += handGesture(hand.gesture);
+        if (hand.pinching)
+        {
+            line += ", pinching";
+        }
+        line += ", pointer (" + fixed(hand.pointerX, 2) + ", " + fixed(hand.pointerY, 2) + ")";
+        const std::string_view advice = handPlacement(hand.feedback);
+        if (!advice.empty())
+        {
+            line.append(", ").append(advice);
+        }
+        lines.push_back(std::move(line));
+    }
+    return join(lines, "\n");
 }
 
 auto eyeTrackingCalibrationFailure(

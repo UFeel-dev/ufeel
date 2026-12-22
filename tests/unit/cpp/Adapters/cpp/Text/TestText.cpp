@@ -3,6 +3,7 @@
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Flags.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
@@ -157,6 +158,45 @@ TEST(
         "Recorded: (0.125, 1.000)\nEstimated: (0.500, 0.250)\nConfidence: 88 %"
     );
     EXPECT_EQ(ufeel::text::eyeTracking({}), "Screen position unavailable");
+}
+
+TEST(
+    TextTest, DescribesHands
+)
+{
+    using ufeel::HandFeedback;
+    using ufeel::HandTrackingStatus;
+
+    ufeel::Hand left{.handedness = ufeel::Handedness::Left, .pointerX = 0.25F, .pointerY = 0.5F};
+    left.gesture = ufeel::HandGesture::OpenPalm;
+    ufeel::Hand right{.handedness = ufeel::Handedness::Right, .pinching = true};
+    right.feedback = HandFeedback::TooFar | HandFeedback::LeftEdge;
+
+    EXPECT_EQ(
+        ufeel::text::handTracking({.status = HandTrackingStatus::Valid, .hands = {left, right}}),
+        "Left hand: Open palm, pointer (0.25, 0.50)\nRight hand: No gesture, pinching, pointer "
+        "(0.50, 0.50), Come closer"
+    );
+    EXPECT_EQ(
+        ufeel::text::handTracking({.status = HandTrackingStatus::HandUnavailable, .hands = {}}),
+        "No hand"
+    );
+    EXPECT_EQ(ufeel::text::handTracking({}), "Camera frame unavailable");
+    EXPECT_EQ(
+        ufeel::text::handTracking({.status = HandTrackingStatus::UnsupportedFeature, .hands = {}}),
+        "Hand tracking is not built in"
+    );
+    EXPECT_EQ(
+        ufeel::text::handTracking({.status = HandTrackingStatus::InternalError, .hands = {}}),
+        "Hand tracking unavailable"
+    );
+    EXPECT_EQ(ufeel::text::handPlacement(HandFeedback::TooClose), "Move back");
+    EXPECT_EQ(ufeel::text::handPlacement(HandFeedback::RightEdge), "Move left");
+    EXPECT_EQ(ufeel::text::handPlacement(HandFeedback::TopEdge), "Move down");
+    EXPECT_EQ(ufeel::text::handPlacement(HandFeedback::BottomEdge), "Raise your hand");
+    EXPECT_TRUE(ufeel::text::handPlacement(HandFeedback::None).empty());
+    EXPECT_EQ(ufeel::text::handGesture(ufeel::HandGesture::Fist), "Fist");
+    EXPECT_EQ(ufeel::text::handGesture(ufeel::HandGesture::ILoveYou), "I love you");
 }
 
 TEST(

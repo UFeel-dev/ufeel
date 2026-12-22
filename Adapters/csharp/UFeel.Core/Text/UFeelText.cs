@@ -140,6 +140,54 @@ namespace UFeel
             };
         }
 
+        public static string HandTracking(HandTrackingResult result)
+        {
+            if (result is null)
+                throw new ArgumentNullException(nameof(result));
+
+            if (!result.IsValid)
+            {
+                return result.Status switch
+                {
+                    HandTrackingStatus.HandUnavailable => "No hand",
+                    HandTrackingStatus.FrameUnavailable => "Camera frame unavailable",
+                    HandTrackingStatus.UnsupportedFeature => "Hand tracking is not built in",
+                    _ => "Hand tracking unavailable",
+                };
+            }
+
+            return string.Join(
+                Environment.NewLine,
+                result.Hands.Select(hand => string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0} hand: {1}{2}, pointer ({3:F2}, {4:F2}){5}",
+                    hand.Handedness,
+                    hand.Gesture,
+                    hand.IsPinching ? ", pinching" : string.Empty,
+                    hand.PointerX,
+                    hand.PointerY,
+                    HandPlacement(hand.Feedback) is { Length: > 0 } advice ? $", {advice}" : string.Empty)));
+        }
+
+        /// <summary>Tells the player how to move the hand, empty when it is well placed.</summary>
+        public static string HandPlacement(HandFeedback feedback)
+        {
+            if ((feedback & HandFeedback.TooClose) != 0)
+                return "Move back";
+            if ((feedback & HandFeedback.TooFar) != 0)
+                return "Come closer";
+            if ((feedback & HandFeedback.LeftEdge) != 0)
+                return "Move right";
+            if ((feedback & HandFeedback.RightEdge) != 0)
+                return "Move left";
+            if ((feedback & HandFeedback.TopEdge) != 0)
+                return "Move down";
+            if ((feedback & HandFeedback.BottomEdge) != 0)
+                return "Raise your hand";
+
+            return string.Empty;
+        }
+
         public static string EyeTrackingCalibrationFailure(EyeTrackingCalibrationDiagnostics diagnostics)
         {
             if (diagnostics is null)

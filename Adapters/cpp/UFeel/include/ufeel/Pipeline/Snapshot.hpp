@@ -3,6 +3,7 @@
 
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
 #include "ufeel/Model/Status.hpp"
@@ -32,10 +33,12 @@ struct Snapshot
     EyeTrackingResult eyeTracking;
     SpeechToTextResult speechToText;
     HeartRateResult heartRate;
+    HandTrackingResult handTracking;
     FeatureTiming emotionsTiming;
     FeatureTiming eyeTrackingTiming;
     FeatureTiming speechToTextTiming;
     FeatureTiming heartRateTiming;
+    FeatureTiming handTrackingTiming;
 };
 
 } // namespace ufeel

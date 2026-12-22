@@ -18,6 +18,9 @@ internal static class TestEnvironment
 
     public static string FaceSequence { get; } = CreateFaceSequence();
 
+    public static string HandSequence { get; } = CreateSequence(
+        Path.Combine(RepositoryDirectory, "tests", "resources", "hand.jpg"), "hand");
+
     public static string Version => File.ReadAllText(Path.Combine(RepositoryDirectory, "VERSION")).Trim();
 
     public static UFeelPackageLayout Layout => UFeelPackageLayout.FromRoot(PackageDirectory);
@@ -29,6 +32,11 @@ internal static class TestEnvironment
             layout.ModelDirectory,
             withSpeech ? layout.SpeechModelPath : null,
             FrameSource.VideoFile(FaceSequence));
+    }
+
+    public static UFeelProcessor HandVideoProcessor()
+    {
+        return new UFeelProcessor(Layout.ModelDirectory, null, FrameSource.VideoFile(HandSequence));
     }
 
     public static UFeelProcessor ExternalProcessor(bool withSpeech = false)
@@ -51,12 +59,15 @@ internal static class TestEnvironment
         return condition();
     }
 
-    private static string CreateFaceSequence()
+    private static string CreateFaceSequence() => CreateSequence(FaceImage, "face");
+
+    private static string CreateSequence(string image, string name)
     {
         string directory = Path.Combine(Path.GetTempPath(), "ufeel-core-tests");
         Directory.CreateDirectory(directory);
-        File.Copy(FaceImage, Path.Combine(directory, "face_000.png"), overwrite: true);
-        return Path.Combine(directory, "face_%03d.png");
+        string extension = Path.GetExtension(image);
+        File.Copy(image, Path.Combine(directory, $"{name}_000{extension}"), overwrite: true);
+        return Path.Combine(directory, $"{name}_%03d{extension}");
     }
 
     private static string FindRepository()

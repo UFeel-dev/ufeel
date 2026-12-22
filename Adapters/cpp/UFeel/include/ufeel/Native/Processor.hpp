@@ -11,6 +11,7 @@
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/Frame.hpp"
 #include "ufeel/Model/FrameSource.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
@@ -61,6 +62,7 @@ public:
     [[nodiscard]] auto eyeTracking() -> EyeTrackingResult;
     [[nodiscard]] auto speechToText() -> SpeechToTextResult;
     [[nodiscard]] auto heartRate() -> HeartRateResult;
+    [[nodiscard]] auto handTracking() -> HandTrackingResult;
 
     void setSpeechToTextEnabled(bool enabled);
     /** Empty restores free dictation. False when no phrase uses a word of the speech model. */
@@ -72,6 +74,10 @@ public:
     /** Empty accepts every watch packet. */
     void setHeartRatePairingCode(const std::string& code);
     void setEyeTrackingHeadWeight(float weight);
+    /** count is 1 or 2. */
+    void setHandTrackingMaxHands(int count);
+    /** The part of the mirrored camera view that covers the whole screen for the hand pointer. */
+    void setHandTrackingPointerArea(const FaceBox& area);
     [[nodiscard]] auto correctEyeTrackingDrift(float screenX, float screenY) -> bool;
     void resetEyeTrackingDriftCorrection();
 

@@ -21,6 +21,7 @@
 #include "ufeel/Model/Flags.hpp"                                      // IWYU pragma: export
 #include "ufeel/Model/Frame.hpp"                                      // IWYU pragma: export
 #include "ufeel/Model/FrameSource.hpp"                                // IWYU pragma: export
+#include "ufeel/Model/HandTrackingResult.hpp"                         // IWYU pragma: export
 #include "ufeel/Model/HeartRateResult.hpp"                            // IWYU pragma: export
 #include "ufeel/Model/Microphone.hpp"                                 // IWYU pragma: export
 #include "ufeel/Model/SpeechToTextResult.hpp"                         // IWYU pragma: export

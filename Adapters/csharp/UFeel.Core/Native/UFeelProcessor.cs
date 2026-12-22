@@ -18,6 +18,7 @@ namespace UFeel
         private readonly SpeechUtteranceReader speechUtterances;
         private readonly MicrophonesReader microphones;
         private readonly HeartRateReader heartRate;
+        private readonly HandTrackingReader handTracking;
         private readonly CamerasReader cameras;
         private readonly FrameReader frames = new();
 
@@ -49,6 +50,7 @@ namespace UFeel
                 speechUtterances = new SpeechUtteranceReader();
                 microphones = new MicrophonesReader();
                 heartRate = new HeartRateReader();
+                handTracking = new HandTrackingReader();
                 cameras = new CamerasReader();
             }
             catch
@@ -182,6 +184,28 @@ namespace UFeel
         public SpeechToTextResult GetSpeechToText() => speechToText.Read(Handle);
 
         public HeartRateResult GetHeartRate() => heartRate.Read(Handle);
+
+        public HandTrackingResult GetHandTracking() => handTracking.Read(Handle);
+
+        /// <summary>Tracks at most 1 or 2 hands (the default).</summary>
+        public void SetHandTrackingMaxHands(int count)
+        {
+            UFeelException.ThrowIfFailed(
+                (UFeelStatus)NativeMethods.ufeel_set_hand_tracking_max_hands(Handle, count),
+                "change the number of tracked hands");
+        }
+
+        /// <summary>
+        /// Sets the part of the mirrored camera view (0..1, origin top-left) that covers the whole screen for the
+        /// hand pointer. The default is x 0.15, y 0.1, width 0.7, height 0.6.
+        /// </summary>
+        public void SetHandTrackingPointerArea(FaceBox area)
+        {
+            NativeRect rect = new() { X = area.X, Y = area.Y, Width = area.Width, Height = area.Height };
+            UFeelException.ThrowIfFailed(
+                (UFeelStatus)NativeMethods.ufeel_set_hand_tracking_pointer_area(Handle, rect),
+                "change the hand pointer area");
+        }
 
         public void SetSpeechToTextEnabled(bool enabled)
         {
@@ -541,6 +565,7 @@ namespace UFeel
         {
             cameras?.Dispose();
             heartRate?.Dispose();
+            handTracking?.Dispose();
             microphones?.Dispose();
             speechUtterances?.Dispose();
             speechToText?.Dispose();
