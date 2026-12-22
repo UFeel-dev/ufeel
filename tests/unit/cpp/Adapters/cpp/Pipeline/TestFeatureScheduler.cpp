@@ -98,3 +98,47 @@ TEST(
         std::invalid_argument
     );
 }
+
+TEST(
+    FeatureSchedulerTest, LightModeRunsTheCostlyFeaturesLessOften
+)
+{
+    constexpr DetectionType motion = DetectionType::HandTracking | DetectionType::BodyTracking;
+    ufeel::FeatureScheduler scheduler;
+    const ufeel::Clock::time_point start{};
+    static_cast<void>(scheduler.takeDue(start, motion));
+
+    scheduler.setMode(ufeel::PerformanceMode::Light);
+
+    EXPECT_EQ(scheduler.mode(), ufeel::PerformanceMode::Light);
+    EXPECT_EQ(
+        scheduler.takeDue(start + std::chrono::milliseconds(33), motion), DetectionType::None
+    );
+    EXPECT_EQ(scheduler.takeDue(start + std::chrono::milliseconds(66), motion), motion);
+
+    scheduler.setMode(ufeel::PerformanceMode::Full);
+
+    EXPECT_EQ(scheduler.takeDue(start + std::chrono::milliseconds(99), motion), motion);
+}
+
+TEST(
+    FeatureSchedulerTest, LightModeKeepsLongerIntervalsAndOverrides
+)
+{
+    ufeel::FeatureScheduler scheduler({.emotions = std::chrono::seconds(2)});
+    const ufeel::Clock::time_point start{};
+    scheduler.setMode(ufeel::PerformanceMode::Light);
+    static_cast<void>(scheduler.takeDue(start, DetectionType::Emotions));
+
+    EXPECT_EQ(
+        scheduler.takeDue(start + std::chrono::seconds(1), DetectionType::Emotions),
+        DetectionType::None
+    );
+
+    scheduler.setOverride(DetectionType::Emotions, ufeel::Clock::duration::zero());
+
+    EXPECT_EQ(
+        scheduler.takeDue(start + std::chrono::seconds(1), DetectionType::Emotions),
+        DetectionType::Emotions
+    );
+}

@@ -10,10 +10,22 @@ namespace UFeel
     /// </summary>
     public sealed class FeatureScheduler
     {
+        private static readonly TimeSpan[] LightIntervals =
+        {
+            TimeSpan.FromMilliseconds(500),
+            TimeSpan.Zero,
+            TimeSpan.Zero,
+            TimeSpan.Zero,
+            TimeSpan.FromMilliseconds(50),
+            TimeSpan.FromMilliseconds(50),
+            TimeSpan.FromSeconds(1),
+        };
+
         private readonly object sync = new();
         private readonly TimeSpan[] intervals;
         private readonly TimeSpan?[] overrides = new TimeSpan?[DetectionTypes.Each.Length];
         private readonly long?[] lastRun = new long?[DetectionTypes.Each.Length];
+        private PerformanceMode mode;
 
         public FeatureScheduler(TimeSpan emotions, TimeSpan eyeTracking, TimeSpan speechToText, TimeSpan heartRate)
             : this(emotions, eyeTracking, speechToText, heartRate, DefaultMotionInterval, DefaultMotionInterval)
@@ -54,6 +66,22 @@ namespace UFeel
                 heartRate: TimeSpan.FromSeconds(1),
                 handTracking: DefaultMotionInterval,
                 bodyTracking: DefaultMotionInterval);
+        }
+
+        /// <summary>Gets or sets how often the features run. Overrides win over it.</summary>
+        public PerformanceMode Mode
+        {
+            get
+            {
+                lock (sync)
+                    return mode;
+            }
+
+            set
+            {
+                lock (sync)
+                    mode = value;
+            }
         }
 
         /// <summary><see cref="TimeSpan.Zero"/> runs the feature every tick.</summary>
@@ -112,13 +140,19 @@ namespace UFeel
 
         private double Overdue(int index, long timestamp)
         {
-            TimeSpan interval = overrides[index] ?? intervals[index];
+            TimeSpan interval = overrides[index] ?? ModeInterval(index);
             long? last = lastRun[index];
 
             if (last is null || interval <= TimeSpan.Zero)
                 return double.PositiveInfinity;
 
             return Clock.Elapsed(last.Value, timestamp).Ticks / (double)interval.Ticks;
+        }
+
+        private TimeSpan ModeInterval(int index)
+        {
+            TimeSpan interval = intervals[index];
+            return mode == PerformanceMode.Light && interval < LightIntervals[index] ? LightIntervals[index] : interval;
         }
     }
 }
