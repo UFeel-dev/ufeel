@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -31,6 +32,13 @@ auto isFaceLandmarkIndexValid(
 ) -> bool
 {
     return index >= 0 && index < FACE_LANDMARKS;
+}
+
+auto isSameFace(
+    const my::FaceRegion& face, const my::FaceRegion& followed
+) -> bool
+{
+    return followed.empty() || cv::norm(face.center - followed.center) < followed.size * 0.5;
 }
 
 auto inputSizeOf(
@@ -64,6 +72,12 @@ my::FaceLandmark::FaceLandmark(
 
 void my::FaceLandmark::runInference()
 {
+    auto const followed = followedRegion();
+    if (std::exchange(followedChanged_, false) && trackedRegion_ &&
+        !isSameFace(*trackedRegion_, followed))
+    {
+        trackedRegion_.reset();
+    }
     if (trackedRegion_ && runLandmarks(*trackedRegion_))
     {
         trackedRegion_ = regionFromLandmarks();
@@ -74,12 +88,46 @@ void my::FaceLandmark::runInference()
 
     FaceDetection::runInference();
     auto const detected = getFaceRegion();
-    if (detected.empty() || !runLandmarks(detected) || !runLandmarks(regionFromLandmarks()))
+    bool const isSomebodyElse = !detected.empty() && !isSameFace(detected, followed);
+    if (!(isSomebodyElse && runLandmarksTwice(followed)) && !runLandmarksTwice(detected))
     {
         landmarks_.clear();
         return;
     }
     trackedRegion_ = regionFromLandmarks();
+}
+
+void my::FaceLandmark::follow(
+    const std::optional<cv::Rect2f>& face
+)
+{
+    followed_ = face;
+    followedChanged_ = face.has_value();
+}
+
+auto my::FaceLandmark::followedRegion() const -> FaceRegion
+{
+    if (!followed_)
+    {
+        return {};
+    }
+
+    auto const image = getOriginalImage();
+    auto const width = static_cast<float>(image.cols);
+    auto const height = static_cast<float>(image.rows);
+    auto const center = (followed_->tl() + followed_->br()) * 0.5F;
+    return {
+        .center = {center.x * width, center.y * height},
+        .size =
+            std::max(followed_->width * width, followed_->height * height) * LANDMARK_REGION_SCALE,
+    };
+}
+
+auto my::FaceLandmark::runLandmarksTwice(
+    const FaceRegion& region
+) -> bool
+{
+    return !region.empty() && runLandmarks(region) && runLandmarks(regionFromLandmarks());
 }
 
 auto my::FaceLandmark::runLandmarks(

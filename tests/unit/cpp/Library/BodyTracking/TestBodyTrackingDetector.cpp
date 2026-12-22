@@ -68,7 +68,7 @@ public:
             BodyDetection detection;
             auto const& nose = observation.image.at(body::NOSE);
             detection.score = 0.9F;
-            detection.box = observation.next.boundingRect();
+            detection.box = {nose.x - 20.0F, nose.y - 25.0F, 40.0F, 50.0F};
             detection.keypoints.at(0) = observation.next.center;
             detection.keypoints.at(1) = {nose.x, nose.y};
             found.push_back(detection);
@@ -108,6 +108,13 @@ protected:
     {
         now_ += std::chrono::milliseconds(milliseconds);
         return detector_.process(frame_, now_);
+    }
+
+    void follow(
+        const cv::Rect2f& face
+    )
+    {
+        detector_.follow(face);
     }
 
     Scene scene_{.bodies = {signaller::standing(chest(), 90.0F, 45.0F)}};
@@ -210,6 +217,24 @@ TEST_F(
 
     EXPECT_NEAR(step(1100).body.leftArm.angle, 90.0F, 0.1F);
     EXPECT_EQ(scene_.detections, 2);
+}
+
+TEST_F(
+    BodyTrackingDetectorTest, PrefersTheBodyOfTheFollowedFace
+)
+{
+    step();
+    auto const other = signaller::standing({540.0F, 300.0F}, 0.0F, 0.0F);
+    scene_.bodies.push_back(other);
+    auto const& nose = other.image.at(body::NOSE);
+    follow({(nose.x - 20.0F) / 640.0F, (nose.y - 25.0F) / 480.0F, 40.0F / 640.0F, 50.0F / 480.0F});
+
+    auto const found = step(1100).body;
+    EXPECT_NEAR(found.leftArm.angle, 0.0F, 0.1F);
+    EXPECT_FLOAT_EQ(found.trackedSeconds, 0.0F);
+
+    follow({0.0F, 0.0F, 0.05F, 0.05F});
+    EXPECT_NEAR(step(300).body.leftArm.angle, 0.0F, 0.1F);
 }
 
 TEST_F(

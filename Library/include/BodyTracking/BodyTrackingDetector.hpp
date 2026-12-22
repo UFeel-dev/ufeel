@@ -6,6 +6,7 @@
 #include "BodyTracking/BodyTrackingResult.hpp"
 #include "Inference/CropRegion.hpp"
 #include "Inference/OneEuroFilter.hpp"
+#include "opencv2/core/types.hpp"
 
 #include <array>
 #include <chrono>
@@ -58,6 +59,8 @@ public:
     auto operator=(BodyTrackingDetector&&) -> BodyTrackingDetector& = delete;
 
     auto process(const cv::Mat& frame, Clock::time_point now = Clock::now()) -> BodyTrackingResult;
+    /** Prefers the body with this face (normalized) while several are visible. */
+    void follow(const std::optional<cv::Rect2f>& face);
 
 private:
 
@@ -67,6 +70,8 @@ private:
 
     std::unique_ptr<ufeel::internal::BodyModels> models_;
     std::optional<ufeel::internal::CropRegion> region_;
+    std::optional<cv::Rect2f> followed_;
+    cv::Point2f head_;
     ufeel::internal::PointSmoother<BODY_LANDMARK_COUNT> imageSmoother_;
     ufeel::internal::PointSmoother<BODY_LANDMARK_COUNT> worldSmoother_;
     std::optional<std::array<float, BODY_LANDMARK_COUNT>> visibility_;

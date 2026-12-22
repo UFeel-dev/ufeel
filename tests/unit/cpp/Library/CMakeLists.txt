@@ -13,19 +13,20 @@ add_executable(
 )
 
 if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING OR
-   UFEEL_ENABLE_BODY_TRACKING)
+   UFEEL_ENABLE_BODY_TRACKING OR UFEEL_ENABLE_FACE_RECOGNITION)
     target_sources(run_library_unit_tests PRIVATE Utils/TestVideoFileReader.cpp)
 endif()
 
 if(NOT UFEEL_ENABLE_EMOTIONS AND NOT UFEEL_ENABLE_EYE_TRACKING AND
    NOT UFEEL_ENABLE_SPEECH_TO_TEXT AND NOT UFEEL_ENABLE_HEART_RATE AND
-   NOT UFEEL_ENABLE_HAND_TRACKING AND NOT UFEEL_ENABLE_BODY_TRACKING)
+   NOT UFEEL_ENABLE_HAND_TRACKING AND NOT UFEEL_ENABLE_BODY_TRACKING AND
+   NOT UFEEL_ENABLE_FACE_RECOGNITION)
     target_sources(run_library_unit_tests PRIVATE TestFeatureSelection.cpp)
 endif()
 
 if(UFEEL_ENABLE_EMOTIONS AND UFEEL_ENABLE_EYE_TRACKING AND
    UFEEL_ENABLE_SPEECH_TO_TEXT AND UFEEL_ENABLE_HEART_RATE AND UFEEL_ENABLE_HAND_TRACKING AND
-   UFEEL_ENABLE_BODY_TRACKING)
+   UFEEL_ENABLE_BODY_TRACKING AND UFEEL_ENABLE_FACE_RECOGNITION)
     target_sources(run_library_unit_tests PRIVATE TestDataProcessor.cpp)
 endif()
 
@@ -82,6 +83,13 @@ if(UFEEL_ENABLE_BODY_TRACKING)
     target_sources(run_library_unit_tests PRIVATE
         BodyTracking/TestBodyPose.cpp
         BodyTracking/TestBodyTrackingDetector.cpp
+    )
+endif()
+
+if(UFEEL_ENABLE_FACE_RECOGNITION)
+    target_sources(run_library_unit_tests PRIVATE
+        FaceRecognition/TestFaceRecognitionDetector.cpp
+        FaceRecognition/TestKnownPeople.cpp
     )
 endif()
 

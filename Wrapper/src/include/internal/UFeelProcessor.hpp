@@ -7,6 +7,7 @@
 #include "ErrorHandling.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "FaceRecognition/FaceRecognitionResult.hpp"
 #include "HandTracking/HandTrackingResult.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
@@ -95,11 +96,22 @@ public:
     virtual auto updateBodyTracking() -> DataProcessorStatus = 0;
     virtual auto updateBodyTrackingFromFrame(const cv::Mat& frame) -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getBodyTracking() const -> BodyTrackingResult = 0;
+    virtual auto updateFaceRecognition() -> DataProcessorStatus = 0;
+    virtual auto updateFaceRecognitionFromFrame(const cv::Mat& frame) -> DataProcessorStatus = 0;
+    [[nodiscard]] virtual auto getFaceRecognition() const -> FaceRecognitionResult = 0;
+    virtual void beginRememberingFace() = 0;
+    virtual void cancelRememberingFace() = 0;
+    [[nodiscard]] virtual auto getPeople() const -> std::vector<std::uint32_t> = 0;
+    [[nodiscard]] virtual auto forgetPerson(std::uint32_t personId) -> bool = 0;
+    virtual void forgetEveryone() = 0;
+    [[nodiscard]] virtual auto savePeople(const std::string& path) const -> bool = 0;
+    [[nodiscard]] virtual auto loadPeople(const std::string& path) -> bool = 0;
 
     virtual void beginEyeTrackingCalibration() = 0;
     [[nodiscard]] virtual auto setEyeTrackingCalibrationTarget(float x, float y) -> bool = 0;
     [[nodiscard]] virtual auto finishEyeTrackingCalibration() -> bool = 0;
     virtual void cancelEyeTrackingCalibration() = 0;
+    virtual void clearEyeTrackingCalibration() = 0;
     virtual void setEyeTrackingHeadWeight(float weight) = 0;
     [[nodiscard]] virtual auto correctEyeTrackingDrift(float x, float y) -> bool = 0;
     virtual void resetEyeTrackingDriftCorrection() = 0;

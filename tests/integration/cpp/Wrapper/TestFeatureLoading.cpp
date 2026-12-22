@@ -42,6 +42,9 @@
 #ifndef UFEEL_ENABLE_BODY_TRACKING
 #define UFEEL_ENABLE_BODY_TRACKING 0
 #endif // UFEEL_ENABLE_BODY_TRACKING
+#ifndef UFEEL_ENABLE_FACE_RECOGNITION
+#define UFEEL_ENABLE_FACE_RECOGNITION 0
+#endif // UFEEL_ENABLE_FACE_RECOGNITION
 
 namespace
 {
@@ -52,6 +55,7 @@ constexpr std::array kExportedFunctions{
     "ufeel_cancel_emotion_calibration",
     "ufeel_cancel_eye_tracking_calibration",
     "ufeel_clear_emotion_calibration",
+    "ufeel_clear_eye_tracking_calibration",
     "ufeel_copy_frame",
     "ufeel_copy_frame_bgra",
     "ufeel_correct_eye_tracking_drift",
@@ -139,7 +143,7 @@ struct Feature
     bool enabled;
 };
 
-constexpr std::array<Feature, 6> kFeatures{
+constexpr std::array<Feature, 7> kFeatures{
     {
         {.name = "emotions", .flag = 1 << 0, .enabled = UFEEL_ENABLE_EMOTIONS != 0},
         {.name = "eye tracking", .flag = 1 << 1, .enabled = UFEEL_ENABLE_EYE_TRACKING != 0},
@@ -147,6 +151,7 @@ constexpr std::array<Feature, 6> kFeatures{
         {.name = "heart rate", .flag = 1 << 3, .enabled = UFEEL_ENABLE_HEART_RATE != 0},
         {.name = "hand tracking", .flag = 1 << 4, .enabled = UFEEL_ENABLE_HAND_TRACKING != 0},
         {.name = "body tracking", .flag = 1 << 5, .enabled = UFEEL_ENABLE_BODY_TRACKING != 0},
+        {.name = "face recognition", .flag = 1 << 6, .enabled = UFEEL_ENABLE_FACE_RECOGNITION != 0},
     },
 };
 
@@ -358,7 +363,8 @@ TEST(
 )
 {
     if (UFEEL_ENABLE_EMOTIONS != 0 || UFEEL_ENABLE_EYE_TRACKING != 0 ||
-        UFEEL_ENABLE_HAND_TRACKING != 0 || UFEEL_ENABLE_BODY_TRACKING != 0)
+        UFEEL_ENABLE_HAND_TRACKING != 0 || UFEEL_ENABLE_BODY_TRACKING != 0 ||
+        UFEEL_ENABLE_FACE_RECOGNITION != 0)
     {
         GTEST_SKIP();
     }

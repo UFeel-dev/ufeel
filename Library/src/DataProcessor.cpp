@@ -15,7 +15,7 @@
 #include "Utils/FrameSource.hpp"
 #include "Utils/Utf8Path.hpp"
 #if UFEEL_ENABLE_EMOTIONS || UFEEL_ENABLE_EYE_TRACKING || UFEEL_ENABLE_HAND_TRACKING ||            \
-    UFEEL_ENABLE_BODY_TRACKING
+    UFEEL_ENABLE_BODY_TRACKING || UFEEL_ENABLE_FACE_RECOGNITION
 #include "Utils/VideoFileReader.hpp"
 #endif
 #if UFEEL_ENABLE_EYE_TRACKING
@@ -25,6 +25,10 @@
 #if UFEEL_ENABLE_HAND_TRACKING
 #include "HandTracking/HandTrackingDetector.hpp"
 #endif
+#if UFEEL_ENABLE_FACE_RECOGNITION
+#include "FaceRecognition/FaceRecognitionDetector.hpp"
+#endif
+#include "FaceRecognition/FaceRecognitionResult.hpp"
 #include "HandTracking/HandTrackingResult.hpp"
 #if UFEEL_ENABLE_HEART_RATE
 #include "HeartRate/HeartRateDetector.hpp"
@@ -38,6 +42,7 @@
 #include <functional>
 #include <memory>
 #include <opencv2/core/mat.hpp>
+#include <opencv2/core/types.hpp>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -47,10 +52,13 @@
 namespace
 {
 
+constexpr auto kFollowedFaceLife = std::chrono::seconds(2);
+
 constexpr auto kValidDetectionMask =
     static_cast<std::uint32_t>(Emotions) | static_cast<std::uint32_t>(EyeTracking) |
     static_cast<std::uint32_t>(Speech) | static_cast<std::uint32_t>(HeartRate) |
-    static_cast<std::uint32_t>(HandTracking) | static_cast<std::uint32_t>(BodyTracking);
+    static_cast<std::uint32_t>(HandTracking) | static_cast<std::uint32_t>(BodyTracking) |
+    static_cast<std::uint32_t>(FaceRecognition);
 
 constexpr auto kSupportedDetectionMask = 0U
 #if UFEEL_ENABLE_EMOTIONS
@@ -71,6 +79,9 @@ constexpr auto kSupportedDetectionMask = 0U
 #if UFEEL_ENABLE_BODY_TRACKING
                                          | static_cast<std::uint32_t>(BodyTracking)
 #endif
+#if UFEEL_ENABLE_FACE_RECOGNITION
+                                         | static_cast<std::uint32_t>(FaceRecognition)
+#endif
     ;
 
 constexpr auto kVideoDetectionMask = 0U
@@ -85,6 +96,9 @@ constexpr auto kVideoDetectionMask = 0U
 #endif
 #if UFEEL_ENABLE_BODY_TRACKING
                                      | static_cast<std::uint32_t>(BodyTracking)
+#endif
+#if UFEEL_ENABLE_FACE_RECOGNITION
+                                     | static_cast<std::uint32_t>(FaceRecognition)
 #endif
     ;
 
@@ -170,6 +184,9 @@ DataProcessor::DataProcessor(
 #if UFEEL_ENABLE_BODY_TRACKING
     bodyTrackingDetector_ = std::make_unique<BodyTrackingDetector>(modelDirectory);
 #endif
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    faceRecognitionDetector_ = std::make_unique<FaceRecognitionDetector>(modelDirectory);
+#endif
 #if UFEEL_ENABLE_SPEECH_TO_TEXT
     if (!speechModelPath.empty())
     {
@@ -213,7 +230,7 @@ DataProcessor::DataProcessor(
         break;
     case FrameSourceKind::VideoFile: {
 #if UFEEL_ENABLE_EMOTIONS || UFEEL_ENABLE_EYE_TRACKING || UFEEL_ENABLE_HAND_TRACKING ||            \
-    UFEEL_ENABLE_BODY_TRACKING
+    UFEEL_ENABLE_BODY_TRACKING || UFEEL_ENABLE_FACE_RECOGNITION
         auto reader = std::make_shared<VideoFileReader>(source.videoPath, source.loop);
         frameReader_ = [reader](cv::Mat& frame) -> FrameRead {
             return toFrameRead(reader->read(frame));
@@ -221,8 +238,7 @@ DataProcessor::DataProcessor(
         break;
 #else
         throw std::invalid_argument(
-            "Video file sources need emotions, eye, hand or body tracking, which this build does "
-            "not include"
+            "Video file sources need a camera feature, which this build does not include"
         );
 #endif
     }
@@ -282,6 +298,7 @@ auto DataProcessor::selectCamera(
 
 auto DataProcessor::updateFrame() -> DataProcessorStatus
 {
+    stopFollowingLostFace();
     if (externalFrames_)
     {
         return DataProcessorStatus::FrameUnavailable;
@@ -304,6 +321,7 @@ auto DataProcessor::setFrame(
     const cv::Mat& frame
 ) -> DataProcessorStatus
 {
+    stopFollowingLostFace();
     if (frame.empty())
     {
         return DataProcessorStatus::InvalidFrame;
@@ -386,12 +404,25 @@ void DataProcessor::markFrameUnavailable(
         bodyTracking_ = {.status = BodyTrackingStatus::FrameUnavailable};
     }
 #endif
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    if (hasDetection(detectionType, FaceRecognition))
+    {
+        faceRecognition_ = {.status = FaceRecognitionStatus::FrameUnavailable};
+    }
+#endif
 }
 
 void DataProcessor::processCurrentFrame(
     uint32_t detectionType
 )
 {
+    stopFollowingLostFace();
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    if (hasDetection(detectionType, FaceRecognition))
+    {
+        recognizeFace();
+    }
+#endif
 #if UFEEL_ENABLE_EMOTIONS
     if (hasDetection(detectionType, Emotions))
     {
@@ -719,6 +750,143 @@ auto DataProcessor::getBodyTracking() const -> const BodyTrackingResult&
     return bodyTracking_;
 }
 
+auto DataProcessor::updateFaceRecognition() -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_FACE_RECOGNITION
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    return update(FaceRecognition);
+#endif
+}
+
+auto DataProcessor::updateFaceRecognitionFromFrame(
+    const cv::Mat& frame
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_FACE_RECOGNITION
+    static_cast<void>(frame);
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    return updateFromFrame(FaceRecognition, frame);
+#endif
+}
+
+auto DataProcessor::getFaceRecognition() const -> const FaceRecognitionResult&
+{
+    return faceRecognition_;
+}
+
+void DataProcessor::recognizeFace()
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    faceRecognition_ = faceRecognitionDetector_->process(frame_);
+    if (const auto& face = faceRecognitionDetector_->recognizedFace())
+    {
+        followFace(face);
+        followedAt_ = std::chrono::steady_clock::now();
+    }
+#endif
+}
+
+void DataProcessor::stopFollowingLostFace()
+{
+    if (followedAt_ && std::chrono::steady_clock::now() - *followedAt_ > kFollowedFaceLife)
+    {
+        followFace(std::nullopt);
+        followedAt_.reset();
+    }
+}
+
+void DataProcessor::followFace(
+    [[maybe_unused]] const std::optional<cv::Rect2f>& face
+)
+{
+#if UFEEL_ENABLE_EMOTIONS
+    emotionDetector_->follow(face);
+#endif
+#if UFEEL_ENABLE_EYE_TRACKING
+    eyeTrackingDetector_->follow(face);
+#endif
+#if UFEEL_ENABLE_BODY_TRACKING
+    bodyTrackingDetector_->follow(face);
+#endif
+}
+
+void DataProcessor::beginRememberingFace()
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    faceRecognitionDetector_->beginRemembering();
+    faceRecognition_ = {.status = FaceRecognitionStatus::Remembering};
+#endif
+}
+
+void DataProcessor::cancelRememberingFace()
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    faceRecognitionDetector_->cancelRemembering();
+    faceRecognition_ = {};
+#endif
+}
+
+auto DataProcessor::getPeople() const -> std::vector<std::uint32_t>
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    return faceRecognitionDetector_->people();
+#else
+    return {};
+#endif
+}
+
+auto DataProcessor::forgetPerson(
+    [[maybe_unused]] std::uint32_t personId
+) -> bool
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    if (!faceRecognitionDetector_->forget(personId))
+    {
+        return false;
+    }
+    faceRecognition_ = {};
+    followFace(std::nullopt);
+    followedAt_.reset();
+    return true;
+#else
+    return false;
+#endif
+}
+
+void DataProcessor::forgetEveryone()
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    faceRecognitionDetector_->forgetEveryone();
+    faceRecognition_ = {};
+    followFace(std::nullopt);
+    followedAt_.reset();
+#endif
+}
+
+auto DataProcessor::savePeople(
+    [[maybe_unused]] const std::string& path
+) const -> bool
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    return faceRecognitionDetector_->savePeople(path);
+#else
+    return false;
+#endif
+}
+
+auto DataProcessor::loadPeople(
+    [[maybe_unused]] const std::string& path
+) -> bool
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    return faceRecognitionDetector_->loadPeople(path);
+#else
+    return false;
+#endif
+}
+
 auto DataProcessor::updateSpeechToText() -> DataProcessorStatus
 {
 #if !UFEEL_ENABLE_SPEECH_TO_TEXT
@@ -844,6 +1012,13 @@ void DataProcessor::cancelEyeTrackingCalibration()
 {
 #if UFEEL_ENABLE_EYE_TRACKING
     eyeTrackingDetector_->cancelCalibration();
+#endif
+}
+
+void DataProcessor::clearEyeTrackingCalibration()
+{
+#if UFEEL_ENABLE_EYE_TRACKING
+    eyeTrackingDetector_->clearCalibration();
 #endif
 }
 

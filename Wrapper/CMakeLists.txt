@@ -7,6 +7,7 @@ add_library(ufeel_wrapper SHARED
     src/heart_rate.cpp
     src/hand_tracking.cpp
     src/body_tracking.cpp
+    src/face_recognition.cpp
 )
 
 target_compile_definitions(ufeel_wrapper

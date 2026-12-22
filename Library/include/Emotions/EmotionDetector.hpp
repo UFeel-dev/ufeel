@@ -7,6 +7,7 @@
 #include "Inference/EmotionTracker.hpp"
 #include "Utils/FrameChecker.hpp"
 #include "opencv2/core/mat.hpp"
+#include "opencv2/core/types.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -39,6 +40,9 @@ public:
         -> EmotionResult;
     [[nodiscard]] auto preview(const cv::Mat& image, Clock::time_point now = Clock::now())
         -> EmotionResult;
+
+    /** Prefers the face at this place (normalized) while several are visible. */
+    void follow(const std::optional<cv::Rect2f>& face);
 
     [[nodiscard]] auto classes() const -> const std::vector<std::string>&;
 

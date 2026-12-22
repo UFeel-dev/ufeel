@@ -104,3 +104,10 @@ auto InferencePipeline::predict(
     }
     return prediction;
 }
+
+void InferencePipeline::follow(
+    const std::optional<cv::Rect2f>& face
+)
+{
+    faceCrop_.follow(face);
+}

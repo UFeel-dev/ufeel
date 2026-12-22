@@ -31,6 +31,7 @@ option(UFEEL_ENABLE_SPEECH_TO_TEXT "Build speech-to-text support" ON)
 option(UFEEL_ENABLE_HEART_RATE "Build heart-rate support" ON)
 option(UFEEL_ENABLE_HAND_TRACKING "Build hand tracking support" ON)
 option(UFEEL_ENABLE_BODY_TRACKING "Build body tracking support" ON)
+option(UFEEL_ENABLE_FACE_RECOGNITION "Build face recognition support" ON)
 option(UFEEL_SPLIT_DEBUG_INFO "Build the wrapper debug info and package it in .debug/" ON)
 option(UFEEL_ENABLE_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
@@ -141,7 +142,7 @@ endif()
 set(OPENCV_CORE_LIBRARIES opencv_core opencv_imgproc opencv_imgcodecs opencv_videoio)
 set(OPENCV_LIBRARIES ${OPENCV_CORE_LIBRARIES} opencv_dnn opencv_objdetect)
 set(OPENCV_RUNTIME_TARGETS ${OPENCV_CORE_LIBRARIES})
-if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
+if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_FACE_RECOGNITION)
     list(APPEND OPENCV_RUNTIME_TARGETS
         opencv_dnn opencv_objdetect opencv_calib3d opencv_features2d opencv_flann
     )
@@ -203,12 +204,17 @@ target_include_directories(ufeel_log
         "${LIBRARY_DIR}/include"
 )
 
+if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_FACE_RECOGNITION)
+    add_library(ufeel_face_detection STATIC
+        ${LIBRARY_DIR}/src/Emotions/Inference/FaceDetector.cpp
+    )
+endif()
+
 if(UFEEL_ENABLE_EMOTIONS)
     add_library(ufeel_feature_emotions STATIC
         ${LIBRARY_DIR}/src/Emotions/EmotionCalibrationModel.cpp
         ${LIBRARY_DIR}/src/Emotions/EmotionModelSpec.cpp
         ${LIBRARY_DIR}/src/Emotions/Inference/EmotionTracker.cpp
-        ${LIBRARY_DIR}/src/Emotions/Inference/FaceDetector.cpp
         ${LIBRARY_DIR}/src/Emotions/Inference/FaceCrop.cpp
         ${LIBRARY_DIR}/src/Emotions/Inference/InferencePipeline.cpp
         ${LIBRARY_DIR}/src/Emotions/EmotionDetector.cpp
@@ -263,6 +269,13 @@ if(UFEEL_ENABLE_BODY_TRACKING)
     )
 endif()
 
+if(UFEEL_ENABLE_FACE_RECOGNITION)
+    add_library(ufeel_feature_face_recognition STATIC
+        ${LIBRARY_DIR}/src/FaceRecognition/FaceRecognitionDetector.cpp
+        ${LIBRARY_DIR}/src/FaceRecognition/KnownPeople.cpp
+    )
+endif()
+
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     add_library(ufeel_feature_speech_to_text STATIC
         ${LIBRARY_DIR}/src/SpeechToText/AudioCapture.cpp
@@ -292,7 +305,7 @@ add_library(ufeel_detection_library STATIC
     ${LIBRARY_DIR}/src/Utils/CameraReader.cpp
 )
 
-if(UFEEL_ENABLE_EMOTIONS OR TFLITE_FEATURE_TARGETS)
+if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_FACE_RECOGNITION OR TFLITE_FEATURE_TARGETS)
     target_sources(ufeel_detection_library PRIVATE ${LIBRARY_DIR}/src/Utils/VideoFileReader.cpp)
 endif()
 
@@ -314,6 +327,12 @@ if(UFEEL_ENABLE_HAND_TRACKING)
 endif()
 if(UFEEL_ENABLE_BODY_TRACKING)
     list(APPEND UFEEL_FEATURE_TARGETS ufeel_feature_body_tracking)
+endif()
+if(UFEEL_ENABLE_FACE_RECOGNITION)
+    list(APPEND UFEEL_FEATURE_TARGETS ufeel_feature_face_recognition)
+endif()
+if(TARGET ufeel_face_detection)
+    list(APPEND UFEEL_FEATURE_TARGETS ufeel_face_detection)
 endif()
 if(TARGET ufeel_tflite_inference)
     list(APPEND UFEEL_FEATURE_TARGETS ufeel_tflite_inference)
@@ -359,6 +378,7 @@ target_link_libraries(ufeel_detection_library
         $<$<BOOL:${UFEEL_ENABLE_HEART_RATE}>:ufeel_feature_heart_rate>
         $<$<BOOL:${UFEEL_ENABLE_HAND_TRACKING}>:ufeel_feature_hand_tracking>
         $<$<BOOL:${UFEEL_ENABLE_BODY_TRACKING}>:ufeel_feature_body_tracking>
+        $<$<BOOL:${UFEEL_ENABLE_FACE_RECOGNITION}>:ufeel_feature_face_recognition>
 )
 
 if(WIN32)
@@ -375,15 +395,21 @@ target_compile_definitions(ufeel_feature_flags
         UFEEL_ENABLE_HEART_RATE=$<BOOL:${UFEEL_ENABLE_HEART_RATE}>
         UFEEL_ENABLE_HAND_TRACKING=$<BOOL:${UFEEL_ENABLE_HAND_TRACKING}>
         UFEEL_ENABLE_BODY_TRACKING=$<BOOL:${UFEEL_ENABLE_BODY_TRACKING}>
+        UFEEL_ENABLE_FACE_RECOGNITION=$<BOOL:${UFEEL_ENABLE_FACE_RECOGNITION}>
 )
 
 target_link_libraries(ufeel_detection_library PUBLIC ufeel_feature_flags)
 
 if(UFEEL_ENABLE_EMOTIONS)
-    target_link_libraries(ufeel_feature_emotions
-        PUBLIC
-            ${OPENCV_LIBRARIES}
-    )
+    target_link_libraries(ufeel_feature_emotions PUBLIC ufeel_face_detection)
+endif()
+
+if(UFEEL_ENABLE_FACE_RECOGNITION)
+    target_link_libraries(ufeel_feature_face_recognition PUBLIC ufeel_face_detection)
+endif()
+
+if(TARGET ufeel_face_detection)
+    target_link_libraries(ufeel_face_detection PUBLIC ${OPENCV_LIBRARIES})
 endif()
 
 if(TARGET ufeel_tflite_inference)
@@ -520,6 +546,17 @@ if(UFEEL_ENABLE_HAND_TRACKING)
 endif()
 if(UFEEL_ENABLE_BODY_TRACKING)
     install(DIRECTORY "${MODELS_DIR}/BodyTracking/" DESTINATION models/BodyTracking)
+endif()
+if(UFEEL_ENABLE_FACE_RECOGNITION)
+    install(DIRECTORY "${MODELS_DIR}/FaceRecognition/" DESTINATION models/FaceRecognition)
+    if(NOT UFEEL_ENABLE_EMOTIONS)
+        install(
+            FILES
+                "${MODELS_DIR}/Emotions/face_detection_yunet_2023mar.onnx"
+                "${MODELS_DIR}/Emotions/LICENSE.yunet"
+            DESTINATION models/Emotions
+        )
+    endif()
 endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     if(UFEEL_SPEECH_LANGUAGES STREQUAL "all")

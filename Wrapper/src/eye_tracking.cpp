@@ -188,6 +188,20 @@ auto ufeel_cancel_eye_tracking_calibration(
     );
 }
 
+auto ufeel_clear_eye_tracking_calibration(
+    UFeelProcessor* processor
+) -> int32_t
+{
+    return guardedFeature<EyeTracking>(
+        "ufeel_clear_eye_tracking_calibration",
+        processor,
+        [](ProcessorBackend& backend) -> int32_t {
+            backend.clearEyeTrackingCalibration();
+            return UFEEL_STATUS_OK;
+        }
+    );
+}
+
 auto ufeel_set_eye_tracking_head_weight(
     UFeelProcessor* processor, float weight
 ) -> int32_t

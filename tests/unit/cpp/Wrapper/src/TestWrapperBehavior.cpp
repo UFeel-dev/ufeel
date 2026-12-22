@@ -370,6 +370,7 @@ TEST(
     );
     EXPECT_EQ(ufeel_finish_eye_tracking_calibration(&test.processor), UFEEL_STATUS_INTERNAL_ERROR);
     EXPECT_EQ(ufeel_cancel_eye_tracking_calibration(&test.processor), UFEEL_STATUS_INTERNAL_ERROR);
+    EXPECT_EQ(ufeel_clear_eye_tracking_calibration(&test.processor), UFEEL_STATUS_INTERNAL_ERROR);
     EXPECT_EQ(
         ufeel_set_eye_tracking_head_weight(&test.processor, 0.0F), UFEEL_STATUS_INTERNAL_ERROR
     );
@@ -519,6 +520,7 @@ TEST(
              ufeel_set_eye_tracking_calibration_target(processor, 0.5F, 0.5F),
              ufeel_finish_eye_tracking_calibration(processor),
              ufeel_cancel_eye_tracking_calibration(processor),
+             ufeel_clear_eye_tracking_calibration(processor),
              ufeel_get_eye_tracking_calibration_progress(processor, &eyeTrackingProgress),
              ufeel_get_eye_tracking_calibration_diagnostics(processor, &eyeTrackingDiagnostics),
              ufeel_save_eye_tracking_calibration_profile(processor, "profile"),
@@ -848,6 +850,7 @@ TEST(
     test.backend->eyeTrackingCalibrationFinished = true;
     EXPECT_EQ(ufeel_finish_eye_tracking_calibration(&test.processor), UFEEL_STATUS_OK);
     EXPECT_EQ(ufeel_cancel_eye_tracking_calibration(&test.processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_clear_eye_tracking_calibration(&test.processor), UFEEL_STATUS_OK);
 
     UFeelEyeTrackingCalibrationProgress progress{};
     EXPECT_EQ(

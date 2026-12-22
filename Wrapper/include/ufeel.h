@@ -65,6 +65,8 @@ typedef enum
     UFEEL_STATUS_CAMERA_UNAVAILABLE = 15,
     UFEEL_STATUS_NO_HAND_TRACKING = 16,
     UFEEL_STATUS_NO_BODY_TRACKING = 17,
+    UFEEL_STATUS_NO_FACE_RECOGNITION = 18,
+    UFEEL_STATUS_PEOPLE_FILE_FAILED = 19,
 } UFeelStatus;
 
 /** Feature flags for the detectionType parameters and ufeel_get_supported_features(). */
@@ -75,7 +77,8 @@ typedef enum
     UFEEL_DETECTION_SPEECH_TO_TEXT = 1 << 2,
     UFEEL_DETECTION_HEART_RATE = 1 << 3,
     UFEEL_DETECTION_HAND_TRACKING = 1 << 4,
-    UFEEL_DETECTION_BODY_TRACKING = 1 << 5
+    UFEEL_DETECTION_BODY_TRACKING = 1 << 5,
+    UFEEL_DETECTION_FACE_RECOGNITION = 1 << 6
 } UFeelDetectionType;
 
 typedef enum
@@ -581,6 +584,36 @@ typedef struct
     UFeelBody body;
 } UFeelBodyTrackingResult;
 
+//? FACE RECOGNITION
+
+/** VALID means a remembered person is recognized. UNKNOWN means the face belongs to nobody
+ * remembered. CHECKING means it is too early to tell. REMEMBERING means the face is being recorded
+ * after ufeel_begin_remembering_face(). */
+typedef enum
+{
+    UFEEL_FACE_RECOGNITION_STATUS_INTERNAL_ERROR = 0,
+    UFEEL_FACE_RECOGNITION_STATUS_INVALID_PROCESSOR = 1,
+    UFEEL_FACE_RECOGNITION_STATUS_UNSUPPORTED_FEATURE = 2,
+    UFEEL_FACE_RECOGNITION_STATUS_FRAME_UNAVAILABLE = 4,
+    UFEEL_FACE_RECOGNITION_STATUS_FACE_UNAVAILABLE = 5,
+    UFEEL_FACE_RECOGNITION_STATUS_REMEMBERING = 6,
+    UFEEL_FACE_RECOGNITION_STATUS_VALID = 7,
+    UFEEL_FACE_RECOGNITION_STATUS_UNKNOWN = 8,
+    UFEEL_FACE_RECOGNITION_STATUS_CHECKING = 9
+} UFeelFaceRecognitionStatus;
+
+/** status is a UFeelFaceRecognitionStatus value. personId is 0 unless it is VALID. similarity is
+ * the cosine similarity of the last recognized face, 0 without one. rememberProgress goes from 0 to
+ * 1 while REMEMBERING. face is zeroed without a face. */
+typedef struct
+{
+    int32_t status;
+    uint32_t personId;
+    float similarity;
+    float rememberProgress;
+    UFeelRect face;
+} UFeelFaceRecognitionResult;
+
 /** Returns the library version, "MAJOR.MINOR.PATCH" with an optional "-PRERELEASE" suffix. The
  * string is static. */
 UFEEL_API const char* ufeel_get_version(void);
@@ -755,6 +788,9 @@ UFEEL_API int32_t ufeel_finish_eye_tracking_calibration(UFeelProcessor* processo
 
 /** Aborts eye tracking calibration without activating the unfinished model. */
 UFEEL_API int32_t ufeel_cancel_eye_tracking_calibration(UFeelProcessor* processor);
+
+/** Removes the active calibration, so there is no screen position until the next one. */
+UFEEL_API int32_t ufeel_clear_eye_tracking_calibration(UFeelProcessor* processor);
 
 /** Sets how much head rotation adds to the gaze direction: 0 = eyes only (default), 1 = eyes and
  * head. */
@@ -948,6 +984,53 @@ UFEEL_API UFeelBodyTrackingResult* ufeel_create_body_tracking_result(void);
 
 /** Releases a body tracking result. Accepts NULL. */
 UFEEL_API void ufeel_free_body_tracking_result(UFeelBodyTrackingResult* result);
+
+/** Updates face recognition from the next camera frame. Returns UFEEL_STATUS_NO_FACE_RECOGNITION
+ * unless a remembered person is recognized. While one is, emotions, eye tracking and body tracking
+ * prefer that person over the others in view. A recognition takes several updates. */
+UFEEL_API int32_t ufeel_update_face_recognition(UFeelProcessor* processor);
+
+/** Updates face recognition synchronously from frame. Returns a UFeelStatus code. */
+UFEEL_API int32_t
+ufeel_update_face_recognition_from_frame(UFeelProcessor* processor, const UFeelFrame* frame);
+
+/** Copies the latest recognition into result. Returns UFEEL_STATUS_NO_FACE_RECOGNITION unless a
+ * remembered person is recognized. */
+UFEEL_API int32_t
+ufeel_get_face_recognition_result(UFeelProcessor* processor, UFeelFaceRecognitionResult* result);
+
+/** Create face recognition results. */
+UFEEL_API UFeelFaceRecognitionResult* ufeel_create_face_recognition_result(void);
+
+/** Releases a face recognition result. Accepts NULL. */
+UFEEL_API void ufeel_free_face_recognition_result(UFeelFaceRecognitionResult* result);
+
+/** Records the closest face over the next updates, until the status is VALID with the id of the
+ * person. A face that is already remembered keeps its id. Ask the person first, this is biometric
+ * data. */
+UFEEL_API int32_t ufeel_begin_remembering_face(UFeelProcessor* processor);
+
+UFEEL_API int32_t ufeel_cancel_remembering_face(UFeelProcessor* processor);
+
+/** Copies the ids of the remembered people, up to capacity, and sets count to their total number.
+ * ids can be NULL when capacity is 0. The id of a forgotten person is not used again. */
+UFEEL_API int32_t
+ufeel_get_people(UFeelProcessor* processor, uint32_t* ids, int32_t capacity, int32_t* count);
+
+/** Returns UFEEL_STATUS_INVALID_ARGUMENT for an unknown id. The people file is unchanged until
+ * ufeel_save_people(). */
+UFEEL_API int32_t ufeel_forget_person(UFeelProcessor* processor, uint32_t personId);
+
+/** The people file is unchanged until ufeel_save_people(). */
+UFEEL_API int32_t ufeel_forget_everyone(UFeelProcessor* processor);
+
+/** Writes the remembered faces as numbers, without pictures, in a file only the current user can
+ * read. */
+UFEEL_API int32_t ufeel_save_people(UFeelProcessor* processor, const char* utf8Path);
+
+/** Replaces the remembered people. Returns UFEEL_STATUS_PEOPLE_FILE_FAILED for a file that is
+ * missing, damaged or recorded with another recognition model. */
+UFEEL_API int32_t ufeel_load_people(UFeelProcessor* processor, const char* utf8Path);
 
 #ifdef __cplusplus
 }

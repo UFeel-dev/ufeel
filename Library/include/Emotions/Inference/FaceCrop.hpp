@@ -3,6 +3,7 @@
 
 #include "FaceDetector.hpp"
 #include "opencv2/core/mat.hpp"
+#include "opencv2/core/types.hpp"
 
 #include <optional>
 
@@ -31,12 +32,14 @@ public:
 
     [[nodiscard]] auto operator()(const cv::Mat& image) -> std::optional<cv::Mat>;
     [[nodiscard]] auto crop(const cv::Mat& image) -> std::optional<CroppedFace>;
+    void follow(const std::optional<cv::Rect2f>& face);
 
 private:
 
     FaceDetector detector_;
     int size_;
     FaceCropSettings settings_;
+    std::optional<cv::Rect2f> followed_;
 };
 
 #endif // EMOTIONS_INFERENCE_FACECROP_HPP

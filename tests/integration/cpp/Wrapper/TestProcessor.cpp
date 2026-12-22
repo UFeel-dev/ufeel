@@ -28,7 +28,8 @@ namespace
 
 constexpr int32_t kAllFeatures = UFEEL_DETECTION_EMOTIONS | UFEEL_DETECTION_EYE_TRACKING |
                                  UFEEL_DETECTION_SPEECH_TO_TEXT | UFEEL_DETECTION_HEART_RATE |
-                                 UFEEL_DETECTION_HAND_TRACKING | UFEEL_DETECTION_BODY_TRACKING;
+                                 UFEEL_DETECTION_HAND_TRACKING | UFEEL_DETECTION_BODY_TRACKING |
+                                 UFEEL_DETECTION_FACE_RECOGNITION;
 
 auto externalSource() -> UFeelFrameSource
 {

@@ -31,6 +31,7 @@ constexpr float IMAGE_BETA = 80.0F;
 constexpr float WORLD_MINIMUM_CUTOFF = 0.1F;
 constexpr float WORLD_BETA = 40.0F;
 constexpr float VISIBILITY_WEIGHT = 0.25F;
+constexpr float FOLLOWED_FACE_SCALE = 2.0F;
 constexpr std::size_t HIPS_KEYPOINT = 0;
 constexpr std::size_t HEAD_KEYPOINT = 1;
 
@@ -81,6 +82,19 @@ private:
 {
     return ufeel::internal::intersectionOverUnion(first.boundingRect(), second.boundingRect()) >=
            SAME_BODY_OVERLAP;
+}
+
+[[nodiscard]] auto followedArea(
+    const cv::Rect2f& face, const cv::Size& frame
+) -> cv::Rect2f
+{
+    cv::Size2f const size(face.width * FOLLOWED_FACE_SCALE, face.height * FOLLOWED_FACE_SCALE);
+    cv::Point2f const corner(
+        face.x + ((face.width - size.width) * 0.5F), face.y + ((face.height - size.height) * 0.5F)
+    );
+    auto const width = static_cast<float>(frame.width);
+    auto const height = static_cast<float>(frame.height);
+    return {corner.x * width, corner.y * height, size.width * width, size.height * height};
 }
 
 [[nodiscard]] auto isPresent(
@@ -136,6 +150,8 @@ auto BodyTrackingDetector::process(
     }
 
     region_ = observation->next;
+    auto const& nose = observation->image.at(ufeel::internal::body::NOSE);
+    head_ = {nose.x, nose.y};
     smooth(*observation, now);
     BodyTrackingResult result{
         .status = BodyTrackingStatus::Valid,
@@ -143,6 +159,13 @@ auto BodyTrackingDetector::process(
     };
     result.body.trackedSeconds = trackedSeconds_;
     return result;
+}
+
+void BodyTrackingDetector::follow(
+    const std::optional<cv::Rect2f>& face
+)
+{
+    followed_ = face;
 }
 
 auto BodyTrackingDetector::observe(
@@ -161,6 +184,21 @@ auto BodyTrackingDetector::observe(
 
     auto const bodies = models_->detectBodies(frame);
     checkedAt_ = now;
+    auto followedBody = bodies.end();
+    if (followed_)
+    {
+        auto const area = followedArea(*followed_, frame.size());
+        followedBody = std::ranges::find_if(
+            bodies, [&area](const ufeel::internal::BodyDetection& body) -> bool {
+                return area.contains((body.box.tl() + body.box.br()) * 0.5F);
+            }
+        );
+        if (region_ && followedBody != bodies.end() && !area.contains(head_))
+        {
+            region_.reset();
+            seenAt_.reset();
+        }
+    }
     if (region_ && (bodies.empty() || std::ranges::any_of(bodies, [this](const auto& body) -> bool {
                         return overlaps(regionOf(body), *region_);
                     })))
@@ -176,16 +214,19 @@ auto BodyTrackingDetector::observe(
         seenAt_.reset();
     }
 
-    auto const closest = std::ranges::max_element(
-        bodies, {}, [](const ufeel::internal::BodyDetection& body) -> float {
-            return regionOf(body).size;
-        }
-    );
-    if (closest == bodies.end())
+    auto const chosen =
+        followedBody != bodies.end()
+            ? followedBody
+            : std::ranges::max_element(
+                  bodies, {}, [](const ufeel::internal::BodyDetection& body) -> float {
+                      return regionOf(body).size;
+                  }
+              );
+    if (chosen == bodies.end())
     {
         return std::nullopt;
     }
-    auto observation = models_->landmarks(frame, regionOf(*closest));
+    auto observation = models_->landmarks(frame, regionOf(*chosen));
     return isPresent(observation) ? observation : std::nullopt;
 }
 
