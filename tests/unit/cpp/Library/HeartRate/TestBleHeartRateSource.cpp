@@ -19,20 +19,18 @@
 namespace
 {
 
-using namespace std::chrono_literals;
-
 constexpr const char* kStrap = "/org/bluez/hci0/dev_00_11_22_33_44_55";
 constexpr const char* kStrapMeasurement =
     "/org/bluez/hci0/dev_00_11_22_33_44_55/service000c/char000d";
 
 constexpr BleTimings kFastTimings{
-    .poll = 5ms,
-    .retryWait = 20ms,
-    .maxConnectWait = 80ms,
-    .silenceLimit = 300ms,
-    .resolveTime = 1s,
-    .resolvePoll = 10ms,
-    .callTimeout = 300ms,
+    .poll = std::chrono::milliseconds(5),
+    .retryWait = std::chrono::milliseconds(20),
+    .maxConnectWait = std::chrono::milliseconds(80),
+    .silenceLimit = std::chrono::milliseconds(300),
+    .resolveTime = std::chrono::seconds(1),
+    .resolvePoll = std::chrono::milliseconds(10),
+    .callTimeout = std::chrono::milliseconds(300),
 };
 
 class LogRecorder
@@ -141,7 +139,7 @@ protected:
     {
         return waitUntil([this, &source, bpm] -> bool {
             bluez_->sendValue(kStrapMeasurement, heartRateValue(bpm));
-            std::this_thread::sleep_for(10ms);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
             return source.read().bpm == bpm;
         });
     }
@@ -340,7 +338,7 @@ TEST_F(
     bluez_->addHeartRateDevice(kStrap, "Strap", true);
     bluez_->addMeasurement("/org/bluez/hci0/dev_FF/service000c/char000d");
     BleTimings timings = kFastTimings;
-    timings.resolveTime = 30ms;
+    timings.resolveTime = std::chrono::milliseconds(30);
 
     const BleHeartRateSource source(timings);
 
