@@ -3,6 +3,7 @@
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "HandTracking/HandTrackingResult.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/SpeechTypes.hpp"
@@ -272,6 +273,37 @@ public:
     [[nodiscard]] auto getHeartRateVariability() const -> std::optional<double> override
     {
         return processor_.getHeartRateVariability();
+    }
+
+    auto updateHandTracking() -> DataProcessorStatus override
+    {
+        return processor_.updateHandTracking();
+    }
+
+    auto updateHandTrackingFromFrame(
+        const cv::Mat& frame
+    ) -> DataProcessorStatus override
+    {
+        return processor_.updateHandTrackingFromFrame(frame);
+    }
+
+    [[nodiscard]] auto getHandTracking() const -> HandTrackingResult override
+    {
+        return processor_.getHandTracking();
+    }
+
+    auto setHandTrackingMaxHands(
+        int count
+    ) -> DataProcessorStatus override
+    {
+        return processor_.setHandTrackingMaxHands(count);
+    }
+
+    auto setHandTrackingPointerArea(
+        const HandPointerArea& area
+    ) -> DataProcessorStatus override
+    {
+        return processor_.setHandTrackingPointerArea(area);
     }
 
     void beginEyeTrackingCalibration() override

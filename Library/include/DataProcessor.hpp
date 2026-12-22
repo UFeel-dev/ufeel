@@ -5,6 +5,7 @@
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "HandTracking/HandTrackingResult.hpp"
 #include "HeartRate/HeartRateDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
@@ -24,13 +25,15 @@
 #include <vector>
 
 #if !defined(UFEEL_ENABLE_EMOTIONS) || !defined(UFEEL_ENABLE_EYE_TRACKING) ||                      \
-    !defined(UFEEL_ENABLE_SPEECH_TO_TEXT) || !defined(UFEEL_ENABLE_HEART_RATE)
+    !defined(UFEEL_ENABLE_SPEECH_TO_TEXT) || !defined(UFEEL_ENABLE_HEART_RATE) ||                  \
+    !defined(UFEEL_ENABLE_HAND_TRACKING)
 #error "Link ufeel_detection_library or ufeel_feature_flags to get the UFEEL_ENABLE_* definitions"
 #endif
 
 class EmotionDetector;
 class SpeechToTextDetector;
 class HeartRateSensorDetector;
+class HandTrackingDetector;
 
 enum DetectionType : std::uint8_t // NOLINT(cppcoreguidelines-use-enum-class): unscoped bit flags
                                   // are part of the existing public API.
@@ -40,6 +43,7 @@ enum DetectionType : std::uint8_t // NOLINT(cppcoreguidelines-use-enum-class): u
     EyeTracking = 1U << 1U,
     Speech = 1U << 2U,
     HeartRate = 1U << 3U,
+    HandTracking = 1U << 4U,
 };
 
 enum class DataProcessorStatus : std::uint8_t
@@ -151,6 +155,12 @@ public:
     auto setHeartRatePairingCode(const std::string& code) -> DataProcessorStatus;
     [[nodiscard]] auto getHeartRateVariability() const -> std::optional<double>;
 
+    auto updateHandTracking() -> DataProcessorStatus;
+    auto updateHandTrackingFromFrame(const cv::Mat& frame) -> DataProcessorStatus;
+    [[nodiscard]] auto getHandTracking() const -> const HandTrackingResult&;
+    auto setHandTrackingMaxHands(int count) -> DataProcessorStatus;
+    auto setHandTrackingPointerArea(const HandPointerArea& area) -> DataProcessorStatus;
+
     void beginEyeTrackingCalibration();
     [[nodiscard]] auto setEyeTrackingCalibrationTarget(float x, float y) -> bool;
     [[nodiscard]] auto finishEyeTrackingCalibration() -> bool;
@@ -201,6 +211,7 @@ private:
     std::vector<Microphone> microphones_;
     bool microphonesChanged_ = false;
     HeartRateResult heartRate_{};
+    HandTrackingResult handTracking_;
     bool speechToTextEnabled_ = false;
     std::uint32_t supportedDetections_;
     bool externalFrames_ = false;
@@ -216,6 +227,9 @@ private:
 #endif
 #if UFEEL_ENABLE_HEART_RATE
     std::unique_ptr<HeartRateSensorDetector> heartRateSensorDetector_;
+#endif
+#if UFEEL_ENABLE_HAND_TRACKING
+    std::unique_ptr<HandTrackingDetector> handTrackingDetector_;
 #endif
 };
 

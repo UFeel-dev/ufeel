@@ -63,6 +63,7 @@ typedef enum
     UFEEL_STATUS_EMOTION_CALIBRATION_FAILED = 13,
     UFEEL_STATUS_EMOTION_PROFILE_FAILED = 14,
     UFEEL_STATUS_CAMERA_UNAVAILABLE = 15,
+    UFEEL_STATUS_NO_HAND_TRACKING = 16,
 } UFeelStatus;
 
 /** Feature flags for the detectionType parameters and ufeel_get_supported_features(). */
@@ -71,7 +72,8 @@ typedef enum
     UFEEL_DETECTION_EMOTIONS = 1 << 0,
     UFEEL_DETECTION_EYE_TRACKING = 1 << 1,
     UFEEL_DETECTION_SPEECH_TO_TEXT = 1 << 2,
-    UFEEL_DETECTION_HEART_RATE = 1 << 3
+    UFEEL_DETECTION_HEART_RATE = 1 << 3,
+    UFEEL_DETECTION_HAND_TRACKING = 1 << 4
 } UFeelDetectionType;
 
 typedef enum
@@ -381,6 +383,127 @@ typedef struct
     int32_t status;
     uint32_t bpm;
 } UFeelHeartRateResult;
+
+//? HANDS
+
+#define UFEEL_HAND_LANDMARK_COUNT 21
+#define UFEEL_HAND_FINGER_COUNT 5
+#define UFEEL_HAND_MAX_COUNT 2
+
+/** HAND_UNAVAILABLE means the frame was processed and holds no hand. */
+typedef enum
+{
+    UFEEL_HAND_TRACKING_STATUS_INTERNAL_ERROR = 0,
+    UFEEL_HAND_TRACKING_STATUS_INVALID_PROCESSOR = 1,
+    UFEEL_HAND_TRACKING_STATUS_UNSUPPORTED_FEATURE = 2,
+    UFEEL_HAND_TRACKING_STATUS_FRAME_UNAVAILABLE = 4,
+    UFEEL_HAND_TRACKING_STATUS_HAND_UNAVAILABLE = 5,
+    UFEEL_HAND_TRACKING_STATUS_VALID = 7
+} UFeelHandTrackingStatus;
+
+/** The player's own left or right hand. */
+typedef enum
+{
+    UFEEL_HANDEDNESS_LEFT = 0,
+    UFEEL_HANDEDNESS_RIGHT = 1
+} UFeelHandedness;
+
+/** Gestures of the MediaPipe gesture recognizer. A gesture replaces the previous one once it was
+ * seen for 0.1 s. */
+typedef enum
+{
+    UFEEL_HAND_GESTURE_NONE = 0,
+    UFEEL_HAND_GESTURE_FIST = 1,
+    UFEEL_HAND_GESTURE_OPEN_PALM = 2,
+    UFEEL_HAND_GESTURE_POINTING_UP = 3,
+    UFEEL_HAND_GESTURE_THUMB_DOWN = 4,
+    UFEEL_HAND_GESTURE_THUMB_UP = 5,
+    UFEEL_HAND_GESTURE_VICTORY = 6,
+    UFEEL_HAND_GESTURE_I_LOVE_YOU = 7
+} UFeelHandGesture;
+
+/** Direction of a quick hand move, as the player sees it: LEFT is toward the player's left. */
+typedef enum
+{
+    UFEEL_HAND_SWIPE_NONE = 0,
+    UFEEL_HAND_SWIPE_LEFT = 1,
+    UFEEL_HAND_SWIPE_RIGHT = 2,
+    UFEEL_HAND_SWIPE_UP = 3,
+    UFEEL_HAND_SWIPE_DOWN = 4
+} UFeelHandSwipe;
+
+/** Bit flags for extendedFingers. fingerCurl uses the same order, thumb first. */
+typedef enum
+{
+    UFEEL_FINGER_THUMB = 1 << 0,
+    UFEEL_FINGER_INDEX = 1 << 1,
+    UFEEL_FINGER_MIDDLE = 1 << 2,
+    UFEEL_FINGER_RING = 1 << 3,
+    UFEEL_FINGER_PINKY = 1 << 4
+} UFeelFinger;
+
+/** Bit flags telling how the player should move the hand to keep it tracked. The edges are those
+ * of the mirrored camera view: LEFT_EDGE is the player's left. */
+typedef enum
+{
+    UFEEL_HAND_FEEDBACK_NONE = 0,
+    UFEEL_HAND_FEEDBACK_TOO_CLOSE = 1 << 0,
+    UFEEL_HAND_FEEDBACK_TOO_FAR = 1 << 1,
+    UFEEL_HAND_FEEDBACK_LEFT_EDGE = 1 << 2,
+    UFEEL_HAND_FEEDBACK_RIGHT_EDGE = 1 << 3,
+    UFEEL_HAND_FEEDBACK_TOP_EDGE = 1 << 4,
+    UFEEL_HAND_FEEDBACK_BOTTOM_EDGE = 1 << 5
+} UFeelHandFeedback;
+
+typedef struct
+{
+    float x;
+    float y;
+    float z;
+} UFeelPoint3;
+
+/** One tracked hand. id stays the same while the hand is tracked, and through gaps under 0.4 s.
+ * landmarks are the 21 MediaPipe hand points (wrist first) normalized to the frame as the camera
+ * sees it, z on the scale of x and negative toward the camera. worldLandmarks are in metres around
+ * the hand centre. pointerX and pointerY (0..1) place the palm centre on the screen, mirrored so
+ * that it follows the hand, from the area set with ufeel_set_hand_tracking_pointer_area().
+ * velocityX and velocityY are in pointer units per second. fingerCurl is 0 for a straight finger,
+ * 1 for a fully bent one. pinchStrength goes from 0 (thumb and index apart) to 1 (touching), and
+ * isPinching follows it with hysteresis. pinchCount and swipeCount grow by one on each pinch and
+ * swipe, so a caller that reads less often than frames arrive misses none. */
+typedef struct
+{
+    int32_t id;
+    int32_t handedness;
+    float handednessScore;
+    float presence;
+    UFeelRect box;
+    UFeelPoint3 landmarks[UFEEL_HAND_LANDMARK_COUNT];
+    UFeelPoint3 worldLandmarks[UFEEL_HAND_LANDMARK_COUNT];
+    float pointerX;
+    float pointerY;
+    float velocityX;
+    float velocityY;
+    int32_t gesture;
+    float gestureScore;
+    int32_t extendedFingers;
+    float fingerCurl[UFEEL_HAND_FINGER_COUNT];
+    float pinchStrength;
+    int32_t isPinching;
+    uint32_t pinchCount;
+    int32_t lastSwipe;
+    uint32_t swipeCount;
+    int32_t feedback;
+    float trackedSeconds;
+} UFeelHand;
+
+/** status is a UFeelHandTrackingStatus value. hands holds count hands, oldest first. */
+typedef struct
+{
+    int32_t status;
+    int32_t count;
+    UFeelHand hands[UFEEL_HAND_MAX_COUNT];
+} UFeelHandTrackingResult;
 
 /** Returns the library version, "MAJOR.MINOR.PATCH" with an optional "-PRERELEASE" suffix. The
  * string is static. */
@@ -705,6 +828,32 @@ UFEEL_API UFeelHeartRateResult* ufeel_create_heart_rate_result(void);
 
 /** Releases heart-rate result returned by ufeel_get_heart_rate_result(). Accepts NULL. */
 UFEEL_API void ufeel_free_heart_rate_result(UFeelHeartRateResult* heartrate);
+
+/** Updates hand tracking from the next camera frame. Returns UFEEL_STATUS_NO_HAND_TRACKING when
+ * the frame holds no hand. */
+UFEEL_API int32_t ufeel_update_hand_tracking(UFeelProcessor* processor);
+
+/** Updates hand tracking synchronously from frame. Returns a UFeelStatus code. */
+UFEEL_API int32_t
+ufeel_update_hand_tracking_from_frame(UFeelProcessor* processor, const UFeelFrame* frame);
+
+/** Copies the latest hands into result. Returns UFEEL_STATUS_NO_HAND_TRACKING without a hand. */
+UFEEL_API int32_t
+ufeel_get_hand_tracking_result(UFeelProcessor* processor, UFeelHandTrackingResult* result);
+
+/** Tracks at most count hands, 1 or 2 (the default). */
+UFEEL_API int32_t ufeel_set_hand_tracking_max_hands(UFeelProcessor* processor, int32_t count);
+
+/** Sets the part of the mirrored camera view, normalized with the origin at the top-left corner,
+ * that covers the whole screen for the pointer. The default leaves a margin so that the arm can
+ * rest: x 0.15, y 0.1, width 0.7, height 0.6. The area must lie inside 0..1. */
+UFEEL_API int32_t ufeel_set_hand_tracking_pointer_area(UFeelProcessor* processor, UFeelRect area);
+
+/** Create hand tracking results. */
+UFEEL_API UFeelHandTrackingResult* ufeel_create_hand_tracking_result(void);
+
+/** Releases a hand tracking result. Accepts NULL. */
+UFEEL_API void ufeel_free_hand_tracking_result(UFeelHandTrackingResult* result);
 
 #ifdef __cplusplus
 }

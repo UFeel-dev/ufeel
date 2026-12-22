@@ -3,6 +3,7 @@
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "HandTracking/HandTrackingResult.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "Library/HeartRate/TestSupport/HeartRateSourceFake.hpp"
@@ -16,6 +17,7 @@
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
+#include "opencv2/imgcodecs.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -28,6 +30,9 @@
 #include <utility>
 #include <vector>
 
+#ifndef RESOURCES_DIR_PATH
+#define RESOURCES_DIR_PATH ""
+#endif // RESOURCES_DIR_PATH
 #ifndef DATA_PROCESSOR_MODEL_DIR_PATH
 #define DATA_PROCESSOR_MODEL_DIR_PATH ""
 #endif // DATA_PROCESSOR_MODEL_DIR_PATH
@@ -82,7 +87,9 @@ TEST(
     DataProcessorTest, SupportsEveryFeatureWhenAllAreBuilt
 )
 {
-    EXPECT_TRUE(DataProcessor::isBuiltIn(Emotions | EyeTracking | Speech | HeartRate));
+    EXPECT_TRUE(
+        DataProcessor::isBuiltIn(Emotions | EyeTracking | Speech | HeartRate | HandTracking)
+    );
 }
 
 TEST(
@@ -106,6 +113,9 @@ TEST(
 #endif
 #if !UFEEL_ENABLE_HEART_RATE
     EXPECT_EQ(processor.update(HeartRate), DataProcessorStatus::UnsupportedFeature);
+#endif
+#if !UFEEL_ENABLE_HAND_TRACKING
+    EXPECT_EQ(processor.update(HandTracking), DataProcessorStatus::UnsupportedFeature);
 #endif
 }
 
@@ -137,6 +147,8 @@ TEST(
     EXPECT_EQ(processor.getEyeTracking().status, EyeTrackingStatus::FrameUnavailable);
     EXPECT_EQ(processor.updateEmotions(), DataProcessorStatus::CameraUnavailable);
     EXPECT_EQ(processor.updateEyeTracking(), DataProcessorStatus::CameraUnavailable);
+    EXPECT_EQ(processor.updateHandTracking(), DataProcessorStatus::CameraUnavailable);
+    EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::FrameUnavailable);
 }
 
 TEST(
@@ -217,6 +229,44 @@ TEST(
     EXPECT_EQ(processor.updateFromFrame(HeartRate, cv::Mat{}), DataProcessorStatus::Ok);
     EXPECT_EQ(processor.getHeartRate().status, kHeartRate.status);
     EXPECT_EQ(processor.getHeartRate().bpm, kHeartRate.bpm);
+}
+
+TEST(
+    DataProcessorTest, TracksHands
+)
+{
+    auto processor = createProcessor();
+    const cv::Mat hand = cv::imread(RESOURCES_DIR_PATH "/hand.jpg");
+    const cv::Mat blank(480, 640, CV_8UC3, cv::Scalar(0, 0, 0));
+    ASSERT_FALSE(hand.empty());
+
+    EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::HandUnavailable);
+    EXPECT_EQ(processor.updateFromFrame(HandTracking, hand), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::Valid);
+    EXPECT_EQ(processor.getHandTracking().hands.size(), 1U);
+
+    EXPECT_EQ(processor.updateHandTrackingFromFrame(blank), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::HandUnavailable);
+    EXPECT_EQ(processor.updateHandTrackingFromFrame(cv::Mat{}), DataProcessorStatus::InvalidFrame);
+    EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::FrameUnavailable);
+}
+
+TEST(
+    DataProcessorTest, ValidatesHandTrackingSettings
+)
+{
+    auto processor = createProcessor();
+
+    EXPECT_EQ(processor.setHandTrackingMaxHands(1), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.setHandTrackingMaxHands(3), DataProcessorStatus::InvalidArgument);
+    EXPECT_EQ(
+        processor.setHandTrackingPointerArea({.x = 0.0F, .y = 0.0F, .width = 1.0F, .height = 1.0F}),
+        DataProcessorStatus::Ok
+    );
+    EXPECT_EQ(
+        processor.setHandTrackingPointerArea({.x = 0.5F, .y = 0.5F, .width = 1.0F, .height = 1.0F}),
+        DataProcessorStatus::InvalidArgument
+    );
 }
 
 TEST(

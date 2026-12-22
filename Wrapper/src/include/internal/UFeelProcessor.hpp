@@ -6,6 +6,7 @@
 #include "ErrorHandling.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "HandTracking/HandTrackingResult.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "SpeechToText/AudioSource.hpp"
 #include "SpeechToText/SpeechTypes.hpp"
@@ -84,6 +85,12 @@ public:
     [[nodiscard]] virtual auto getHeartRate() const -> HeartRateResult = 0;
     virtual auto setHeartRatePairingCode(const std::string& code) -> DataProcessorStatus = 0;
     [[nodiscard]] virtual auto getHeartRateVariability() const -> std::optional<double> = 0;
+
+    virtual auto updateHandTracking() -> DataProcessorStatus = 0;
+    virtual auto updateHandTrackingFromFrame(const cv::Mat& frame) -> DataProcessorStatus = 0;
+    [[nodiscard]] virtual auto getHandTracking() const -> HandTrackingResult = 0;
+    virtual auto setHandTrackingMaxHands(int count) -> DataProcessorStatus = 0;
+    virtual auto setHandTrackingPointerArea(const HandPointerArea& area) -> DataProcessorStatus = 0;
 
     virtual void beginEyeTrackingCalibration() = 0;
     [[nodiscard]] virtual auto setEyeTrackingCalibrationTarget(float x, float y) -> bool = 0;

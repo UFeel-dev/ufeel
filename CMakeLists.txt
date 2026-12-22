@@ -29,6 +29,7 @@ option(UFEEL_ENABLE_EMOTIONS "Build emotion detection support" ON)
 option(UFEEL_ENABLE_EYE_TRACKING "Build eye tracking support" ON)
 option(UFEEL_ENABLE_SPEECH_TO_TEXT "Build speech-to-text support" ON)
 option(UFEEL_ENABLE_HEART_RATE "Build heart-rate support" ON)
+option(UFEEL_ENABLE_HAND_TRACKING "Build hand tracking support" ON)
 option(UFEEL_SPLIT_DEBUG_INFO "Build the wrapper debug info and package it in .debug/" ON)
 option(UFEEL_ENABLE_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
@@ -153,12 +154,23 @@ set(TFLITE_STATIC_LIBRARIES
     "${TFLITE_LIBRARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}tensorflow-lite${CMAKE_STATIC_LIBRARY_SUFFIX}"
     ${TFLITE_DEPENDENCY_LIBRARIES}
 )
-if(WIN32)
-    set(EYE_TRACKING_LINK_LIBRARIES ufeel_feature_eye_tracking ${TFLITE_STATIC_LIBRARIES})
-else()
-    set(EYE_TRACKING_LINK_LIBRARIES
-        "$<LINK_GROUP:RESCAN,ufeel_feature_eye_tracking,${TFLITE_STATIC_LIBRARIES}>"
-    )
+set(TFLITE_FEATURE_TARGETS)
+if(UFEEL_ENABLE_EYE_TRACKING)
+    list(APPEND TFLITE_FEATURE_TARGETS ufeel_feature_eye_tracking)
+endif()
+if(UFEEL_ENABLE_HAND_TRACKING)
+    list(APPEND TFLITE_FEATURE_TARGETS ufeel_feature_hand_tracking)
+endif()
+set(TFLITE_LINK_LIBRARIES)
+if(TFLITE_FEATURE_TARGETS)
+    list(APPEND TFLITE_FEATURE_TARGETS ufeel_tflite_model)
+    if(WIN32)
+        set(TFLITE_LINK_LIBRARIES ${TFLITE_FEATURE_TARGETS} ${TFLITE_STATIC_LIBRARIES})
+    else()
+        set(TFLITE_LINK_LIBRARIES
+            "$<LINK_GROUP:RESCAN,${TFLITE_FEATURE_TARGETS},${TFLITE_STATIC_LIBRARIES}>"
+        )
+    endif()
 endif()
 
 if(WIN32)
@@ -199,13 +211,16 @@ if(UFEEL_ENABLE_EMOTIONS)
     )
 endif()
 
+if(UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING)
+    add_library(ufeel_tflite_model STATIC ${LIBRARY_DIR}/src/Inference/ModelLoader.cpp)
+endif()
+
 if(UFEEL_ENABLE_EYE_TRACKING)
     add_library(ufeel_feature_eye_tracking STATIC
         ${LIBRARY_DIR}/src/EyeTracking/IrisDetection/DetectionPostProcess.cpp
         ${LIBRARY_DIR}/src/EyeTracking/IrisDetection/FaceDetection.cpp
         ${LIBRARY_DIR}/src/EyeTracking/IrisDetection/FaceLandmark.cpp
         ${LIBRARY_DIR}/src/EyeTracking/IrisDetection/IrisLandmark.cpp
-        ${LIBRARY_DIR}/src/Inference/ModelLoader.cpp
         ${LIBRARY_DIR}/src/EyeTracking/EyeBlinkTracker.cpp
         ${LIBRARY_DIR}/src/EyeTracking/EyeGazeDirection.cpp
         ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingCalibrationModel.cpp
@@ -213,6 +228,19 @@ if(UFEEL_ENABLE_EYE_TRACKING)
         ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingDriftCorrection.cpp
         ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingFilter.cpp
         ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingGeometry.cpp
+    )
+endif()
+
+if(UFEEL_ENABLE_HAND_TRACKING)
+    add_library(ufeel_feature_hand_tracking STATIC
+        ${LIBRARY_DIR}/src/HandTracking/HandFingers.cpp
+        ${LIBRARY_DIR}/src/HandTracking/HandGestureModel.cpp
+        ${LIBRARY_DIR}/src/HandTracking/HandInteraction.cpp
+        ${LIBRARY_DIR}/src/HandTracking/HandLandmarkModel.cpp
+        ${LIBRARY_DIR}/src/HandTracking/HandRegion.cpp
+        ${LIBRARY_DIR}/src/HandTracking/HandSmoother.cpp
+        ${LIBRARY_DIR}/src/HandTracking/HandTrackingDetector.cpp
+        ${LIBRARY_DIR}/src/HandTracking/PalmDetectionModel.cpp
     )
 endif()
 
@@ -245,7 +273,7 @@ add_library(ufeel_detection_library STATIC
     ${LIBRARY_DIR}/src/Utils/CameraReader.cpp
 )
 
-if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING)
+if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING)
     target_sources(ufeel_detection_library PRIVATE ${LIBRARY_DIR}/src/Utils/VideoFileReader.cpp)
 endif()
 
@@ -261,6 +289,12 @@ if(UFEEL_ENABLE_SPEECH_TO_TEXT)
 endif()
 if(UFEEL_ENABLE_HEART_RATE)
     list(APPEND UFEEL_FEATURE_TARGETS ufeel_feature_heart_rate)
+endif()
+if(UFEEL_ENABLE_HAND_TRACKING)
+    list(APPEND UFEEL_FEATURE_TARGETS ufeel_feature_hand_tracking)
+endif()
+if(TARGET ufeel_tflite_model)
+    list(APPEND UFEEL_FEATURE_TARGETS ufeel_tflite_model)
 endif()
 
 foreach(FEATURE_TARGET IN LISTS UFEEL_FEATURE_TARGETS)
@@ -301,6 +335,7 @@ target_link_libraries(ufeel_detection_library
         $<$<BOOL:${UFEEL_ENABLE_EYE_TRACKING}>:ufeel_feature_eye_tracking>
         $<$<BOOL:${UFEEL_ENABLE_SPEECH_TO_TEXT}>:ufeel_feature_speech_to_text>
         $<$<BOOL:${UFEEL_ENABLE_HEART_RATE}>:ufeel_feature_heart_rate>
+        $<$<BOOL:${UFEEL_ENABLE_HAND_TRACKING}>:ufeel_feature_hand_tracking>
 )
 
 if(WIN32)
@@ -315,6 +350,7 @@ target_compile_definitions(ufeel_feature_flags
         UFEEL_ENABLE_EYE_TRACKING=$<BOOL:${UFEEL_ENABLE_EYE_TRACKING}>
         UFEEL_ENABLE_SPEECH_TO_TEXT=$<BOOL:${UFEEL_ENABLE_SPEECH_TO_TEXT}>
         UFEEL_ENABLE_HEART_RATE=$<BOOL:${UFEEL_ENABLE_HEART_RATE}>
+        UFEEL_ENABLE_HAND_TRACKING=$<BOOL:${UFEEL_ENABLE_HAND_TRACKING}>
 )
 
 target_link_libraries(ufeel_detection_library PUBLIC ufeel_feature_flags)
@@ -326,8 +362,16 @@ if(UFEEL_ENABLE_EMOTIONS)
     )
 endif()
 
+if(TARGET ufeel_tflite_model)
+    target_link_libraries(ufeel_tflite_model PUBLIC ${OPENCV_CORE_LIBRARIES})
+endif()
+
 if(UFEEL_ENABLE_EYE_TRACKING)
-    target_link_libraries(ufeel_feature_eye_tracking PUBLIC ${OPENCV_LIBRARIES})
+    target_link_libraries(ufeel_feature_eye_tracking PUBLIC ${OPENCV_LIBRARIES} ufeel_tflite_model)
+endif()
+
+if(UFEEL_ENABLE_HAND_TRACKING)
+    target_link_libraries(ufeel_feature_hand_tracking PUBLIC ${OPENCV_CORE_LIBRARIES} ufeel_tflite_model)
 endif()
 
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
@@ -443,6 +487,9 @@ endif()
 if(UFEEL_ENABLE_EYE_TRACKING)
     install(DIRECTORY "${MODELS_DIR}/EyeTracking/" DESTINATION models/EyeTracking)
 endif()
+if(UFEEL_ENABLE_HAND_TRACKING)
+    install(DIRECTORY "${MODELS_DIR}/HandTracking/" DESTINATION models/HandTracking)
+endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     if(UFEEL_SPEECH_LANGUAGES STREQUAL "all")
         install(DIRECTORY "${MODELS_DIR}/SpeechToText/" DESTINATION models/SpeechToText)
@@ -463,7 +510,7 @@ install(DIRECTORY "${OPENCV_DIR}/share/licenses/opencv4/" DESTINATION licenses/o
 if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_HEART_RATE)
     install(DIRECTORY "${JSON_DIR}/share/licenses/" DESTINATION licenses)
 endif()
-if(UFEEL_ENABLE_EYE_TRACKING)
+if(UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING)
     install(DIRECTORY "${TFLITE_DIR}/share/tensorflowlite/licenses/" DESTINATION licenses)
 endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)

@@ -10,10 +10,11 @@ add_executable(
 )
 
 if(UFEEL_ENABLE_EMOTIONS AND UFEEL_ENABLE_EYE_TRACKING AND
-   UFEEL_ENABLE_SPEECH_TO_TEXT AND UFEEL_ENABLE_HEART_RATE)
+   UFEEL_ENABLE_SPEECH_TO_TEXT AND UFEEL_ENABLE_HEART_RATE AND UFEEL_ENABLE_HAND_TRACKING)
     target_sources(run_wrapper_unit_tests PRIVATE
         src/TestEmotions.cpp
         src/TestEyeTracking.cpp
+        src/TestHandTracking.cpp
         src/TestHeartRate.cpp
         src/TestSpeechToText.cpp
     )

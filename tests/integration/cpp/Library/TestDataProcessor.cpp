@@ -421,7 +421,7 @@ TEST(
 {
     auto processor = createProcessorWithoutSpeech(frameSequence({}));
 
-    EXPECT_EQ(processor.supportedDetections(), Emotions | EyeTracking | HeartRate);
+    EXPECT_EQ(processor.supportedDetections(), Emotions | EyeTracking | HeartRate | HandTracking);
     EXPECT_EQ(
         processor.setSpeechVocabulary({"turn on the light"}),
         DataProcessorStatus::UnsupportedFeature

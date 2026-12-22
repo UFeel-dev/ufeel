@@ -6,6 +6,7 @@
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "HandTracking/HandTrackingResult.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "SpeechToText/AudioSource.hpp"
@@ -39,6 +40,7 @@ public:
     DataProcessorStatus eyeTrackingStatus = DataProcessorStatus::Ok;
     DataProcessorStatus speechStatus = DataProcessorStatus::Ok;
     DataProcessorStatus heartRateStatus = DataProcessorStatus::Ok;
+    DataProcessorStatus handTrackingStatus = DataProcessorStatus::Ok;
 
     cv::Mat frame;
     EmotionResult emotions{.status = EmotionStatus::Valid, .emotions = {{"joy", 0.75F}}};
@@ -62,6 +64,9 @@ public:
     std::string selectedMicrophone = "none";
     bool microphonesChanged = false;
     HeartRateResult heartRate{.bpm = 73, .status = HeartRateStatus::Valid};
+    HandTrackingResult handTracking{.status = HandTrackingStatus::Valid, .hands = {Hand{.id = 1}}};
+    int handTrackingMaxHands = static_cast<int>(HAND_MAX_COUNT);
+    HandPointerArea handTrackingPointerArea;
     std::string pairingCode;
     std::optional<double> variability;
     std::vector<CameraInfo> cameraList{
@@ -138,6 +143,7 @@ public:
     bool throwOnEyeTracking = false;
     bool throwOnSpeech = false;
     bool throwOnHeartRate = false;
+    bool throwOnHandTracking = false;
     std::vector<std::string> speechVocabulary;
     DataProcessorStatus speechVocabularyStatus = DataProcessorStatus::Ok;
     std::chrono::milliseconds speechClearDelay{-1};
@@ -166,7 +172,7 @@ public:
 
     [[nodiscard]] auto supportedDetections() const -> std::uint32_t override
     {
-        constexpr std::uint32_t all = Emotions | EyeTracking | Speech | HeartRate;
+        constexpr std::uint32_t all = Emotions | EyeTracking | Speech | HeartRate | HandTracking;
         return all & ~unsupportedFeatures;
     }
 
@@ -444,6 +450,49 @@ public:
         throwIfEnabled(throwOnHeartRate);
         pairingCode = code;
         return heartRateStatus;
+    }
+
+    auto updateHandTracking() -> DataProcessorStatus override
+    {
+        throwIfEnabled(throwOnHandTracking);
+        return handTrackingStatus;
+    }
+
+    auto updateHandTrackingFromFrame(
+        const cv::Mat& inputFrame
+    ) -> DataProcessorStatus override
+    {
+        static_cast<void>(inputFrame);
+        throwIfEnabled(throwOnHandTracking);
+        return handTrackingStatus;
+    }
+
+    [[nodiscard]] auto getHandTracking() const -> HandTrackingResult override
+    {
+        throwIfEnabled(throwOnHandTracking);
+        return handTracking;
+    }
+
+    auto setHandTrackingMaxHands(
+        int count
+    ) -> DataProcessorStatus override
+    {
+        throwIfEnabled(throwOnHandTracking);
+        if (count < 1 || std::cmp_greater(count, HAND_MAX_COUNT))
+        {
+            return DataProcessorStatus::InvalidArgument;
+        }
+        handTrackingMaxHands = count;
+        return handTrackingStatus;
+    }
+
+    auto setHandTrackingPointerArea(
+        const HandPointerArea& area
+    ) -> DataProcessorStatus override
+    {
+        throwIfEnabled(throwOnHandTracking);
+        handTrackingPointerArea = area;
+        return handTrackingStatus;
     }
 
     void beginEyeTrackingCalibration() override
