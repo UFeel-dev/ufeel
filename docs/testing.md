@@ -34,14 +34,14 @@ Every other test must pass without devices or network. On Linux, the library, in
 ## Rules
 
 - Unit tests mirror the source tree: `Library/src/X/Y.cpp` is tested in `tests/unit/cpp/Library/X/TestY.cpp`, `Wrapper/src/X.cpp` in `tests/unit/cpp/Wrapper/src/TestX.cpp`, and `Adapters/cpp/UFeel/src/X/Y.cpp` in `tests/unit/cpp/Adapters/cpp/X/TestY.cpp`. C++ adapter tests inject [ProcessorBackendFake](../tests/unit/cpp/include/Wrapper/support/ProcessorBackendFake.hpp) with `ufeel::Processor::adopt`.
-- Integration and e2e C++ tests only build when all four features are enabled.
+- Integration and e2e C++ tests only build when all five features are enabled.
 - Assert on the known answer of a fixture instead of skipping: a face, a blank frame, a grayscale frame, a small face, a spoken sentence, silence.
 - Test resources and their licenses: [tests/resources/README.md](../tests/resources/README.md).
 - Add a regression test (usually unit or integration) for every bug the suite missed.
 
 ## Manual testing
 
-`./build.sh test-harness` builds an interactive Avalonia app ([UFeel.TestHarness](../tests/test-harnesses/csharp/UFeel.TestHarness)) on top of the [C# adapter](../Adapters/csharp/UFeel.Core/README.md) to try every feature live. `--adapter cpp` builds its raylib version ([test-harnesses/cpp](../tests/test-harnesses/cpp)) on the [C++ adapter](../Adapters/cpp/UFeel/README.md). Both show the camera image next to five tabs:
+`./build.sh test-harness` builds an interactive Avalonia app ([UFeel.TestHarness](../tests/test-harnesses/csharp/UFeel.TestHarness)) on top of the [C# adapter](../Adapters/csharp/UFeel.Core/README.md) to try every feature live. `--adapter cpp` builds its raylib version ([test-harnesses/cpp](../tests/test-harnesses/cpp)) on the [C++ adapter](../Adapters/cpp/UFeel/README.md). Both show the camera image next to six tabs:
 
 | Tab (key) | Contents |
 | --- | --- |
@@ -50,5 +50,6 @@ Every other test must pass without devices or network. On Linux, the library, in
 | Eye tracking (`3`) | Gaze, calibration, drift reset, head weight |
 | Speech (`4`) | Transcript, vocabulary (phrases the model cannot recognize are listed) |
 | Heart rate (`5`) | BPM, variability, watch pairing code |
+| Hand tracking (`6`) | Skeleton, pointer, pinch, swipes, gesture, placement feedback |
 
 `D` corrects the eye-tracking drift toward the mouse pointer and `Esc` cancels a calibration. The bottom bar shows the library version, the built-in features and the processing time of each feature. `--video PATH` plays an MJPEG `.avi` or an image sequence (`frame_%03d.png`) instead of the camera. For heart rate without hardware, use [Tools/](../Tools/TOOLS.md).
