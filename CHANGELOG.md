@@ -7,7 +7,8 @@
 ### Added
 
 - **Hand tracking**: up to two hands tracked from the camera, each with its 21 landmarks, handedness, a screen pointer, finger curl, pinch, swipes, the 7 MediaPipe gestures and feedback telling the player where to move the hand (see [Hand tracking](docs/hand-tracking.md)). `ufeel_update_hand_tracking()` and `ufeel_get_hand_tracking_result()` read it, `ufeel_set_hand_tracking_max_hands()` and `ufeel_set_hand_tracking_pointer_area()` configure it. `UFEEL_ENABLE_HAND_TRACKING` leaves it out of the build.
-- **Adapters**: `DetectionType.HandTracking` / `DetectionType::HandTracking`, with `HandTracking` / `handTracking` and its timing in the session snapshot. `UFeelProcessor` and `ufeel::Processor` read and configure it.
+- **Body tracking**: the 33 landmarks of one player, the direction and bend of each arm, the position and lean of the shoulders, and feedback telling the player where to stand (see [Body tracking](docs/body-tracking.md)). `ufeel_update_body_tracking()` and `ufeel_get_body_tracking_result()` read it. `UFEEL_ENABLE_BODY_TRACKING` leaves it out of the build.
+- **Adapters**: hand and body tracking as detection types, with their results and timings in the session snapshot. `UFeelProcessor` and `ufeel::Processor` read and configure them.
 
 ### Changed
 
@@ -15,7 +16,7 @@
 
 ### Internal
 
-- **Library**: `ModelLoader` moved to `Library/include/Inference`, shared by eye and hand tracking.
+- **Library**: `Library/include/Inference` holds the model loader, detection decoding, crop and smoothing code shared by eye, hand and body tracking.
 
 ## [2.3.0]
 
