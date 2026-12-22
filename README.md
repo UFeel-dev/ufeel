@@ -30,6 +30,7 @@ It does not:
 - Git
 - Clang >= 22.0, as the commands `clang-22` and `clang++-22`
 - CMake >= 3.24, Ninja >= 1.10, Meson >= 0.56, patchelf and pkg-config
+- NASM (optional, faster camera pictures)
 - ALSA and PulseAudio development libraries (`libasound2-dev`, `libpulse-dev`)
 - .NET SDK 10.0, for `./build.sh test-csharp` and the C# test harness
 - X11 and OpenGL development libraries, for the C++ test harness
