@@ -20,7 +20,7 @@ internal sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        tabs = [DevicesTab, EmotionsTab, EyeTrackingTab, SpeechTab, HeartRateTab, HandTrackingTab, BodyTrackingTab];
+        tabs = [DevicesTab, EmotionsTab, EyeTrackingTab, SpeechTab, HeartRateTab, HandTrackingTab, BodyTrackingTab, FaceRecognitionTab];
         Tabs.SelectionChanged += Tabs_OnSelectionChanged;
         Tabs.SelectedIndex = 0;
 
@@ -32,7 +32,7 @@ internal sealed partial class MainWindow : Window
         ShowIdleStatus(LoadProfiles(processor));
 
         FeatureDemand demand = FeatureDemand.CreateDefault();
-        demand.Pin(DetectionTypes.All & ~DetectionType.SpeechToText);
+        demand.Pin(DetectionTypes.All & ~(DetectionType.SpeechToText | DetectionType.FaceRecognition));
 
         frameBitmaps = new FrameBitmapBuffer(bitmap =>
         {
@@ -97,6 +97,7 @@ internal sealed partial class MainWindow : Window
                 (DetectionType.EyeTracking, "eye tracking"),
                 (DetectionType.HandTracking, "hand tracking"),
                 (DetectionType.BodyTracking, "body tracking"),
+                (DetectionType.FaceRecognition, "face recognition"),
                 (DetectionType.SpeechToText, "speech"),
                 (DetectionType.HeartRate, "heart rate"),
             }
@@ -129,8 +130,8 @@ internal sealed partial class MainWindow : Window
 
         int tab = e.Key switch
         {
-            >= Key.D1 and <= Key.D7 => e.Key - Key.D1,
-            >= Key.NumPad1 and <= Key.NumPad7 => e.Key - Key.NumPad1,
+            >= Key.D1 and <= Key.D8 => e.Key - Key.D1,
+            >= Key.NumPad1 and <= Key.NumPad8 => e.Key - Key.NumPad1,
             _ => -1,
         };
 

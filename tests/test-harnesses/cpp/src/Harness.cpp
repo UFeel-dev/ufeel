@@ -48,7 +48,7 @@ constexpr float markerRadius = 12.0F;
 constexpr float cameraInset = 8.0F;
 
 constexpr std::size_t handTrackingTab = 5;
-constexpr std::array<std::string_view, 7> tabLabels{
+constexpr std::array<std::string_view, 8> tabLabels{
     "Devices",
     "Emotions",
     "Eye tracking",
@@ -56,10 +56,12 @@ constexpr std::array<std::string_view, 7> tabLabels{
     "Heart rate",
     "Hand tracking",
     "Body tracking",
+    "Face recognition",
 };
-constexpr std::array tabKeys{KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE, KEY_SIX, KEY_SEVEN};
+constexpr std::array tabKeys{
+    KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE, KEY_SIX, KEY_SEVEN, KEY_EIGHT};
 constexpr std::array tabKeypadKeys{
-    KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7};
+    KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7, KEY_KP_8};
 
 struct ProfileLoad
 {
@@ -176,7 +178,10 @@ void Harness::startSession()
         std::make_unique<ufeel::EmotionCalibration>(*session_, emotionOverlay_, &emotionProfiles_);
     snapshot_ = session_->latest();
 
-    session_->demand().pin(ufeel::allDetectionTypes & ~ufeel::DetectionType::SpeechToText);
+    session_->demand().pin(
+        ufeel::allDetectionTypes &
+        ~(ufeel::DetectionType::SpeechToText | ufeel::DetectionType::FaceRecognition)
+    );
     session_->start();
     if (videoPath_.empty())
     {
@@ -327,6 +332,7 @@ void Harness::pollPending()
     });
     poll(pendingHeadWeight_, []() -> void {});
     poll(pendingMaxHands_, []() -> void {});
+    poll(pendingPeople_, []() -> void {});
     poll(pendingDriftReset_, [this]() -> void {
         idleStatus_ = "Eye-tracking drift correction reset";
     });
@@ -428,11 +434,12 @@ auto Harness::calibrating() const -> bool
 
 auto Harness::libraryText() const -> std::string
 {
-    constexpr std::array<std::pair<ufeel::DetectionType, std::string_view>, 6> features{{
+    constexpr std::array<std::pair<ufeel::DetectionType, std::string_view>, 7> features{{
         {ufeel::DetectionType::Emotions, "emotions"},
         {ufeel::DetectionType::EyeTracking, "eye tracking"},
         {ufeel::DetectionType::HandTracking, "hand tracking"},
         {ufeel::DetectionType::BodyTracking, "body tracking"},
+        {ufeel::DetectionType::FaceRecognition, "face recognition"},
         {ufeel::DetectionType::SpeechToText, "speech"},
         {ufeel::DetectionType::HeartRate, "heart rate"},
     }};
@@ -455,6 +462,7 @@ auto Harness::timingsText() const -> std::string
            timing("eye tracking", snapshot_->eyeTrackingTiming) + " | " +
            timing("hand tracking", snapshot_->handTrackingTiming) + " | " +
            timing("body tracking", snapshot_->bodyTrackingTiming) + " | " +
+           timing("face recognition", snapshot_->faceRecognitionTiming) + " | " +
            timing("speech", snapshot_->speechToTextTiming) + " | " +
            timing("heart rate", snapshot_->heartRateTiming);
 }
@@ -544,8 +552,11 @@ void Harness::drawPanel(
     case 5:
         panelHeight_ = drawHandTrackingTab(position, bounds.width, interactive);
         break;
-    default:
+    case 6:
         panelHeight_ = drawBodyTrackingTab(position, bounds.width);
+        break;
+    default:
+        panelHeight_ = drawFaceRecognitionTab(position, bounds.width, interactive);
         break;
     }
 }

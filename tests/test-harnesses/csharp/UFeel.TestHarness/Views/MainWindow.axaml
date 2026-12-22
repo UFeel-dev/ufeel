@@ -102,6 +102,7 @@
                 <TabStripItem Content="Heart rate" />
                 <TabStripItem Content="Hand tracking" />
                 <TabStripItem Content="Body tracking" />
+                <TabStripItem Content="Face recognition" />
             </TabStrip>
 
             <Grid Grid.Row="1" ColumnDefinitions="*,400" ColumnSpacing="16">
@@ -510,6 +511,37 @@
                                     x:Name="BodyTrackingText"
                                     Classes="data"
                                     Text="Waiting for data..." />
+                            </StackPanel>
+                        </Border>
+                    </ScrollViewer>
+
+                    <ScrollViewer x:Name="FaceRecognitionTab" IsVisible="False" VerticalScrollBarVisibility="Auto">
+                        <Border Classes="card">
+                            <StackPanel Spacing="10">
+                                <TextBlock Classes="title" Text="Face recognition" />
+                                <TextBlock
+                                    x:Name="FaceRecognitionText"
+                                    Classes="data"
+                                    Text="Off" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button
+                                        x:Name="RecognizeFacesButton"
+                                        Content="Start"
+                                        Click="RecognizeFacesButton_OnClick" />
+                                    <Button
+                                        x:Name="RememberFaceButton"
+                                        Content="Remember this face"
+                                        IsEnabled="False"
+                                        Click="RememberFaceButton_OnClick" />
+                                    <Button
+                                        x:Name="ForgetEveryoneButton"
+                                        Content="Forget everyone"
+                                        Click="ForgetEveryoneButton_OnClick" />
+                                </StackPanel>
+                                <TextBlock
+                                    Classes="muted"
+                                    TextWrapping="Wrap"
+                                    Text="Faces are kept until the harness closes, never saved." />
                             </StackPanel>
                         </Border>
                     </ScrollViewer>
