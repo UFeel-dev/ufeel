@@ -33,7 +33,7 @@ The [C++ adapter](../Adapters/cpp/UFeel/README.md) reads the results and stores 
 Faces are biometric data. Ask the person before remembering them, and offer a way to forget them.
 
 - No picture is saved. `~/.local/share/UFeel/people-v1.txt` holds an id and 128 numbers per person. Only the current user can read it (on Linux), and it is not encrypted.
-- The calibrations of a person are in `~/.local/share/UFeel/People/<id>/`. Forgetting the person removes them.
+- The name and calibrations of a person are in `~/.local/share/UFeel/People/<id>/`. Forgetting the person removes them.
 - The id of a forgotten person is not used again.
 
 ## Limits
