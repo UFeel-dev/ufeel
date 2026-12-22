@@ -7,6 +7,7 @@
 #include "HandTracking/HandRegion.hpp"
 #include "HandTracking/HandTrackingResult.hpp"
 #include "HandTracking/PalmDetectionModel.hpp"
+#include "Inference/CropRegion.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
 
@@ -54,7 +55,7 @@ public:
     }
 
     auto landmarks(
-        const cv::Mat& frame, const ufeel::internal::HandRegion& region
+        const cv::Mat& frame, const ufeel::internal::CropRegion& region
     ) -> std::optional<ufeel::internal::HandObservation> override
     {
         return landmarks_.run(frame, region);
@@ -233,7 +234,7 @@ void HandTrackingDetector::detectHands(
         {
             return;
         }
-        auto const region = ufeel::internal::HandRegion::fromPalm(palm);
+        auto const region = ufeel::internal::regionFromPalm(palm);
         if (region.empty() || overlapsTrackedHand(region.boundingRect()))
         {
             continue;
@@ -247,13 +248,13 @@ void HandTrackingDetector::detectHands(
 }
 
 auto HandTrackingDetector::observeNewHand(
-    const cv::Mat& frame, const ufeel::internal::HandRegion& region
+    const cv::Mat& frame, const ufeel::internal::CropRegion& region
 ) -> std::optional<ufeel::internal::HandObservation>
 {
     auto observation = models_->landmarks(frame, region);
     if (observation && observation->presence < MINIMUM_PRESENCE)
     {
-        auto const refined = ufeel::internal::HandRegion::fromLandmarks(observation->image);
+        auto const refined = ufeel::internal::regionFromLandmarks(observation->image);
         observation = refined.empty() ? std::nullopt : models_->landmarks(frame, refined);
     }
     if (!observation || observation->presence < MINIMUM_PRESENCE)
@@ -309,7 +310,7 @@ void HandTrackingDetector::observe(
 )
 {
     hand.observation = observation;
-    hand.region = ufeel::internal::HandRegion::fromLandmarks(observation.image);
+    hand.region = ufeel::internal::regionFromLandmarks(observation.image);
     hand.seenAt = now;
     ++hand.observations;
     float const weight =

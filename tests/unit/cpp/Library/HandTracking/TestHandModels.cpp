@@ -5,6 +5,7 @@
 #include "HandTracking/HandTrackingDetector.hpp"
 #include "HandTracking/HandTrackingResult.hpp"
 #include "HandTracking/PalmDetectionModel.hpp"
+#include "Inference/CropRegion.hpp"
 #include "Library/HandTracking/HandPose.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/imgcodecs.hpp"
@@ -52,7 +53,7 @@ TEST(
     ASSERT_EQ(detected.size(), 1U);
 
     auto const observation =
-        landmarks.run(frame, ufeel::internal::HandRegion::fromPalm(detected.front())).value();
+        landmarks.run(frame, ufeel::internal::regionFromPalm(detected.front())).value();
 
     EXPECT_GT(observation.presence, 0.9F);
     EXPECT_LT(observation.rightHandScore, 0.1F);
@@ -61,8 +62,8 @@ TEST(
     EXPECT_NEAR(observation.image.at(8).x, 341.0F, 12.0F);
     EXPECT_NEAR(observation.image.at(8).y, 132.0F, 12.0F);
     EXPECT_NEAR(ufeel::internal::palmLength(observation.world), 0.09F, 0.03F);
-    EXPECT_FALSE(landmarks.run(cv::Mat(), ufeel::internal::HandRegion::fromPalm(detected.front())));
-    EXPECT_FALSE(landmarks.run(frame, ufeel::internal::HandRegion{}));
+    EXPECT_FALSE(landmarks.run(cv::Mat(), ufeel::internal::regionFromPalm(detected.front())));
+    EXPECT_FALSE(landmarks.run(frame, ufeel::internal::CropRegion{}));
 }
 
 TEST(
@@ -74,8 +75,7 @@ TEST(
     ufeel::internal::HandLandmarkModel landmarks(MODELS);
     ufeel::internal::HandGestureModel gestures(MODELS);
     auto const observation =
-        landmarks.run(frame, ufeel::internal::HandRegion::fromPalm(palms.detect(frame).front()))
-            .value();
+        landmarks.run(frame, ufeel::internal::regionFromPalm(palms.detect(frame).front())).value();
 
     auto const scores =
         gestures.classify(ufeel::internal::gestureFeatures(observation, frame.size()));

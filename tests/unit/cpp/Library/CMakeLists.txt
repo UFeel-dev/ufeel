@@ -57,7 +57,10 @@ if(UFEEL_ENABLE_EYE_TRACKING)
 endif()
 
 if(UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING)
-    target_sources(run_library_unit_tests PRIVATE Inference/TestModelLoader.cpp)
+    target_sources(run_library_unit_tests PRIVATE
+        Inference/TestModelLoader.cpp
+        Inference/TestOneEuroFilter.cpp
+    )
 endif()
 
 if(UFEEL_ENABLE_HAND_TRACKING)

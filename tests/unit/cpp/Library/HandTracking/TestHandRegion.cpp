@@ -1,5 +1,6 @@
 #include "HandTracking/HandFingers.hpp"
 #include "HandTracking/HandRegion.hpp"
+#include "Inference/CropRegion.hpp"
 #include "Library/HandTracking/HandPose.hpp"
 #include "opencv2/core.hpp"
 #include "opencv2/core/mat.hpp"
@@ -9,8 +10,10 @@
 #include <numbers>
 #include <vector>
 
-using ufeel::internal::HandRegion;
+using ufeel::internal::CropRegion;
 using ufeel::internal::PalmDetection;
+using ufeel::internal::regionFromLandmarks;
+using ufeel::internal::regionFromPalm;
 
 namespace
 {
@@ -44,7 +47,7 @@ TEST(
     HandRegionTest, GrowsAnUprightPalmTowardTheFingers
 )
 {
-    auto const region = HandRegion::fromPalm(palm({100.0F, 120.0F}, {100.0F, 80.0F}));
+    auto const region = regionFromPalm(palm({100.0F, 120.0F}, {100.0F, 80.0F}));
 
     EXPECT_NEAR(region.angle, 0.0F, 1e-5F);
     EXPECT_NEAR(region.size, 104.0F, 1e-3F);
@@ -56,7 +59,7 @@ TEST(
     HandRegionTest, TurnsWithTheHand
 )
 {
-    auto const region = HandRegion::fromPalm(palm({80.0F, 100.0F}, {120.0F, 100.0F}));
+    auto const region = regionFromPalm(palm({80.0F, 100.0F}, {120.0F, 100.0F}));
 
     EXPECT_NEAR(region.angle, HALF_PI, 1e-5F);
     EXPECT_NEAR(region.center.x, 120.0F, 1e-3F);
@@ -67,10 +70,10 @@ TEST(
     HandRegionTest, RejectsAnEmptyPalm
 )
 {
-    EXPECT_TRUE(HandRegion::fromPalm(PalmDetection{}).empty());
-    EXPECT_TRUE(HandRegion{}.empty());
-    EXPECT_TRUE(HandRegion{}.imageToCrop({224, 224}).empty());
-    EXPECT_EQ(HandRegion{}.boundingRect(), cv::Rect2f());
+    EXPECT_TRUE(regionFromPalm(PalmDetection{}).empty());
+    EXPECT_TRUE(CropRegion{}.empty());
+    EXPECT_TRUE(CropRegion{}.imageToCrop({224, 224}).empty());
+    EXPECT_EQ(CropRegion{}.boundingRect(), cv::Rect2f());
 }
 
 TEST(
@@ -78,7 +81,7 @@ TEST(
 )
 {
     auto const points = hand_pose::image(hand_pose::Pose::Open, {320.0F, 400.0F}, 80.0F);
-    auto const region = HandRegion::fromLandmarks(points);
+    auto const region = regionFromLandmarks(points);
 
     EXPECT_NEAR(region.angle, 0.0F, 0.02F);
     EXPECT_GT(region.size, 2.0F * 80.0F * 1.4F);
@@ -96,14 +99,14 @@ TEST(
     ufeel::internal::HandPoints points{};
     points.fill({5.0F, 5.0F, 0.0F});
 
-    EXPECT_TRUE(HandRegion::fromLandmarks(points).empty());
+    EXPECT_TRUE(regionFromLandmarks(points).empty());
 }
 
 TEST(
     HandRegionTest, CropsWithTheFingersUp
 )
 {
-    HandRegion const region{.center = {100.0F, 100.0F}, .size = 50.0F, .angle = HALF_PI};
+    CropRegion const region{.center = {100.0F, 100.0F}, .size = 50.0F, .angle = HALF_PI};
     auto const transform = region.imageToCrop({224, 224});
 
     auto const center = mapPoint(transform, {100.0F, 100.0F});

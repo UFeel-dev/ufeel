@@ -1,5 +1,6 @@
 #include "HandTracking/HandRegion.hpp"
 #include "HandTracking/PalmDetectionModel.hpp"
+#include "Inference/Detection.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
 #include "opencv2/imgcodecs.hpp"
@@ -16,8 +17,11 @@
 #define RESOURCES_DIR_PATH ""
 #endif
 
+using ufeel::internal::decodeDetections;
 using ufeel::internal::Letterbox;
+using ufeel::internal::PALM_KEYPOINT_COUNT;
 using ufeel::internal::palmAnchors;
+using ufeel::internal::PalmDetection;
 
 namespace
 {
@@ -50,6 +54,15 @@ struct RawOutputs
 auto letterbox() -> Letterbox
 {
     return {.inputSize = INPUT, .scale = 0.5F, .padding = {0.0F, 24.0F}};
+}
+
+auto decodePalms(
+    const RawOutputs& outputs, const Letterbox& view = letterbox()
+) -> std::vector<PalmDetection>
+{
+    return decodeDetections<PALM_KEYPOINT_COUNT>(
+        outputs.regressors, outputs.scores, palmAnchors(), view
+    );
 }
 
 } // namespace
@@ -88,7 +101,7 @@ TEST(
     outputs.place(anchor, 4.0F, 0.0F, 48.0F);
     auto const anchors = palmAnchors();
 
-    auto const palms = decodePalms(outputs.regressors, outputs.scores, anchors, letterbox());
+    auto const palms = decodePalms(outputs);
 
     ASSERT_EQ(palms.size(), 1U);
     auto const& palm = palms.front();
@@ -112,7 +125,7 @@ TEST(
     outputs.place(1500, -1.0F, 0.0F, 48.0F);
     auto const anchors = palmAnchors();
 
-    auto const palms = decodePalms(outputs.regressors, outputs.scores, anchors, letterbox());
+    auto const palms = decodePalms(outputs);
 
     ASSERT_EQ(palms.size(), 2U);
     EXPECT_GT(palms.at(0).score, palms.at(1).score);
@@ -130,7 +143,7 @@ TEST(
     outputs.place(1000, 3.0F, 0.0F, 0.0F);
     outputs.place(1001, 2.0F, 0.0F, 0.0F);
 
-    auto const palms = decodePalms(outputs.regressors, outputs.scores, palmAnchors(), letterbox());
+    auto const palms = decodePalms(outputs);
 
     EXPECT_EQ(palms.size(), 2U);
 }
@@ -139,16 +152,12 @@ TEST(
     PalmDetectionTest, RejectsTruncatedOutputs
 )
 {
-    std::vector<float> const scores(ANCHORS, 5.0F);
-    std::vector<float> const regressors(10, 0.0F);
+    RawOutputs const complete{.scores = std::vector<float>(ANCHORS, 5.0F)};
+    RawOutputs const truncated{
+        .regressors = std::vector<float>(10), .scores = std::vector<float>(ANCHORS, 5.0F)};
 
-    EXPECT_TRUE(decodePalms(regressors, scores, palmAnchors(), letterbox()).empty());
-    EXPECT_TRUE(
-        decodePalms(
-            std::vector<float>(ANCHORS * VALUES), scores, palmAnchors(), Letterbox{.scale = 0.0F}
-        )
-            .empty()
-    );
+    EXPECT_TRUE(decodePalms(truncated).empty());
+    EXPECT_TRUE(decodePalms(complete, Letterbox{.scale = 0.0F}).empty());
 }
 
 TEST(

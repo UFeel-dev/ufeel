@@ -1,20 +1,15 @@
 #include "HandTracking/HandLandmarkModel.hpp"
 
-#include "HandTracking/HandRegion.hpp"
 #include "HandTracking/HandTrackingResult.hpp"
+#include "Inference/CropRegion.hpp"
 #include "Inference/ModelLoader.hpp"
-#include "opencv2/core.hpp"
-#include "opencv2/core/base.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
-#include "opencv2/imgproc.hpp"
 
-#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <vector>
 
 namespace
 {
@@ -47,26 +42,14 @@ ufeel::internal::HandLandmarkModel::HandLandmarkModel(
 }
 
 auto ufeel::internal::HandLandmarkModel::run(
-    const cv::Mat& frame, const HandRegion& region
+    const cv::Mat& frame, const CropRegion& region
 ) -> std::optional<HandObservation>
 {
-    cv::Size const inputSize(INPUT_SIZE, INPUT_SIZE);
-    auto const frameToCrop = region.imageToCrop(inputSize);
-    if (frame.empty() || frameToCrop.empty())
+    auto const crop = region.crop(frame, INPUT_SIZE);
+    if (crop.empty())
     {
         return std::nullopt;
     }
-
-    cv::Mat crop;
-    cv::warpAffine(
-        frame,
-        crop,
-        frameToCrop,
-        inputSize,
-        cv::INTER_LINEAR,
-        cv::BORDER_CONSTANT,
-        cv::Scalar::all(0)
-    );
     model_.loadImageToInput(crop, 0);
     model_.runInference();
 
@@ -76,36 +59,17 @@ auto ufeel::internal::HandLandmarkModel::run(
     HandObservation observation;
     observation.presence = *model_.getOutputData(PRESENCE_OUTPUT);
     observation.rightHandScore = *model_.getOutputData(HANDEDNESS_OUTPUT);
-
-    cv::Mat cropToFrame;
-    cv::invertAffineTransform(frameToCrop, cropToFrame);
-    std::vector<cv::Point2f> cropPoints;
-    cropPoints.reserve(observation.image.size());
-    for (std::size_t index = 0; index < observation.image.size(); ++index)
+    for (std::size_t index = 0; index < HAND_LANDMARK_COUNT; ++index)
     {
-        cropPoints.emplace_back(points[index * 3], points[(index * 3) + 1]);
-    }
-    std::vector<cv::Point2f> framePoints;
-    cv::transform(cropPoints, framePoints, cropToFrame);
-
-    float const depthScale = region.size / static_cast<float>(INPUT_SIZE);
-    float const cosine = std::cos(region.angle);
-    float const sine = std::sin(region.angle);
-    for (std::size_t index = 0; index < observation.image.size(); ++index)
-    {
-        auto const& point = framePoints.at(index);
-        float const depth = points[(index * 3) + 2] * depthScale;
-        float const worldX = world[index * 3];
-        float const worldY = world[(index * 3) + 1];
-        float const worldZ = world[(index * 3) + 2];
-        if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(depth) ||
-            !std::isfinite(worldX) || !std::isfinite(worldY) || !std::isfinite(worldZ))
+        auto const at = index * 3;
+        observation.image.at(index) = region.toFrame(
+            cv::Point3f(points[at], points[at + 1], points[at + 2]) / static_cast<float>(INPUT_SIZE)
+        );
+        observation.world.at(index) = region.rotate({world[at], world[at + 1], world[at + 2]});
+        if (!isFinite(observation.image.at(index)) || !isFinite(observation.world.at(index)))
         {
             return std::nullopt;
         }
-        observation.image.at(index) = {point.x, point.y, depth};
-        observation.world.at(index) = {
-            (cosine * worldX) - (sine * worldY), (sine * worldX) + (cosine * worldY), worldZ};
     }
     return observation;
 }

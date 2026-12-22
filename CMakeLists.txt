@@ -163,7 +163,7 @@ if(UFEEL_ENABLE_HAND_TRACKING)
 endif()
 set(TFLITE_LINK_LIBRARIES)
 if(TFLITE_FEATURE_TARGETS)
-    list(APPEND TFLITE_FEATURE_TARGETS ufeel_tflite_model)
+    list(APPEND TFLITE_FEATURE_TARGETS ufeel_tflite_inference)
     if(WIN32)
         set(TFLITE_LINK_LIBRARIES ${TFLITE_FEATURE_TARGETS} ${TFLITE_STATIC_LIBRARIES})
     else()
@@ -211,8 +211,13 @@ if(UFEEL_ENABLE_EMOTIONS)
     )
 endif()
 
-if(UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING)
-    add_library(ufeel_tflite_model STATIC ${LIBRARY_DIR}/src/Inference/ModelLoader.cpp)
+if(TFLITE_FEATURE_TARGETS)
+    add_library(ufeel_tflite_inference STATIC
+        ${LIBRARY_DIR}/src/Inference/CropRegion.cpp
+        ${LIBRARY_DIR}/src/Inference/Detection.cpp
+        ${LIBRARY_DIR}/src/Inference/ModelLoader.cpp
+        ${LIBRARY_DIR}/src/Inference/OneEuroFilter.cpp
+    )
 endif()
 
 if(UFEEL_ENABLE_EYE_TRACKING)
@@ -273,7 +278,7 @@ add_library(ufeel_detection_library STATIC
     ${LIBRARY_DIR}/src/Utils/CameraReader.cpp
 )
 
-if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING)
+if(UFEEL_ENABLE_EMOTIONS OR TFLITE_FEATURE_TARGETS)
     target_sources(ufeel_detection_library PRIVATE ${LIBRARY_DIR}/src/Utils/VideoFileReader.cpp)
 endif()
 
@@ -293,8 +298,8 @@ endif()
 if(UFEEL_ENABLE_HAND_TRACKING)
     list(APPEND UFEEL_FEATURE_TARGETS ufeel_feature_hand_tracking)
 endif()
-if(TARGET ufeel_tflite_model)
-    list(APPEND UFEEL_FEATURE_TARGETS ufeel_tflite_model)
+if(TARGET ufeel_tflite_inference)
+    list(APPEND UFEEL_FEATURE_TARGETS ufeel_tflite_inference)
 endif()
 
 foreach(FEATURE_TARGET IN LISTS UFEEL_FEATURE_TARGETS)
@@ -362,16 +367,16 @@ if(UFEEL_ENABLE_EMOTIONS)
     )
 endif()
 
-if(TARGET ufeel_tflite_model)
-    target_link_libraries(ufeel_tflite_model PUBLIC ${OPENCV_CORE_LIBRARIES})
+if(TARGET ufeel_tflite_inference)
+    target_link_libraries(ufeel_tflite_inference PUBLIC ${OPENCV_CORE_LIBRARIES})
 endif()
 
 if(UFEEL_ENABLE_EYE_TRACKING)
-    target_link_libraries(ufeel_feature_eye_tracking PUBLIC ${OPENCV_LIBRARIES} ufeel_tflite_model)
+    target_link_libraries(ufeel_feature_eye_tracking PUBLIC ${OPENCV_LIBRARIES} ufeel_tflite_inference)
 endif()
 
 if(UFEEL_ENABLE_HAND_TRACKING)
-    target_link_libraries(ufeel_feature_hand_tracking PUBLIC ${OPENCV_CORE_LIBRARIES} ufeel_tflite_model)
+    target_link_libraries(ufeel_feature_hand_tracking PUBLIC ${OPENCV_CORE_LIBRARIES} ufeel_tflite_inference)
 endif()
 
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
@@ -510,7 +515,7 @@ install(DIRECTORY "${OPENCV_DIR}/share/licenses/opencv4/" DESTINATION licenses/o
 if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_HEART_RATE)
     install(DIRECTORY "${JSON_DIR}/share/licenses/" DESTINATION licenses)
 endif()
-if(UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING)
+if(TFLITE_FEATURE_TARGETS)
     install(DIRECTORY "${TFLITE_DIR}/share/tensorflowlite/licenses/" DESTINATION licenses)
 endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)

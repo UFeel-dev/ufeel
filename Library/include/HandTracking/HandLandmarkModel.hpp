@@ -29,7 +29,7 @@ public:
 
     explicit HandLandmarkModel(const std::string& modelDirectory);
 
-    [[nodiscard]] auto run(const cv::Mat& frame, const HandRegion& region)
+    [[nodiscard]] auto run(const cv::Mat& frame, const CropRegion& region)
         -> std::optional<HandObservation>;
 
 private:

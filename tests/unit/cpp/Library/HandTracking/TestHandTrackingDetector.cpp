@@ -4,6 +4,7 @@
 #include "HandTracking/HandRegion.hpp"
 #include "HandTracking/HandTrackingDetector.hpp"
 #include "HandTracking/HandTrackingResult.hpp"
+#include "Inference/CropRegion.hpp"
 #include "Library/HandTracking/HandPose.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
@@ -19,9 +20,9 @@
 #include <vector>
 
 using hand_pose::Pose;
+using ufeel::internal::CropRegion;
 using ufeel::internal::HandGestureScores;
 using ufeel::internal::HandObservation;
-using ufeel::internal::HandRegion;
 using ufeel::internal::PalmDetection;
 
 namespace
@@ -72,7 +73,7 @@ public:
     }
 
     auto landmarks(
-        const cv::Mat& /*frame*/, const HandRegion& region
+        const cv::Mat& /*frame*/, const CropRegion& region
     ) -> std::optional<HandObservation> override
     {
         ++scene_.landmarkRuns;

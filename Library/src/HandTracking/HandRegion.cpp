@@ -1,8 +1,7 @@
 #include "HandTracking/HandRegion.hpp"
 
 #include "HandTracking/HandTrackingResult.hpp"
-#include "opencv2/core/hal/interface.h"
-#include "opencv2/core/mat.hpp"
+#include "Inference/CropRegion.hpp"
 #include "opencv2/core/types.hpp"
 
 #include <algorithm>
@@ -27,87 +26,29 @@ constexpr std::size_t INDEX_BASE = 5;
 constexpr std::size_t MIDDLE_BASE = 9;
 constexpr std::size_t RING_BASE = 13;
 
-[[nodiscard]] auto normalizeRadians(
-    float angle
-) -> float
-{
-    constexpr float twoPi = 2.0F * std::numbers::pi_v<float>;
-    return angle - (twoPi * std::floor((angle + std::numbers::pi_v<float>) / twoPi));
-}
-
 [[nodiscard]] auto rotationFrom(
     cv::Point2f wrist, cv::Point2f fingers
 ) -> float
 {
-    return normalizeRadians(
+    return ufeel::internal::normalizeRadians(
         (std::numbers::pi_v<float> * 0.5F) - std::atan2(-(fingers.y - wrist.y), fingers.x - wrist.x)
     );
 }
 
 [[nodiscard]] auto transformRegion(
     cv::Point2f center, float width, float height, float angle, float scale, float shift
-) -> ufeel::internal::HandRegion
+) -> ufeel::internal::CropRegion
 {
     center.x -= height * shift * std::sin(angle);
     center.y += height * shift * std::cos(angle);
     return {.center = center, .size = std::max(width, height) * scale, .angle = angle};
 }
 
-[[nodiscard]] auto isFinite(
-    cv::Point2f point
-) -> bool
-{
-    return std::isfinite(point.x) && std::isfinite(point.y);
-}
-
 } // namespace
 
-auto ufeel::internal::HandRegion::empty() const -> bool
-{
-    return !(size >= 1.0F) || !isFinite(center) || !std::isfinite(angle);
-}
-
-auto ufeel::internal::HandRegion::boundingRect() const -> cv::Rect2f
-{
-    if (empty())
-    {
-        return {};
-    }
-    return cv::RotatedRect(
-               center, cv::Size2f(size, size), angle * 180.0F / std::numbers::pi_v<float>
-    )
-        .boundingRect2f();
-}
-
-auto ufeel::internal::HandRegion::imageToCrop(
-    cv::Size outputSize
-) const -> cv::Mat
-{
-    if (empty() || outputSize.width <= 0 || outputSize.height <= 0)
-    {
-        return {};
-    }
-    double const cosine = std::cos(angle);
-    double const sine = std::sin(angle);
-    double const scaleX = outputSize.width / static_cast<double>(size);
-    double const scaleY = outputSize.height / static_cast<double>(size);
-    cv::Mat transform(2, 3, CV_64F);
-    transform.at<double>(0, 0) = scaleX * cosine;
-    transform.at<double>(0, 1) = scaleX * sine;
-    transform.at<double>(1, 0) = -scaleY * sine;
-    transform.at<double>(1, 1) = scaleY * cosine;
-    transform.at<double>(0, 2) = (outputSize.width / 2.0) -
-                                 (transform.at<double>(0, 0) * center.x) -
-                                 (transform.at<double>(0, 1) * center.y);
-    transform.at<double>(1, 2) = (outputSize.height / 2.0) -
-                                 (transform.at<double>(1, 0) * center.x) -
-                                 (transform.at<double>(1, 1) * center.y);
-    return transform;
-}
-
-auto ufeel::internal::HandRegion::fromPalm(
+auto ufeel::internal::regionFromPalm(
     const PalmDetection& palm
-) -> HandRegion
+) -> CropRegion
 {
     if (palm.box.width <= 0.0F || palm.box.height <= 0.0F)
     {
@@ -121,9 +62,9 @@ auto ufeel::internal::HandRegion::fromPalm(
     );
 }
 
-auto ufeel::internal::HandRegion::fromLandmarks(
+auto ufeel::internal::regionFromLandmarks(
     const std::array<cv::Point3f, HAND_LANDMARK_COUNT>& landmarks
-) -> HandRegion
+) -> CropRegion
 {
     auto const point = [&landmarks](std::size_t index) -> cv::Point2f {
         return {landmarks.at(index).x, landmarks.at(index).y};
@@ -162,7 +103,7 @@ auto ufeel::internal::HandRegion::fromLandmarks(
         (projectedCenter.x * std::sin(angle)) + (projectedCenter.y * std::cos(angle)) +
             alignedCenter.y
     );
-    if (!isFinite(center))
+    if (!isFinite({center.x, center.y, 0.0F}))
     {
         return {};
     }
@@ -174,13 +115,4 @@ auto ufeel::internal::HandRegion::fromLandmarks(
         LANDMARK_REGION_SCALE,
         LANDMARK_REGION_SHIFT
     );
-}
-
-auto ufeel::internal::intersectionOverUnion(
-    const cv::Rect2f& first, const cv::Rect2f& second
-) -> float
-{
-    float const overlap = (first & second).area();
-    float const combined = first.area() + second.area() - overlap;
-    return combined > 0.0F ? overlap / combined : 0.0F;
 }

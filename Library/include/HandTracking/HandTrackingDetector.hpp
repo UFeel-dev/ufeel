@@ -39,7 +39,7 @@ public:
     auto operator=(HandModels&&) -> HandModels& = delete;
 
     [[nodiscard]] virtual auto detectPalms(const cv::Mat& frame) -> std::vector<PalmDetection> = 0;
-    [[nodiscard]] virtual auto landmarks(const cv::Mat& frame, const HandRegion& region)
+    [[nodiscard]] virtual auto landmarks(const cv::Mat& frame, const CropRegion& region)
         -> std::optional<HandObservation> = 0;
     [[nodiscard]] virtual auto gestures(const HandObservation& hand, cv::Size frameSize)
         -> HandGestureScores = 0;
@@ -75,7 +75,7 @@ private:
     struct TrackedHand
     {
         std::int32_t id = 0;
-        ufeel::internal::HandRegion region;
+        ufeel::internal::CropRegion region;
         ufeel::internal::HandObservation observation;
         ufeel::internal::HandSmoother smoother;
         ufeel::internal::HandInteraction interaction;
@@ -88,7 +88,7 @@ private:
     void trackHands(const cv::Mat& frame, Clock::time_point now);
     void detectHands(const cv::Mat& frame, Clock::time_point now);
     [[nodiscard]] auto
-    observeNewHand(const cv::Mat& frame, const ufeel::internal::HandRegion& region)
+    observeNewHand(const cv::Mat& frame, const ufeel::internal::CropRegion& region)
         -> std::optional<ufeel::internal::HandObservation>;
     [[nodiscard]] auto overlapsTrackedHand(const cv::Rect2f& box) const -> bool;
     void addHand(const ufeel::internal::HandObservation& observation, Clock::time_point now);
