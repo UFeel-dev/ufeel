@@ -64,6 +64,7 @@ typedef enum
     UFEEL_STATUS_EMOTION_PROFILE_FAILED = 14,
     UFEEL_STATUS_CAMERA_UNAVAILABLE = 15,
     UFEEL_STATUS_NO_HAND_TRACKING = 16,
+    UFEEL_STATUS_NO_BODY_TRACKING = 17,
 } UFeelStatus;
 
 /** Feature flags for the detectionType parameters and ufeel_get_supported_features(). */
@@ -73,7 +74,8 @@ typedef enum
     UFEEL_DETECTION_EYE_TRACKING = 1 << 1,
     UFEEL_DETECTION_SPEECH_TO_TEXT = 1 << 2,
     UFEEL_DETECTION_HEART_RATE = 1 << 3,
-    UFEEL_DETECTION_HAND_TRACKING = 1 << 4
+    UFEEL_DETECTION_HAND_TRACKING = 1 << 4,
+    UFEEL_DETECTION_BODY_TRACKING = 1 << 5
 } UFeelDetectionType;
 
 typedef enum
@@ -505,6 +507,80 @@ typedef struct
     UFeelHand hands[UFEEL_HAND_MAX_COUNT];
 } UFeelHandTrackingResult;
 
+//? BODY
+
+#define UFEEL_BODY_LANDMARK_COUNT 33
+
+/** BODY_UNAVAILABLE means the frame was processed and holds no body with a visible shoulder. */
+typedef enum
+{
+    UFEEL_BODY_TRACKING_STATUS_INTERNAL_ERROR = 0,
+    UFEEL_BODY_TRACKING_STATUS_INVALID_PROCESSOR = 1,
+    UFEEL_BODY_TRACKING_STATUS_UNSUPPORTED_FEATURE = 2,
+    UFEEL_BODY_TRACKING_STATUS_FRAME_UNAVAILABLE = 4,
+    UFEEL_BODY_TRACKING_STATUS_BODY_UNAVAILABLE = 5,
+    UFEEL_BODY_TRACKING_STATUS_VALID = 7
+} UFeelBodyTrackingStatus;
+
+/** Bit flags telling how the player should move to keep the shoulders and arms tracked. The edges
+ * are those of the mirrored camera view: LEFT_EDGE is the player's left. */
+typedef enum
+{
+    UFEEL_BODY_FEEDBACK_NONE = 0,
+    UFEEL_BODY_FEEDBACK_TOO_CLOSE = 1 << 0,
+    UFEEL_BODY_FEEDBACK_TOO_FAR = 1 << 1,
+    UFEEL_BODY_FEEDBACK_LEFT_EDGE = 1 << 2,
+    UFEEL_BODY_FEEDBACK_RIGHT_EDGE = 1 << 3,
+    UFEEL_BODY_FEEDBACK_TOP_EDGE = 1 << 4,
+    UFEEL_BODY_FEEDBACK_BOTTOM_EDGE = 1 << 5
+} UFeelBodyFeedback;
+
+/** visibility (0..1) tells whether the point is inside the frame and not hidden. */
+typedef struct
+{
+    float x;
+    float y;
+    float z;
+    float visibility;
+} UFeelBodyPoint;
+
+/** One arm of the player. angle is in degrees from the shoulder in the picture, 0 hanging down, 90
+ * straight out to its own side and 180 straight up. Past 180 or under 0 the arm crosses to the
+ * other side of the body. bend is 0 for a straight elbow. visibility is that of the hand, or of
+ * the elbow when only the elbow gives the angle. */
+typedef struct
+{
+    float angle;
+    float bend;
+    float visibility;
+} UFeelBodyArm;
+
+/** The tracked body, the largest one of the frame. landmarks are the 33 MediaPipe pose points
+ * (nose first) normalized to the frame as the camera sees it. worldLandmarks are in metres around
+ * the hips. positionX and positionY (0..1) place the middle of the shoulders on the mirrored
+ * picture. lean is the tilt of the shoulders in degrees, positive toward the player's right. */
+typedef struct
+{
+    float presence;
+    UFeelRect box;
+    UFeelBodyPoint landmarks[UFEEL_BODY_LANDMARK_COUNT];
+    UFeelBodyPoint worldLandmarks[UFEEL_BODY_LANDMARK_COUNT];
+    float positionX;
+    float positionY;
+    float lean;
+    UFeelBodyArm leftArm;
+    UFeelBodyArm rightArm;
+    int32_t feedback;
+    float trackedSeconds;
+} UFeelBody;
+
+/** status is a UFeelBodyTrackingStatus value. body is zeroed unless it is VALID. */
+typedef struct
+{
+    int32_t status;
+    UFeelBody body;
+} UFeelBodyTrackingResult;
+
 /** Returns the library version, "MAJOR.MINOR.PATCH" with an optional "-PRERELEASE" suffix. The
  * string is static. */
 UFEEL_API const char* ufeel_get_version(void);
@@ -854,6 +930,24 @@ UFEEL_API UFeelHandTrackingResult* ufeel_create_hand_tracking_result(void);
 
 /** Releases a hand tracking result. Accepts NULL. */
 UFEEL_API void ufeel_free_hand_tracking_result(UFeelHandTrackingResult* result);
+
+/** Updates body tracking from the next camera frame. Returns UFEEL_STATUS_NO_BODY_TRACKING when
+ * the frame holds no body. */
+UFEEL_API int32_t ufeel_update_body_tracking(UFeelProcessor* processor);
+
+/** Updates body tracking synchronously from frame. Returns a UFeelStatus code. */
+UFEEL_API int32_t
+ufeel_update_body_tracking_from_frame(UFeelProcessor* processor, const UFeelFrame* frame);
+
+/** Copies the latest body into result. Returns UFEEL_STATUS_NO_BODY_TRACKING without a body. */
+UFEEL_API int32_t
+ufeel_get_body_tracking_result(UFeelProcessor* processor, UFeelBodyTrackingResult* result);
+
+/** Create body tracking results. */
+UFEEL_API UFeelBodyTrackingResult* ufeel_create_body_tracking_result(void);
+
+/** Releases a body tracking result. Accepts NULL. */
+UFEEL_API void ufeel_free_body_tracking_result(UFeelBodyTrackingResult* result);
 
 #ifdef __cplusplus
 }

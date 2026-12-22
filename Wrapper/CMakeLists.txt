@@ -6,6 +6,7 @@ add_library(ufeel_wrapper SHARED
     src/speech_to_text.cpp
     src/heart_rate.cpp
     src/hand_tracking.cpp
+    src/body_tracking.cpp
 )
 
 target_compile_definitions(ufeel_wrapper

@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <span>
 #include <string>
+#include <vector>
 
 #ifndef UFEEL_TEST_MODEL_DIR
 #define UFEEL_TEST_MODEL_DIR ""
@@ -27,7 +28,7 @@ namespace
 
 constexpr int32_t kAllFeatures = UFEEL_DETECTION_EMOTIONS | UFEEL_DETECTION_EYE_TRACKING |
                                  UFEEL_DETECTION_SPEECH_TO_TEXT | UFEEL_DETECTION_HEART_RATE |
-                                 UFEEL_DETECTION_HAND_TRACKING;
+                                 UFEEL_DETECTION_HAND_TRACKING | UFEEL_DETECTION_BODY_TRACKING;
 
 auto externalSource() -> UFeelFrameSource
 {
@@ -416,6 +417,42 @@ TEST(
     EXPECT_EQ(result->count, 0);
 
     ufeel_free_hand_tracking_result(result);
+    ufeel_destroy(processor);
+}
+
+TEST(
+    ProcessorApiTest, BodyTrackingFindsTheAstronaut
+)
+{
+    const auto source = externalSource();
+    UFeelProcessor* processor = ufeel_create(UFEEL_TEST_MODEL_DIR, nullptr, &source);
+    ASSERT_NE(processor, nullptr);
+    const auto astronaut = loadAstronaut();
+    std::vector<std::uint8_t> black(std::size_t{320} * 240 * 3);
+    const UFeelFrame blackFrame{
+        .data = black.data(),
+        .width = 320,
+        .height = 240,
+        .channels = 3,
+        .stride = 960,
+        .dataSize = black.size(),
+    };
+
+    EXPECT_EQ(ufeel_update_body_tracking_from_frame(processor, &astronaut.frame), UFEEL_STATUS_OK);
+    UFeelBodyTrackingResult* result = ufeel_create_body_tracking_result();
+    EXPECT_EQ(ufeel_get_body_tracking_result(processor, result), UFEEL_STATUS_OK);
+    EXPECT_EQ(result->status, UFEEL_BODY_TRACKING_STATUS_VALID);
+    EXPECT_NEAR(result->body.landmarks[0].x, 0.44F, 0.04F);
+    EXPECT_NEAR(result->body.positionX, 0.59F, 0.04F);
+
+    EXPECT_EQ(
+        ufeel_update_body_tracking_from_frame(processor, &blackFrame), UFEEL_STATUS_NO_BODY_TRACKING
+    );
+    EXPECT_EQ(ufeel_get_body_tracking_result(processor, result), UFEEL_STATUS_NO_BODY_TRACKING);
+    EXPECT_EQ(result->status, UFEEL_BODY_TRACKING_STATUS_BODY_UNAVAILABLE);
+    EXPECT_FLOAT_EQ(result->body.presence, 0.0F);
+
+    ufeel_free_body_tracking_result(result);
     ufeel_destroy(processor);
 }
 

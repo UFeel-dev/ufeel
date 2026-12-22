@@ -1,3 +1,4 @@
+#include "BodyTracking/BodyTrackingResult.hpp"
 #include "DataProcessor.hpp"
 #include "Emotions/EmotionCalibrationModel.hpp"
 #include "Emotions/EmotionResult.hpp"
@@ -88,7 +89,9 @@ TEST(
 )
 {
     EXPECT_TRUE(
-        DataProcessor::isBuiltIn(Emotions | EyeTracking | Speech | HeartRate | HandTracking)
+        DataProcessor::isBuiltIn(
+            Emotions | EyeTracking | Speech | HeartRate | HandTracking | BodyTracking
+        )
     );
 }
 
@@ -116,6 +119,9 @@ TEST(
 #endif
 #if !UFEEL_ENABLE_HAND_TRACKING
     EXPECT_EQ(processor.update(HandTracking), DataProcessorStatus::UnsupportedFeature);
+#endif
+#if !UFEEL_ENABLE_BODY_TRACKING
+    EXPECT_EQ(processor.update(BodyTracking), DataProcessorStatus::UnsupportedFeature);
 #endif
 }
 
@@ -149,6 +155,8 @@ TEST(
     EXPECT_EQ(processor.updateEyeTracking(), DataProcessorStatus::CameraUnavailable);
     EXPECT_EQ(processor.updateHandTracking(), DataProcessorStatus::CameraUnavailable);
     EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::FrameUnavailable);
+    EXPECT_EQ(processor.updateBodyTracking(), DataProcessorStatus::CameraUnavailable);
+    EXPECT_EQ(processor.getBodyTracking().status, BodyTrackingStatus::FrameUnavailable);
 }
 
 TEST(
@@ -249,6 +257,25 @@ TEST(
     EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::HandUnavailable);
     EXPECT_EQ(processor.updateHandTrackingFromFrame(cv::Mat{}), DataProcessorStatus::InvalidFrame);
     EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::FrameUnavailable);
+}
+
+TEST(
+    DataProcessorTest, TracksABody
+)
+{
+    auto processor = createProcessor();
+    const cv::Mat astronaut = cv::imread(RESOURCES_DIR_PATH "/astronaut.png");
+    const cv::Mat blank(480, 640, CV_8UC3, cv::Scalar(0, 0, 0));
+    ASSERT_FALSE(astronaut.empty());
+
+    EXPECT_EQ(processor.getBodyTracking().status, BodyTrackingStatus::BodyUnavailable);
+    EXPECT_EQ(processor.updateFromFrame(BodyTracking, astronaut), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getBodyTracking().status, BodyTrackingStatus::Valid);
+
+    EXPECT_EQ(processor.updateBodyTrackingFromFrame(blank), DataProcessorStatus::Ok);
+    EXPECT_EQ(processor.getBodyTracking().status, BodyTrackingStatus::BodyUnavailable);
+    EXPECT_EQ(processor.updateBodyTrackingFromFrame(cv::Mat{}), DataProcessorStatus::InvalidFrame);
+    EXPECT_EQ(processor.getBodyTracking().status, BodyTrackingStatus::FrameUnavailable);
 }
 
 TEST(

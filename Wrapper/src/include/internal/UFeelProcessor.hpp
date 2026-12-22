@@ -1,6 +1,7 @@
 #ifndef INTERNAL_UFEELPROCESSOR_HPP
 #define INTERNAL_UFEELPROCESSOR_HPP
 
+#include "BodyTracking/BodyTrackingResult.hpp"
 #include "DataProcessor.hpp"
 #include "Emotions/EmotionCalibrationModel.hpp"
 #include "ErrorHandling.hpp"
@@ -91,6 +92,9 @@ public:
     [[nodiscard]] virtual auto getHandTracking() const -> HandTrackingResult = 0;
     virtual auto setHandTrackingMaxHands(int count) -> DataProcessorStatus = 0;
     virtual auto setHandTrackingPointerArea(const HandPointerArea& area) -> DataProcessorStatus = 0;
+    virtual auto updateBodyTracking() -> DataProcessorStatus = 0;
+    virtual auto updateBodyTrackingFromFrame(const cv::Mat& frame) -> DataProcessorStatus = 0;
+    [[nodiscard]] virtual auto getBodyTracking() const -> BodyTrackingResult = 0;
 
     virtual void beginEyeTrackingCalibration() = 0;
     [[nodiscard]] virtual auto setEyeTrackingCalibrationTarget(float x, float y) -> bool = 0;

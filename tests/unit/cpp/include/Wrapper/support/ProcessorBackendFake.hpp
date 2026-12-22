@@ -1,6 +1,7 @@
 #ifndef WRAPPER_SUPPORT_PROCESSORBACKENDFAKE_HPP
 #define WRAPPER_SUPPORT_PROCESSORBACKENDFAKE_HPP
 
+#include "BodyTracking/BodyTrackingResult.hpp"
 #include "DataProcessor.hpp"
 #include "Emotions/EmotionCalibrationModel.hpp"
 #include "Emotions/EmotionResult.hpp"
@@ -41,6 +42,7 @@ public:
     DataProcessorStatus speechStatus = DataProcessorStatus::Ok;
     DataProcessorStatus heartRateStatus = DataProcessorStatus::Ok;
     DataProcessorStatus handTrackingStatus = DataProcessorStatus::Ok;
+    DataProcessorStatus bodyTrackingStatus = DataProcessorStatus::Ok;
 
     cv::Mat frame;
     EmotionResult emotions{.status = EmotionStatus::Valid, .emotions = {{"joy", 0.75F}}};
@@ -67,6 +69,7 @@ public:
     HandTrackingResult handTracking{.status = HandTrackingStatus::Valid, .hands = {Hand{.id = 1}}};
     int handTrackingMaxHands = static_cast<int>(HAND_MAX_COUNT);
     HandPointerArea handTrackingPointerArea;
+    BodyTrackingResult bodyTracking{.status = BodyTrackingStatus::Valid};
     std::string pairingCode;
     std::optional<double> variability;
     std::vector<CameraInfo> cameraList{
@@ -144,6 +147,7 @@ public:
     bool throwOnSpeech = false;
     bool throwOnHeartRate = false;
     bool throwOnHandTracking = false;
+    bool throwOnBodyTracking = false;
     std::vector<std::string> speechVocabulary;
     DataProcessorStatus speechVocabularyStatus = DataProcessorStatus::Ok;
     std::chrono::milliseconds speechClearDelay{-1};
@@ -172,7 +176,8 @@ public:
 
     [[nodiscard]] auto supportedDetections() const -> std::uint32_t override
     {
-        constexpr std::uint32_t all = Emotions | EyeTracking | Speech | HeartRate | HandTracking;
+        constexpr std::uint32_t all =
+            Emotions | EyeTracking | Speech | HeartRate | HandTracking | BodyTracking;
         return all & ~unsupportedFeatures;
     }
 
@@ -493,6 +498,27 @@ public:
         throwIfEnabled(throwOnHandTracking);
         handTrackingPointerArea = area;
         return handTrackingStatus;
+    }
+
+    auto updateBodyTracking() -> DataProcessorStatus override
+    {
+        throwIfEnabled(throwOnBodyTracking);
+        return bodyTrackingStatus;
+    }
+
+    auto updateBodyTrackingFromFrame(
+        const cv::Mat& inputFrame
+    ) -> DataProcessorStatus override
+    {
+        static_cast<void>(inputFrame);
+        throwIfEnabled(throwOnBodyTracking);
+        return bodyTrackingStatus;
+    }
+
+    [[nodiscard]] auto getBodyTracking() const -> BodyTrackingResult override
+    {
+        throwIfEnabled(throwOnBodyTracking);
+        return bodyTracking;
     }
 
     void beginEyeTrackingCalibration() override

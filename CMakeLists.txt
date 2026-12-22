@@ -30,6 +30,7 @@ option(UFEEL_ENABLE_EYE_TRACKING "Build eye tracking support" ON)
 option(UFEEL_ENABLE_SPEECH_TO_TEXT "Build speech-to-text support" ON)
 option(UFEEL_ENABLE_HEART_RATE "Build heart-rate support" ON)
 option(UFEEL_ENABLE_HAND_TRACKING "Build hand tracking support" ON)
+option(UFEEL_ENABLE_BODY_TRACKING "Build body tracking support" ON)
 option(UFEEL_SPLIT_DEBUG_INFO "Build the wrapper debug info and package it in .debug/" ON)
 option(UFEEL_ENABLE_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
@@ -161,6 +162,9 @@ endif()
 if(UFEEL_ENABLE_HAND_TRACKING)
     list(APPEND TFLITE_FEATURE_TARGETS ufeel_feature_hand_tracking)
 endif()
+if(UFEEL_ENABLE_BODY_TRACKING)
+    list(APPEND TFLITE_FEATURE_TARGETS ufeel_feature_body_tracking)
+endif()
 set(TFLITE_LINK_LIBRARIES)
 if(TFLITE_FEATURE_TARGETS)
     list(APPEND TFLITE_FEATURE_TARGETS ufeel_tflite_inference)
@@ -249,6 +253,16 @@ if(UFEEL_ENABLE_HAND_TRACKING)
     )
 endif()
 
+if(UFEEL_ENABLE_BODY_TRACKING)
+    add_library(ufeel_feature_body_tracking STATIC
+        ${LIBRARY_DIR}/src/BodyTracking/BodyDetectionModel.cpp
+        ${LIBRARY_DIR}/src/BodyTracking/BodyLandmarkModel.cpp
+        ${LIBRARY_DIR}/src/BodyTracking/BodyPose.cpp
+        ${LIBRARY_DIR}/src/BodyTracking/BodyRegion.cpp
+        ${LIBRARY_DIR}/src/BodyTracking/BodyTrackingDetector.cpp
+    )
+endif()
+
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     add_library(ufeel_feature_speech_to_text STATIC
         ${LIBRARY_DIR}/src/SpeechToText/AudioCapture.cpp
@@ -298,6 +312,9 @@ endif()
 if(UFEEL_ENABLE_HAND_TRACKING)
     list(APPEND UFEEL_FEATURE_TARGETS ufeel_feature_hand_tracking)
 endif()
+if(UFEEL_ENABLE_BODY_TRACKING)
+    list(APPEND UFEEL_FEATURE_TARGETS ufeel_feature_body_tracking)
+endif()
 if(TARGET ufeel_tflite_inference)
     list(APPEND UFEEL_FEATURE_TARGETS ufeel_tflite_inference)
 endif()
@@ -341,6 +358,7 @@ target_link_libraries(ufeel_detection_library
         $<$<BOOL:${UFEEL_ENABLE_SPEECH_TO_TEXT}>:ufeel_feature_speech_to_text>
         $<$<BOOL:${UFEEL_ENABLE_HEART_RATE}>:ufeel_feature_heart_rate>
         $<$<BOOL:${UFEEL_ENABLE_HAND_TRACKING}>:ufeel_feature_hand_tracking>
+        $<$<BOOL:${UFEEL_ENABLE_BODY_TRACKING}>:ufeel_feature_body_tracking>
 )
 
 if(WIN32)
@@ -356,6 +374,7 @@ target_compile_definitions(ufeel_feature_flags
         UFEEL_ENABLE_SPEECH_TO_TEXT=$<BOOL:${UFEEL_ENABLE_SPEECH_TO_TEXT}>
         UFEEL_ENABLE_HEART_RATE=$<BOOL:${UFEEL_ENABLE_HEART_RATE}>
         UFEEL_ENABLE_HAND_TRACKING=$<BOOL:${UFEEL_ENABLE_HAND_TRACKING}>
+        UFEEL_ENABLE_BODY_TRACKING=$<BOOL:${UFEEL_ENABLE_BODY_TRACKING}>
 )
 
 target_link_libraries(ufeel_detection_library PUBLIC ufeel_feature_flags)
@@ -377,6 +396,10 @@ endif()
 
 if(UFEEL_ENABLE_HAND_TRACKING)
     target_link_libraries(ufeel_feature_hand_tracking PUBLIC ${OPENCV_CORE_LIBRARIES} ufeel_tflite_inference)
+endif()
+
+if(UFEEL_ENABLE_BODY_TRACKING)
+    target_link_libraries(ufeel_feature_body_tracking PUBLIC ${OPENCV_CORE_LIBRARIES} ufeel_tflite_inference)
 endif()
 
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
@@ -494,6 +517,9 @@ if(UFEEL_ENABLE_EYE_TRACKING)
 endif()
 if(UFEEL_ENABLE_HAND_TRACKING)
     install(DIRECTORY "${MODELS_DIR}/HandTracking/" DESTINATION models/HandTracking)
+endif()
+if(UFEEL_ENABLE_BODY_TRACKING)
+    install(DIRECTORY "${MODELS_DIR}/BodyTracking/" DESTINATION models/BodyTracking)
 endif()
 if(UFEEL_ENABLE_SPEECH_TO_TEXT)
     if(UFEEL_SPEECH_LANGUAGES STREQUAL "all")

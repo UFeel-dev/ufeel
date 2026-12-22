@@ -1,6 +1,7 @@
 #ifndef DATAPROCESSOR_HPP
 #define DATAPROCESSOR_HPP
 
+#include "BodyTracking/BodyTrackingResult.hpp"
 #include "Emotions/EmotionCalibrationModel.hpp"
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
@@ -26,7 +27,7 @@
 
 #if !defined(UFEEL_ENABLE_EMOTIONS) || !defined(UFEEL_ENABLE_EYE_TRACKING) ||                      \
     !defined(UFEEL_ENABLE_SPEECH_TO_TEXT) || !defined(UFEEL_ENABLE_HEART_RATE) ||                  \
-    !defined(UFEEL_ENABLE_HAND_TRACKING)
+    !defined(UFEEL_ENABLE_HAND_TRACKING) || !defined(UFEEL_ENABLE_BODY_TRACKING)
 #error "Link ufeel_detection_library or ufeel_feature_flags to get the UFEEL_ENABLE_* definitions"
 #endif
 
@@ -34,6 +35,7 @@ class EmotionDetector;
 class SpeechToTextDetector;
 class HeartRateSensorDetector;
 class HandTrackingDetector;
+class BodyTrackingDetector;
 
 enum DetectionType : std::uint8_t // NOLINT(cppcoreguidelines-use-enum-class): unscoped bit flags
                                   // are part of the existing public API.
@@ -44,6 +46,7 @@ enum DetectionType : std::uint8_t // NOLINT(cppcoreguidelines-use-enum-class): u
     Speech = 1U << 2U,
     HeartRate = 1U << 3U,
     HandTracking = 1U << 4U,
+    BodyTracking = 1U << 5U,
 };
 
 enum class DataProcessorStatus : std::uint8_t
@@ -161,6 +164,10 @@ public:
     auto setHandTrackingMaxHands(int count) -> DataProcessorStatus;
     auto setHandTrackingPointerArea(const HandPointerArea& area) -> DataProcessorStatus;
 
+    auto updateBodyTracking() -> DataProcessorStatus;
+    auto updateBodyTrackingFromFrame(const cv::Mat& frame) -> DataProcessorStatus;
+    [[nodiscard]] auto getBodyTracking() const -> const BodyTrackingResult&;
+
     void beginEyeTrackingCalibration();
     [[nodiscard]] auto setEyeTrackingCalibrationTarget(float x, float y) -> bool;
     [[nodiscard]] auto finishEyeTrackingCalibration() -> bool;
@@ -212,6 +219,7 @@ private:
     bool microphonesChanged_ = false;
     HeartRateResult heartRate_{};
     HandTrackingResult handTracking_;
+    BodyTrackingResult bodyTracking_;
     bool speechToTextEnabled_ = false;
     std::uint32_t supportedDetections_;
     bool externalFrames_ = false;
@@ -230,6 +238,9 @@ private:
 #endif
 #if UFEEL_ENABLE_HAND_TRACKING
     std::unique_ptr<HandTrackingDetector> handTrackingDetector_;
+#endif
+#if UFEEL_ENABLE_BODY_TRACKING
+    std::unique_ptr<BodyTrackingDetector> bodyTrackingDetector_;
 #endif
 };
 

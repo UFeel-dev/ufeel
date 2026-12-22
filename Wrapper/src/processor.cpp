@@ -1,3 +1,4 @@
+#include "BodyTracking/BodyTrackingResult.hpp"
 #include "DataProcessor.hpp"
 #include "Emotions/EmotionCalibrationModel.hpp"
 #include "Emotions/EmotionResult.hpp"
@@ -304,6 +305,23 @@ public:
     ) -> DataProcessorStatus override
     {
         return processor_.setHandTrackingPointerArea(area);
+    }
+
+    auto updateBodyTracking() -> DataProcessorStatus override
+    {
+        return processor_.updateBodyTracking();
+    }
+
+    auto updateBodyTrackingFromFrame(
+        const cv::Mat& frame
+    ) -> DataProcessorStatus override
+    {
+        return processor_.updateBodyTrackingFromFrame(frame);
+    }
+
+    [[nodiscard]] auto getBodyTracking() const -> BodyTrackingResult override
+    {
+        return processor_.getBodyTracking();
     }
 
     void beginEyeTrackingCalibration() override

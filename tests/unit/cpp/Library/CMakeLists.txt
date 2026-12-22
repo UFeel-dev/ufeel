@@ -12,18 +12,20 @@ add_executable(
     $<$<PLATFORM_ID:Linux>:../support/NoSystemServices.cpp>
 )
 
-if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING)
+if(UFEEL_ENABLE_EMOTIONS OR UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING OR
+   UFEEL_ENABLE_BODY_TRACKING)
     target_sources(run_library_unit_tests PRIVATE Utils/TestVideoFileReader.cpp)
 endif()
 
 if(NOT UFEEL_ENABLE_EMOTIONS AND NOT UFEEL_ENABLE_EYE_TRACKING AND
    NOT UFEEL_ENABLE_SPEECH_TO_TEXT AND NOT UFEEL_ENABLE_HEART_RATE AND
-   NOT UFEEL_ENABLE_HAND_TRACKING)
+   NOT UFEEL_ENABLE_HAND_TRACKING AND NOT UFEEL_ENABLE_BODY_TRACKING)
     target_sources(run_library_unit_tests PRIVATE TestFeatureSelection.cpp)
 endif()
 
 if(UFEEL_ENABLE_EMOTIONS AND UFEEL_ENABLE_EYE_TRACKING AND
-   UFEEL_ENABLE_SPEECH_TO_TEXT AND UFEEL_ENABLE_HEART_RATE AND UFEEL_ENABLE_HAND_TRACKING)
+   UFEEL_ENABLE_SPEECH_TO_TEXT AND UFEEL_ENABLE_HEART_RATE AND UFEEL_ENABLE_HAND_TRACKING AND
+   UFEEL_ENABLE_BODY_TRACKING)
     target_sources(run_library_unit_tests PRIVATE TestDataProcessor.cpp)
 endif()
 
@@ -56,7 +58,8 @@ if(UFEEL_ENABLE_EYE_TRACKING)
     )
 endif()
 
-if(UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING)
+if(UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING OR
+   UFEEL_ENABLE_BODY_TRACKING)
     target_sources(run_library_unit_tests PRIVATE
         Inference/TestModelLoader.cpp
         Inference/TestOneEuroFilter.cpp
@@ -72,6 +75,13 @@ if(UFEEL_ENABLE_HAND_TRACKING)
         HandTracking/TestHandSmoother.cpp
         HandTracking/TestHandTrackingDetector.cpp
         HandTracking/TestPalmDetection.cpp
+    )
+endif()
+
+if(UFEEL_ENABLE_BODY_TRACKING)
+    target_sources(run_library_unit_tests PRIVATE
+        BodyTracking/TestBodyPose.cpp
+        BodyTracking/TestBodyTrackingDetector.cpp
     )
 endif()
 
