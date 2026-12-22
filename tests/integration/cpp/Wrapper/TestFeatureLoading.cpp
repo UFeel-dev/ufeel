@@ -390,8 +390,6 @@ TEST(
 
     EXPECT_EQ(processor, nullptr);
     EXPECT_STREQ(
-        createError(),
-        "Video file sources need emotions, eye, hand or body tracking, which this build does not "
-        "include"
+        createError(), "Video file sources need a camera feature, which this build does not include"
     );
 }
