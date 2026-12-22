@@ -59,26 +59,6 @@ jobs:
           image: ${{ steps.toolchain.outputs.image }}
           command: test
 
-      - name: Locate the Windows crash
-        if: failure() && runner.os == 'Windows'
-        timeout-minutes: 10
-        shell: pwsh
-        run: |
-          $libraries = Get-ChildItem .cache/deps -Recurse -Filter opencv_core481.dll | Select-Object -First 1
-          $env:PATH = "$($libraries.DirectoryName);$env:PATH"
-          $bin = Resolve-Path build/tests/bin
-          Get-ChildItem $bin | Format-Table Name, Length
-          Select-String -Path build/tests/CMakeCache.txt -Pattern '^CMAKE_(LINKER|CXX_COMPILER):'
-          $program = "$bin\run_feature_loading_tests.exe"
-          $filter = '--gtest_filter=FeatureLoadingTest.ReportsOnlyDisabledFeaturesAsUnsupported'
-          $cdb = "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe"
-          if (Test-Path $cdb) {
-            & $cdb -g -G -lines -y $bin -c '.exr -1; r; kn 60; ub @rip L10; u @rip L6; lm; q' $program $filter
-          } else {
-            lldb --batch -o run -k 'thread backtrace -c 60' -k 'register read' -k 'disassemble --pc' -k quit -- $program $filter
-          }
-          exit 0
-
       - name: Run the C# adapter tests
         uses: ./.github/actions/ci-run
         with:
