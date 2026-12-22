@@ -414,6 +414,7 @@ endif()
 
 if(TARGET ufeel_tflite_inference)
     target_link_libraries(ufeel_tflite_inference PUBLIC ${OPENCV_CORE_LIBRARIES})
+    target_compile_definitions(ufeel_tflite_inference PUBLIC TFL_STATIC_LIBRARY_BUILD)
 endif()
 
 if(UFEEL_ENABLE_EYE_TRACKING)
