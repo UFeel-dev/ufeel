@@ -5,8 +5,8 @@ using System;
 namespace UFeel
 {
     /// <summary>
-    /// Hand and body tracking run on every camera frame. Emotions and eye tracking share the frames, at most one of them
-    /// (the most overdue) running per tick. Thread-safe.
+    /// Hand and body tracking run on every camera frame. Emotions, eye tracking and face recognition share the frames,
+    /// at most one of them (the most overdue) running per tick. Thread-safe.
     /// </summary>
     public sealed class FeatureScheduler
     {
@@ -26,12 +26,24 @@ namespace UFeel
             TimeSpan speechToText,
             TimeSpan heartRate,
             TimeSpan handTracking,
-            TimeSpan bodyTracking)
+            TimeSpan bodyTracking,
+            TimeSpan? faceRecognition = null)
         {
-            intervals = new[] { emotions, eyeTracking, speechToText, heartRate, handTracking, bodyTracking };
+            intervals = new[]
+            {
+                emotions,
+                eyeTracking,
+                speechToText,
+                heartRate,
+                handTracking,
+                bodyTracking,
+                faceRecognition ?? DefaultFaceRecognitionInterval,
+            };
         }
 
         public static TimeSpan DefaultMotionInterval { get; } = TimeSpan.FromMilliseconds(10);
+
+        public static TimeSpan DefaultFaceRecognitionInterval { get; } = TimeSpan.FromMilliseconds(500);
 
         public static FeatureScheduler CreateDefault()
         {

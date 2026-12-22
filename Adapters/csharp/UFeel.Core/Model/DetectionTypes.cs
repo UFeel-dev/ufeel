@@ -12,11 +12,12 @@ namespace UFeel
             DetectionType.SpeechToText |
             DetectionType.HeartRate |
             DetectionType.HandTracking |
-            DetectionType.BodyTracking;
+            DetectionType.BodyTracking |
+            DetectionType.FaceRecognition;
 
         /// <summary>Features that consume camera frames.</summary>
         public const DetectionType Image =
-            DetectionType.Emotions | DetectionType.EyeTracking | Motion;
+            DetectionType.Emotions | DetectionType.EyeTracking | DetectionType.FaceRecognition | Motion;
 
         /// <summary>Features that follow a movement, so they need every camera frame.</summary>
         public const DetectionType Motion = DetectionType.HandTracking | DetectionType.BodyTracking;
@@ -29,6 +30,7 @@ namespace UFeel
             DetectionType.HeartRate,
             DetectionType.HandTracking,
             DetectionType.BodyTracking,
+            DetectionType.FaceRecognition,
         };
 
         public static int IndexOf(DetectionType feature)

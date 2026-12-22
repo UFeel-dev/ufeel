@@ -13,7 +13,8 @@ namespace UFeel
             speechToText: SpeechToTextResult.Unavailable(SpeechToTextStatus.Disabled),
             heartRate: HeartRateResult.Unavailable(HeartRateStatus.NoData),
             handTracking: HandTrackingResult.Unavailable(HandTrackingStatus.FrameUnavailable),
-            bodyTracking: BodyTrackingResult.Unavailable(BodyTrackingStatus.FrameUnavailable));
+            bodyTracking: BodyTrackingResult.Unavailable(BodyTrackingStatus.FrameUnavailable),
+            faceRecognition: FaceRecognitionResult.Unavailable(FaceRecognitionStatus.FrameUnavailable));
 
         public UFeelSnapshot(
             long sequence,
@@ -31,7 +32,9 @@ namespace UFeel
             HandTrackingResult? handTracking = null,
             FeatureTiming handTrackingTiming = default,
             BodyTrackingResult? bodyTracking = null,
-            FeatureTiming bodyTrackingTiming = default)
+            FeatureTiming bodyTrackingTiming = default,
+            FaceRecognitionResult? faceRecognition = null,
+            FeatureTiming faceRecognitionTiming = default)
         {
             Sequence = sequence;
             FrameAvailable = frameAvailable;
@@ -49,6 +52,8 @@ namespace UFeel
             HandTrackingTiming = handTrackingTiming;
             BodyTracking = bodyTracking ?? BodyTrackingResult.Unavailable(BodyTrackingStatus.FrameUnavailable);
             BodyTrackingTiming = bodyTrackingTiming;
+            FaceRecognition = faceRecognition ?? FaceRecognitionResult.Unavailable(FaceRecognitionStatus.FrameUnavailable);
+            FaceRecognitionTiming = faceRecognitionTiming;
         }
 
         public long Sequence { get; }
@@ -70,6 +75,7 @@ namespace UFeel
         public HeartRateResult HeartRate { get; }
         public HandTrackingResult HandTracking { get; }
         public BodyTrackingResult BodyTracking { get; }
+        public FaceRecognitionResult FaceRecognition { get; }
 
         public FeatureTiming EmotionsTiming { get; }
         public FeatureTiming EyeTrackingTiming { get; }
@@ -77,5 +83,6 @@ namespace UFeel
         public FeatureTiming HeartRateTiming { get; }
         public FeatureTiming HandTrackingTiming { get; }
         public FeatureTiming BodyTrackingTiming { get; }
+        public FeatureTiming FaceRecognitionTiming { get; }
     }
 }

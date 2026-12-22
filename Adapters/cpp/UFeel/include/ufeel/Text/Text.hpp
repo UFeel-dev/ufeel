@@ -6,6 +6,7 @@
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
@@ -33,6 +34,7 @@ namespace ufeel::text
 [[nodiscard]] auto bodyTracking(const BodyTrackingResult& result) -> std::string;
 /** How the player should move, empty when the body is well placed. */
 [[nodiscard]] auto bodyPlacement(BodyFeedback feedback) -> std::string_view;
+[[nodiscard]] auto faceRecognition(const FaceRecognitionResult& result) -> std::string;
 [[nodiscard]] auto
 eyeTrackingCalibrationFailure(const EyeTrackingCalibrationDiagnostics& diagnostics) -> std::string;
 [[nodiscard]] auto eyeTrackingCalibrationFailure(EyeTrackingCalibrationFailureReason reason)

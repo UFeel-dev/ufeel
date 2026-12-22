@@ -5,6 +5,7 @@
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Model/Frame.hpp"
 #include "ufeel/Model/FrameSource.hpp"
@@ -420,6 +421,7 @@ auto Session::captureFrame(
     eyeTracking_ = {.status = EyeTrackingStatus::FrameUnavailable};
     handTracking_ = {.status = HandTrackingStatus::FrameUnavailable, .hands = {}};
     bodyTracking_ = {.status = BodyTrackingStatus::FrameUnavailable, .body = {}};
+    faceRecognition_ = {.status = FaceRecognitionStatus::FrameUnavailable};
     resetTiming(imageDetectionTypes);
     smoother_.reset();
     return false;
@@ -499,6 +501,10 @@ void Session::readResults(
     {
         bodyTracking_ = processor_.bodyTracking();
     }
+    if (hasAny(features, DetectionType::FaceRecognition))
+    {
+        faceRecognition_ = processor_.faceRecognition();
+    }
 }
 
 void Session::resetInactive(
@@ -531,6 +537,10 @@ void Session::resetInactive(
     {
         bodyTracking_ = {};
     }
+    if (!hasAny(active, DetectionType::FaceRecognition))
+    {
+        faceRecognition_ = {};
+    }
 }
 
 void Session::markUnsupported(
@@ -558,6 +568,9 @@ void Session::markUnsupported(
         break;
     case DetectionType::BodyTracking:
         bodyTracking_ = {.status = BodyTrackingStatus::UnsupportedFeature, .body = {}};
+        break;
+    case DetectionType::FaceRecognition:
+        faceRecognition_ = {.status = FaceRecognitionStatus::UnsupportedFeature};
         break;
     case DetectionType::None:
         break;
@@ -635,12 +648,14 @@ auto Session::snapshot(
         .heartRate = heartRate_,
         .handTracking = handTracking_,
         .bodyTracking = bodyTracking_,
+        .faceRecognition = faceRecognition_,
         .emotionsTiming = timings_.at(detectionIndex(DetectionType::Emotions)),
         .eyeTrackingTiming = timings_.at(detectionIndex(DetectionType::EyeTracking)),
         .speechToTextTiming = timings_.at(detectionIndex(DetectionType::SpeechToText)),
         .heartRateTiming = timings_.at(detectionIndex(DetectionType::HeartRate)),
         .handTrackingTiming = timings_.at(detectionIndex(DetectionType::HandTracking)),
         .bodyTrackingTiming = timings_.at(detectionIndex(DetectionType::BodyTracking)),
+        .faceRecognitionTiming = timings_.at(detectionIndex(DetectionType::FaceRecognition)),
     });
 }
 

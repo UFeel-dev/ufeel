@@ -21,6 +21,8 @@ internal static class TestEnvironment
     public static string HandSequence { get; } = CreateSequence(
         Path.Combine(RepositoryDirectory, "tests", "resources", "hand.jpg"), "hand");
 
+    private static readonly Lazy<string> MovingFaceSequence = new(CreateMovingFaceSequence);
+
     public static string Version => File.ReadAllText(Path.Combine(RepositoryDirectory, "VERSION")).Trim();
 
     public static UFeelPackageLayout Layout => UFeelPackageLayout.FromRoot(PackageDirectory);
@@ -32,6 +34,11 @@ internal static class TestEnvironment
             layout.ModelDirectory,
             withSpeech ? layout.SpeechModelPath : null,
             FrameSource.VideoFile(FaceSequence));
+    }
+
+    public static UFeelProcessor MovingFaceVideoProcessor()
+    {
+        return new UFeelProcessor(Layout.ModelDirectory, null, FrameSource.VideoFile(MovingFaceSequence.Value));
     }
 
     public static UFeelProcessor HandVideoProcessor()
@@ -60,6 +67,32 @@ internal static class TestEnvironment
     }
 
     private static string CreateFaceSequence() => CreateSequence(FaceImage, "face");
+
+    private static string CreateMovingFaceSequence()
+    {
+        using UFeelProcessor processor = FaceVideoProcessor();
+        processor.UpdateFrame();
+        FrameData frame = processor.GetFrame() ?? throw new InvalidOperationException("The face frame is unavailable.");
+
+        byte[] pixels = frame.Data.ToArray();
+        string directory = Path.Combine(Path.GetTempPath(), "ufeel-core-tests");
+        for (int brightness = 0; brightness < 7; brightness++)
+        {
+            using FileStream file = File.Create(Path.Combine(directory, $"moving_{brightness:D3}.ppm"));
+            file.Write(System.Text.Encoding.ASCII.GetBytes($"P6 {frame.Width} {frame.Height} 255\n"));
+            for (int y = 0; y < frame.Height; y++)
+            {
+                for (int x = 0; x < frame.Width; x++)
+                {
+                    int pixel = (y * frame.Stride) + (x * frame.Channels);
+                    for (int channel = 2; channel >= 0; channel--)
+                        file.WriteByte((byte)Math.Min(255, pixels[pixel + channel] + brightness));
+                }
+            }
+        }
+
+        return Path.Combine(directory, "moving_%03d.ppm");
+    }
 
     private static string CreateSequence(string image, string name)
     {

@@ -20,6 +20,7 @@ namespace UFeel
         private readonly HeartRateReader heartRate;
         private readonly HandTrackingReader handTracking;
         private readonly BodyTrackingReader bodyTracking;
+        private readonly FaceRecognitionReader faceRecognition;
         private readonly CamerasReader cameras;
         private readonly FrameReader frames = new();
 
@@ -53,6 +54,7 @@ namespace UFeel
                 heartRate = new HeartRateReader();
                 handTracking = new HandTrackingReader();
                 bodyTracking = new BodyTrackingReader();
+                faceRecognition = new FaceRecognitionReader();
                 cameras = new CamerasReader();
             }
             catch
@@ -190,6 +192,79 @@ namespace UFeel
         public HandTrackingResult GetHandTracking() => handTracking.Read(Handle);
 
         public BodyTrackingResult GetBodyTracking() => bodyTracking.Read(Handle);
+
+        public FaceRecognitionResult GetFaceRecognition() => faceRecognition.Read(Handle);
+
+        /// <summary>
+        /// Records the closest face over the next updates, until the result is valid with the id of the person.
+        /// Ask the person first, this is biometric data.
+        /// </summary>
+        public void BeginRememberingFace()
+        {
+            UFeelException.ThrowIfFailed(
+                (UFeelStatus)NativeMethods.ufeel_begin_remembering_face(Handle),
+                "begin remembering a face");
+        }
+
+        public void CancelRememberingFace()
+        {
+            UFeelException.ThrowIfFailed(
+                (UFeelStatus)NativeMethods.ufeel_cancel_remembering_face(Handle),
+                "cancel remembering a face");
+        }
+
+        /// <summary>Empty without face-recognition support.</summary>
+        public IReadOnlyList<uint> GetPeople()
+        {
+            const string operation = "list the remembered people";
+
+            UFeelStatus status = (UFeelStatus)NativeMethods.ufeel_get_people(Handle, null, 0, out int count);
+            if (status == UFeelStatus.UnsupportedFeature)
+                return Array.Empty<uint>();
+
+            UFeelException.ThrowIfFailed(status, operation);
+            uint[] ids = new uint[count];
+            UFeelException.ThrowIfFailed(
+                (UFeelStatus)NativeMethods.ufeel_get_people(Handle, ids, ids.Length, out _), operation);
+            return ids;
+        }
+
+        /// <summary>False for an unknown person. The people file is unchanged until <see cref="SavePeople"/>.</summary>
+        public bool ForgetPerson(uint personId)
+        {
+            return TrueUnless(
+                (UFeelStatus)NativeMethods.ufeel_forget_person(Handle, personId),
+                UFeelStatus.InvalidArgument,
+                "forget a person");
+        }
+
+        /// <summary>The people file is unchanged until <see cref="SavePeople"/>.</summary>
+        public void ForgetEveryone()
+        {
+            UFeelException.ThrowIfFailed(
+                (UFeelStatus)NativeMethods.ufeel_forget_everyone(Handle),
+                "forget everyone");
+        }
+
+        /// <summary>False when the native side could not write the file.</summary>
+        public bool SavePeople(string path)
+        {
+            RequirePath(path, nameof(path));
+            return TrueUnless(
+                (UFeelStatus)NativeMethods.ufeel_save_people(Handle, path),
+                UFeelStatus.PeopleFileFailed,
+                "save the remembered people");
+        }
+
+        /// <summary>False when the file is missing, invalid or from another recognition model.</summary>
+        public bool LoadPeople(string path)
+        {
+            RequirePath(path, nameof(path));
+            return TrueUnless(
+                (UFeelStatus)NativeMethods.ufeel_load_people(Handle, path),
+                UFeelStatus.PeopleFileFailed,
+                "load the remembered people");
+        }
 
         /// <summary>Tracks at most 1 or 2 hands (the default).</summary>
         public void SetHandTrackingMaxHands(int count)
@@ -398,6 +473,14 @@ namespace UFeel
                 "cancel eye-tracking calibration");
         }
 
+        /// <summary>Removes the active calibration, so there is no screen position until the next one.</summary>
+        public void ClearEyeTrackingCalibration()
+        {
+            UFeelException.ThrowIfFailed(
+                (UFeelStatus)NativeMethods.ufeel_clear_eye_tracking_calibration(Handle),
+                "clear eye-tracking calibration");
+        }
+
         public EyeTrackingCalibrationProgress GetEyeTrackingCalibrationProgress()
         {
             UFeelException.ThrowIfFailed(
@@ -571,6 +654,7 @@ namespace UFeel
             heartRate?.Dispose();
             handTracking?.Dispose();
             bodyTracking?.Dispose();
+            faceRecognition?.Dispose();
             microphones?.Dispose();
             speechUtterances?.Dispose();
             speechToText?.Dispose();

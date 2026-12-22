@@ -335,6 +335,16 @@ namespace UFeel.Interop
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeFaceRecognitionResult
+    {
+        public int Status;
+        public uint PersonId;
+        public float Similarity;
+        public float RememberProgress;
+        public NativeRect Face;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct NativeHeartRateResult
     {
         public int Status;

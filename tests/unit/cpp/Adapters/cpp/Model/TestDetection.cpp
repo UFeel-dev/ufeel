@@ -12,7 +12,8 @@ TEST(
 )
 {
     const DetectionType image = DetectionType::Emotions | DetectionType::EyeTracking |
-                                DetectionType::HandTracking | DetectionType::BodyTracking;
+                                DetectionType::HandTracking | DetectionType::BodyTracking |
+                                DetectionType::FaceRecognition;
 
     EXPECT_EQ(image, ufeel::imageDetectionTypes);
     EXPECT_EQ(

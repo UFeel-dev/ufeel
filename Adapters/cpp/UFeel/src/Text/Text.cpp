@@ -5,6 +5,7 @@
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
@@ -431,6 +432,34 @@ auto bodyTracking(
         line.append(", ").append(advice);
     }
     return line;
+}
+
+auto faceRecognition(
+    const FaceRecognitionResult& result
+) -> std::string
+{
+    switch (result.status)
+    {
+    case FaceRecognitionStatus::Valid:
+        return "Person " + std::to_string(result.personId) + ", similarity " +
+               fixed(result.similarity, 2);
+    case FaceRecognitionStatus::Remembering:
+        return "Remembering, " + fixed(result.rememberProgress * 100.0F, 0) + "%";
+    case FaceRecognitionStatus::Checking:
+        return "Checking the face";
+    case FaceRecognitionStatus::Unknown:
+        return "Nobody remembered";
+    case FaceRecognitionStatus::FaceUnavailable:
+        return "No face";
+    case FaceRecognitionStatus::FrameUnavailable:
+        return "Camera frame unavailable";
+    case FaceRecognitionStatus::UnsupportedFeature:
+        return "Face recognition is not built in";
+    case FaceRecognitionStatus::InternalError:
+    case FaceRecognitionStatus::InvalidProcessor:
+        break;
+    }
+    return "Face recognition unavailable";
 }
 
 auto eyeTrackingCalibrationFailure(

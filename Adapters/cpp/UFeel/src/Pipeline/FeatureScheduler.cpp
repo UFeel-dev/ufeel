@@ -23,6 +23,7 @@ FeatureScheduler::FeatureScheduler(
           intervals.heartRate,
           intervals.handTracking,
           intervals.bodyTracking,
+          intervals.faceRecognition,
       }
 {
 }

@@ -228,6 +228,26 @@ namespace UFeel
             return string.Empty;
         }
 
+        public static string FaceRecognition(FaceRecognitionResult result)
+        {
+            if (result is null)
+                throw new ArgumentNullException(nameof(result));
+
+            return result.Status switch
+            {
+                FaceRecognitionStatus.Valid => string.Format(
+                    CultureInfo.InvariantCulture, "Person {0}, similarity {1:F2}", result.PersonId, result.Similarity),
+                FaceRecognitionStatus.Remembering => string.Format(
+                    CultureInfo.InvariantCulture, "Remembering, {0:F0}%", result.RememberProgress * 100F),
+                FaceRecognitionStatus.Checking => "Checking the face",
+                FaceRecognitionStatus.Unknown => "Nobody remembered",
+                FaceRecognitionStatus.FaceUnavailable => "No face",
+                FaceRecognitionStatus.FrameUnavailable => "Camera frame unavailable",
+                FaceRecognitionStatus.UnsupportedFeature => "Face recognition is not built in",
+                _ => "Face recognition unavailable",
+            };
+        }
+
         public static string EyeTrackingCalibrationFailure(EyeTrackingCalibrationDiagnostics diagnostics)
         {
             if (diagnostics is null)

@@ -163,6 +163,9 @@ namespace UFeel.Interop
         internal static extern int ufeel_cancel_eye_tracking_calibration(IntPtr processor);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_clear_eye_tracking_calibration(IntPtr processor);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int ufeel_set_eye_tracking_head_weight(IntPtr processor, float weight);
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
@@ -292,5 +295,37 @@ namespace UFeel.Interop
 
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         internal static extern void ufeel_free_body_tracking_result(IntPtr result);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_get_face_recognition_result(IntPtr processor, IntPtr result);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern IntPtr ufeel_create_face_recognition_result();
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void ufeel_free_face_recognition_result(IntPtr result);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_begin_remembering_face(IntPtr processor);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_cancel_remembering_face(IntPtr processor);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_get_people(IntPtr processor, [Out] uint[]? ids, int capacity, out int count);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_forget_person(IntPtr processor, uint personId);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_forget_everyone(IntPtr processor);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_save_people(
+            IntPtr processor, [MarshalAs(UnmanagedType.LPUTF8Str)] string utf8Path);
+
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int ufeel_load_people(
+            IntPtr processor, [MarshalAs(UnmanagedType.LPUTF8Str)] string utf8Path);
     }
 }

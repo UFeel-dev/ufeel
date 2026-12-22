@@ -19,6 +19,7 @@ constexpr ufeel::FeatureIntervals intervals{
     .heartRate = std::chrono::seconds(1),
     .handTracking = std::chrono::milliseconds(30),
     .bodyTracking = std::chrono::milliseconds(30),
+    .faceRecognition = std::chrono::milliseconds(500),
 };
 
 } // namespace
@@ -36,6 +37,7 @@ TEST(
             DetectionType::HandTracking | DetectionType::BodyTracking
     );
     EXPECT_EQ(scheduler.takeDue(start, ufeel::allDetectionTypes), DetectionType::EyeTracking);
+    EXPECT_EQ(scheduler.takeDue(start, ufeel::allDetectionTypes), DetectionType::FaceRecognition);
     EXPECT_EQ(scheduler.takeDue(start, ufeel::allDetectionTypes), DetectionType::None);
 }
 
@@ -45,6 +47,7 @@ TEST(
 {
     ufeel::FeatureScheduler scheduler(intervals);
     const ufeel::Clock::time_point start{};
+    static_cast<void>(scheduler.takeDue(start, ufeel::imageDetectionTypes));
     static_cast<void>(scheduler.takeDue(start, ufeel::imageDetectionTypes));
     static_cast<void>(scheduler.takeDue(start, ufeel::imageDetectionTypes));
 

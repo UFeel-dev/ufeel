@@ -22,5 +22,7 @@ namespace UFeel
         CameraUnavailable = 15,
         NoHandTracking = 16,
         NoBodyTracking = 17,
+        NoFaceRecognition = 18,
+        PeopleFileFailed = 19,
     }
 }

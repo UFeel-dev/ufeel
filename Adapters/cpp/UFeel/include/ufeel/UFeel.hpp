@@ -11,6 +11,7 @@
 #include "ufeel/Configuration/EmotionCalibrationProfileStore.hpp"     // IWYU pragma: export
 #include "ufeel/Configuration/EyeTrackingCalibrationProfileStore.hpp" // IWYU pragma: export
 #include "ufeel/Configuration/PackageLayout.hpp"                      // IWYU pragma: export
+#include "ufeel/Configuration/PeopleStore.hpp"                        // IWYU pragma: export
 #include "ufeel/Configuration/ProfileStorage.hpp"                     // IWYU pragma: export
 #include "ufeel/Model/BodyTrackingResult.hpp"                         // IWYU pragma: export
 #include "ufeel/Model/Camera.hpp"                                     // IWYU pragma: export
@@ -19,6 +20,7 @@
 #include "ufeel/Model/EmotionResult.hpp"                              // IWYU pragma: export
 #include "ufeel/Model/EyeTrackingCalibration.hpp"                     // IWYU pragma: export
 #include "ufeel/Model/EyeTrackingResult.hpp"                          // IWYU pragma: export
+#include "ufeel/Model/FaceRecognitionResult.hpp"                      // IWYU pragma: export
 #include "ufeel/Model/Flags.hpp"                                      // IWYU pragma: export
 #include "ufeel/Model/Frame.hpp"                                      // IWYU pragma: export
 #include "ufeel/Model/FrameSource.hpp"                                // IWYU pragma: export

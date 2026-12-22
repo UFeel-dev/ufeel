@@ -3,6 +3,7 @@
 #include "DataProcessor.hpp"
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "FaceRecognition/FaceRecognitionResult.hpp"
 #include "HandTracking/HandTrackingResult.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
@@ -16,6 +17,7 @@
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Model/Frame.hpp"
 #include "ufeel/Model/FrameSource.hpp"
@@ -166,6 +168,59 @@ TEST(
     EXPECT_EQ(processor.bodyTracking().status, ufeel::BodyTrackingStatus::BodyUnavailable);
     backend->unsupportedFeatures = BodyTracking;
     EXPECT_EQ(processor.bodyTracking().status, ufeel::BodyTrackingStatus::UnsupportedFeature);
+}
+
+TEST(
+    ProcessorTest, ReadsTheRecognizedPerson
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    backend->faceRecognition = {
+        .status = FaceRecognitionStatus::Valid,
+        .personId = 3,
+        .similarity = 0.8F,
+        .rememberProgress = 1.0F,
+        .face = {.x = 0.1F, .y = 0.2F, .width = 0.3F, .height = 0.4F},
+    };
+
+    const auto result = processor.faceRecognition();
+
+    ASSERT_TRUE(result.isValid());
+    EXPECT_EQ(result.personId, 3U);
+    EXPECT_FLOAT_EQ(result.similarity, 0.8F);
+    EXPECT_FLOAT_EQ(result.rememberProgress, 1.0F);
+    EXPECT_FLOAT_EQ(result.face.height, 0.4F);
+
+    backend->faceRecognition = {.status = FaceRecognitionStatus::Unknown};
+    EXPECT_EQ(processor.faceRecognition().status, ufeel::FaceRecognitionStatus::Unknown);
+    backend->unsupportedFeatures = FaceRecognition;
+    EXPECT_EQ(processor.faceRecognition().status, ufeel::FaceRecognitionStatus::UnsupportedFeature);
+    EXPECT_TRUE(processor.people().empty());
+}
+
+TEST(
+    ProcessorTest, RemembersAndForgetsPeople
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    processor.beginRememberingFace();
+    EXPECT_TRUE(backend->rememberingFace);
+    processor.cancelRememberingFace();
+    EXPECT_FALSE(backend->rememberingFace);
+
+    EXPECT_EQ(processor.people(), (std::vector<std::uint32_t>{1, 3}));
+    EXPECT_FALSE(processor.forgetPerson(2));
+    EXPECT_TRUE(processor.forgetPerson(1));
+    EXPECT_EQ(processor.people(), std::vector<std::uint32_t>{3});
+    processor.forgetEveryone();
+    EXPECT_TRUE(processor.people().empty());
+
+    EXPECT_TRUE(processor.savePeople("people.txt"));
+    EXPECT_TRUE(processor.loadPeople("people.txt"));
+    backend->peopleFileWorks = false;
+    EXPECT_FALSE(processor.savePeople("people.txt"));
+    EXPECT_FALSE(processor.loadPeople("people.txt"));
 }
 
 TEST(
@@ -526,6 +581,7 @@ TEST(
     processor.setEyeTrackingCalibrationTarget(0.1F, 0.9F);
     EXPECT_TRUE(processor.finishEyeTrackingCalibration());
     processor.cancelEyeTrackingCalibration();
+    processor.clearEyeTrackingCalibration();
 
     backend->eyeTrackingCalibrationFinished = false;
     EXPECT_FALSE(processor.finishEyeTrackingCalibration());
@@ -682,7 +738,7 @@ TEST(
         processor.supportedFeatures(),
         ufeel::DetectionType::Emotions | ufeel::DetectionType::EyeTracking |
             ufeel::DetectionType::HeartRate | ufeel::DetectionType::HandTracking |
-            ufeel::DetectionType::BodyTracking
+            ufeel::DetectionType::BodyTracking | ufeel::DetectionType::FaceRecognition
     );
 }
 

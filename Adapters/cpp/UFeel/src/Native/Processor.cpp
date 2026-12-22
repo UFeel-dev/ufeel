@@ -9,6 +9,7 @@
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/Frame.hpp"
 #include "ufeel/Model/FrameSource.hpp"
 #include "ufeel/Model/HandTrackingResult.hpp"
@@ -85,6 +86,8 @@ constexpr auto isKnown(
     case Status::NoHeartRate:
     case Status::NoHandTracking:
     case Status::NoBodyTracking:
+    case Status::NoFaceRecognition:
+    case Status::PeopleFileFailed:
     case Status::InvalidArgument:
     case Status::InvalidState:
     case Status::EyeTrackingCalibrationFailed:
@@ -204,6 +207,26 @@ constexpr auto isKnown(
     case BodyTrackingStatus::FrameUnavailable:
     case BodyTrackingStatus::BodyUnavailable:
     case BodyTrackingStatus::Valid:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
+    FaceRecognitionStatus status
+) -> bool
+{
+    switch (status)
+    {
+    case FaceRecognitionStatus::InternalError:
+    case FaceRecognitionStatus::InvalidProcessor:
+    case FaceRecognitionStatus::UnsupportedFeature:
+    case FaceRecognitionStatus::FrameUnavailable:
+    case FaceRecognitionStatus::FaceUnavailable:
+    case FaceRecognitionStatus::Remembering:
+    case FaceRecognitionStatus::Valid:
+    case FaceRecognitionStatus::Unknown:
+    case FaceRecognitionStatus::Checking:
         return true;
     }
     return false;
@@ -831,6 +854,98 @@ auto Processor::bodyTracking() -> BodyTrackingResult
     return result;
 }
 
+auto Processor::faceRecognition() -> FaceRecognitionResult
+{
+    constexpr std::string_view operation = "retrieve the recognized person";
+
+    UFeelFaceRecognitionResult native{};
+    const Status status =
+        checkStatus(ufeel_get_face_recognition_result(handle(), &native), operation);
+    if (status == Status::UnsupportedFeature)
+    {
+        return {.status = FaceRecognitionStatus::UnsupportedFeature};
+    }
+    throwUnless(status, operation, Status::NoFaceRecognition);
+
+    return {
+        .status =
+            toKnown<FaceRecognitionStatus>(native.status, operation, "face-recognition status"),
+        .personId = native.personId,
+        .similarity = native.similarity,
+        .rememberProgress = native.rememberProgress,
+        .face =
+            {.x = native.face.x,
+             .y = native.face.y,
+             .width = native.face.width,
+             .height = native.face.height},
+    };
+}
+
+void Processor::beginRememberingFace()
+{
+    require(ufeel_begin_remembering_face(handle()), "begin remembering a face");
+}
+
+void Processor::cancelRememberingFace()
+{
+    require(ufeel_cancel_remembering_face(handle()), "cancel remembering a face");
+}
+
+auto Processor::people() -> std::vector<std::uint32_t>
+{
+    constexpr std::string_view operation = "list the remembered people";
+
+    std::int32_t count = 0;
+    const Status status = checkStatus(ufeel_get_people(handle(), nullptr, 0, &count), operation);
+    if (status == Status::UnsupportedFeature)
+    {
+        return {};
+    }
+    throwUnless(status, operation);
+
+    std::vector<std::uint32_t> ids(static_cast<std::size_t>(count));
+    require(ufeel_get_people(handle(), ids.data(), count, &count), operation);
+    return ids;
+}
+
+auto Processor::forgetPerson(
+    std::uint32_t personId
+) -> bool
+{
+    return trueUnless(
+        ufeel_forget_person(handle(), personId), "forget a person", Status::InvalidArgument
+    );
+}
+
+void Processor::forgetEveryone()
+{
+    require(ufeel_forget_everyone(handle()), "forget everyone");
+}
+
+auto Processor::savePeople(
+    const std::filesystem::path& path
+) -> bool
+{
+    requirePath(path, "people path");
+    return trueUnless(
+        ufeel_save_people(handle(), toUtf8(path).c_str()),
+        "save the remembered people",
+        Status::PeopleFileFailed
+    );
+}
+
+auto Processor::loadPeople(
+    const std::filesystem::path& path
+) -> bool
+{
+    requirePath(path, "people path");
+    return trueUnless(
+        ufeel_load_people(handle(), toUtf8(path).c_str()),
+        "load the remembered people",
+        Status::PeopleFileFailed
+    );
+}
+
 void Processor::setHandTrackingMaxHands(
     int count
 )
@@ -1101,6 +1216,11 @@ auto Processor::finishEyeTrackingCalibration() -> bool
 void Processor::cancelEyeTrackingCalibration()
 {
     require(ufeel_cancel_eye_tracking_calibration(handle()), "cancel eye-tracking calibration");
+}
+
+void Processor::clearEyeTrackingCalibration()
+{
+    require(ufeel_clear_eye_tracking_calibration(handle()), "clear eye-tracking calibration");
 }
 
 auto Processor::eyeTrackingCalibrationProgress() -> EyeTrackingCalibrationProgress

@@ -21,6 +21,7 @@ struct FeatureIntervals
     Clock::duration heartRate = std::chrono::seconds(1);
     Clock::duration handTracking = std::chrono::milliseconds(10);
     Clock::duration bodyTracking = std::chrono::milliseconds(10);
+    Clock::duration faceRecognition = std::chrono::milliseconds(500);
 };
 
 class FeatureScheduler

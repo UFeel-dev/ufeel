@@ -7,6 +7,7 @@
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "FaceRecognition/FaceRecognitionResult.hpp"
 #include "HandTracking/HandTrackingResult.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
@@ -70,6 +71,12 @@ public:
     int handTrackingMaxHands = static_cast<int>(HAND_MAX_COUNT);
     HandPointerArea handTrackingPointerArea;
     BodyTrackingResult bodyTracking{.status = BodyTrackingStatus::Valid};
+    DataProcessorStatus faceRecognitionStatus = DataProcessorStatus::Ok;
+    FaceRecognitionResult faceRecognition{.status = FaceRecognitionStatus::Valid, .personId = 1};
+    std::vector<std::uint32_t> people{1, 3};
+    bool peopleFileWorks = true;
+    std::string peoplePath;
+    bool rememberingFace = false;
     std::string pairingCode;
     std::optional<double> variability;
     std::vector<CameraInfo> cameraList{
@@ -176,8 +183,8 @@ public:
 
     [[nodiscard]] auto supportedDetections() const -> std::uint32_t override
     {
-        constexpr std::uint32_t all =
-            Emotions | EyeTracking | Speech | HeartRate | HandTracking | BodyTracking;
+        constexpr std::uint32_t all = Emotions | EyeTracking | Speech | HeartRate | HandTracking |
+                                      BodyTracking | FaceRecognition;
         return all & ~unsupportedFeatures;
     }
 
@@ -521,6 +528,66 @@ public:
         return bodyTracking;
     }
 
+    auto updateFaceRecognition() -> DataProcessorStatus override
+    {
+        return faceRecognitionStatus;
+    }
+
+    auto updateFaceRecognitionFromFrame(
+        const cv::Mat& frame
+    ) -> DataProcessorStatus override
+    {
+        static_cast<void>(frame);
+        return faceRecognitionStatus;
+    }
+
+    [[nodiscard]] auto getFaceRecognition() const -> FaceRecognitionResult override
+    {
+        return faceRecognition;
+    }
+
+    void beginRememberingFace() override
+    {
+        rememberingFace = true;
+    }
+
+    void cancelRememberingFace() override
+    {
+        rememberingFace = false;
+    }
+
+    [[nodiscard]] auto getPeople() const -> std::vector<std::uint32_t> override
+    {
+        return people;
+    }
+
+    [[nodiscard]] auto forgetPerson(
+        std::uint32_t personId
+    ) -> bool override
+    {
+        return std::erase(people, personId) > 0;
+    }
+
+    void forgetEveryone() override
+    {
+        people.clear();
+    }
+
+    [[nodiscard]] auto savePeople(
+        const std::string& path
+    ) const -> bool override
+    {
+        return peopleFileWorks && !path.empty();
+    }
+
+    [[nodiscard]] auto loadPeople(
+        const std::string& path
+    ) -> bool override
+    {
+        peoplePath = path;
+        return peopleFileWorks;
+    }
+
     void beginEyeTrackingCalibration() override
     {
         throwIfEnabled(throwOnEyeTrackingCalibration);
@@ -540,6 +607,11 @@ public:
     {
         throwIfEnabled(throwOnEyeTrackingCalibration);
         return eyeTrackingCalibrationFinished;
+    }
+
+    void clearEyeTrackingCalibration() override
+    {
+        throwIfEnabled(throwOnEyeTrackingCalibration);
     }
 
     void cancelEyeTrackingCalibration() override

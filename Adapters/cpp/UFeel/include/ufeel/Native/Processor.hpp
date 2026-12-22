@@ -10,6 +10,7 @@
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/Frame.hpp"
 #include "ufeel/Model/FrameSource.hpp"
 #include "ufeel/Model/HandTrackingResult.hpp"
@@ -65,6 +66,21 @@ public:
     [[nodiscard]] auto heartRate() -> HeartRateResult;
     [[nodiscard]] auto handTracking() -> HandTrackingResult;
     [[nodiscard]] auto bodyTracking() -> BodyTrackingResult;
+    [[nodiscard]] auto faceRecognition() -> FaceRecognitionResult;
+
+    /** Records the closest face over the next updates, until the result is valid with the id of the
+     * person. Ask the person first, this is biometric data. */
+    void beginRememberingFace();
+    void cancelRememberingFace();
+    /** Empty without face-recognition support. */
+    [[nodiscard]] auto people() -> std::vector<std::uint32_t>;
+    /** False for an unknown person. The people file is unchanged until savePeople(). */
+    [[nodiscard]] auto forgetPerson(std::uint32_t personId) -> bool;
+    /** The people file is unchanged until savePeople(). */
+    void forgetEveryone();
+    [[nodiscard]] auto savePeople(const std::filesystem::path& path) -> bool;
+    /** False when the file is missing, invalid or from another recognition model. */
+    [[nodiscard]] auto loadPeople(const std::filesystem::path& path) -> bool;
 
     void setSpeechToTextEnabled(bool enabled);
     /** Empty restores free dictation. False when no phrase uses a word of the speech model. */
@@ -96,6 +112,8 @@ public:
     void setEyeTrackingCalibrationTarget(float screenX, float screenY);
     [[nodiscard]] auto finishEyeTrackingCalibration() -> bool;
     void cancelEyeTrackingCalibration();
+    /** Removes the active calibration, so there is no screen position until the next one. */
+    void clearEyeTrackingCalibration();
     [[nodiscard]] auto eyeTrackingCalibrationProgress() -> EyeTrackingCalibrationProgress;
     [[nodiscard]] auto eyeTrackingCalibrationDiagnostics() -> EyeTrackingCalibrationDiagnostics;
     [[nodiscard]] auto saveEyeTrackingCalibrationProfile(const std::filesystem::path& path) -> bool;

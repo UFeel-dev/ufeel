@@ -3,6 +3,7 @@
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
@@ -195,6 +196,37 @@ TEST(
     EXPECT_EQ(ufeel::text::bodyPlacement(BodyFeedback::LeftEdge), "Move right");
     EXPECT_EQ(ufeel::text::bodyPlacement(BodyFeedback::RightEdge), "Move left");
     EXPECT_TRUE(ufeel::text::bodyPlacement(BodyFeedback::None).empty());
+}
+
+TEST(
+    TextTest, DescribesTheRecognizedPerson
+)
+{
+    using ufeel::FaceRecognitionStatus;
+    using ufeel::text::faceRecognition;
+
+    EXPECT_EQ(
+        faceRecognition(
+            {.status = FaceRecognitionStatus::Valid, .personId = 2, .similarity = 0.756F}
+        ),
+        "Person 2, similarity 0.76"
+    );
+    EXPECT_EQ(
+        faceRecognition({.status = FaceRecognitionStatus::Remembering, .rememberProgress = 0.4F}),
+        "Remembering, 40%"
+    );
+    EXPECT_EQ(faceRecognition({.status = FaceRecognitionStatus::Checking}), "Checking the face");
+    EXPECT_EQ(faceRecognition({.status = FaceRecognitionStatus::Unknown}), "Nobody remembered");
+    EXPECT_EQ(faceRecognition({.status = FaceRecognitionStatus::FaceUnavailable}), "No face");
+    EXPECT_EQ(faceRecognition({}), "Camera frame unavailable");
+    EXPECT_EQ(
+        faceRecognition({.status = FaceRecognitionStatus::UnsupportedFeature}),
+        "Face recognition is not built in"
+    );
+    EXPECT_EQ(
+        faceRecognition({.status = FaceRecognitionStatus::InternalError}),
+        "Face recognition unavailable"
+    );
 }
 
 TEST(
