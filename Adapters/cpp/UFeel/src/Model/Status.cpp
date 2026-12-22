@@ -23,6 +23,8 @@ auto toString(
         return "NoHeartRate";
     case Status::NoHandTracking:
         return "NoHandTracking";
+    case Status::NoBodyTracking:
+        return "NoBodyTracking";
     case Status::InvalidArgument:
         return "InvalidArgument";
     case Status::InvalidState:
@@ -68,6 +70,8 @@ auto describe(
         return "No heart-rate reading is available.";
     case Status::NoHandTracking:
         return "No hand is tracked.";
+    case Status::NoBodyTracking:
+        return "No body is tracked.";
     case Status::InvalidArgument:
         return "One or more arguments are invalid.";
     case Status::InvalidState:

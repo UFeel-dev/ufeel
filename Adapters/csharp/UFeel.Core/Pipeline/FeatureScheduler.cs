@@ -5,7 +5,7 @@ using System;
 namespace UFeel
 {
     /// <summary>
-    /// Hand tracking runs on every camera frame. Emotions and eye tracking share the frames, at most one of them
+    /// Hand and body tracking run on every camera frame. Emotions and eye tracking share the frames, at most one of them
     /// (the most overdue) running per tick. Thread-safe.
     /// </summary>
     public sealed class FeatureScheduler
@@ -16,7 +16,7 @@ namespace UFeel
         private readonly long?[] lastRun = new long?[DetectionTypes.Each.Length];
 
         public FeatureScheduler(TimeSpan emotions, TimeSpan eyeTracking, TimeSpan speechToText, TimeSpan heartRate)
-            : this(emotions, eyeTracking, speechToText, heartRate, DefaultHandTrackingInterval)
+            : this(emotions, eyeTracking, speechToText, heartRate, DefaultMotionInterval, DefaultMotionInterval)
         {
         }
 
@@ -25,12 +25,13 @@ namespace UFeel
             TimeSpan eyeTracking,
             TimeSpan speechToText,
             TimeSpan heartRate,
-            TimeSpan handTracking)
+            TimeSpan handTracking,
+            TimeSpan bodyTracking)
         {
-            intervals = new[] { emotions, eyeTracking, speechToText, heartRate, handTracking };
+            intervals = new[] { emotions, eyeTracking, speechToText, heartRate, handTracking, bodyTracking };
         }
 
-        public static TimeSpan DefaultHandTrackingInterval { get; } = TimeSpan.FromMilliseconds(10);
+        public static TimeSpan DefaultMotionInterval { get; } = TimeSpan.FromMilliseconds(10);
 
         public static FeatureScheduler CreateDefault()
         {
@@ -39,7 +40,8 @@ namespace UFeel
                 eyeTracking: TimeSpan.FromMilliseconds(50),
                 speechToText: TimeSpan.FromMilliseconds(100),
                 heartRate: TimeSpan.FromSeconds(1),
-                handTracking: DefaultHandTrackingInterval);
+                handTracking: DefaultMotionInterval,
+                bodyTracking: DefaultMotionInterval);
         }
 
         /// <summary><see cref="TimeSpan.Zero"/> runs the feature every tick.</summary>
@@ -74,7 +76,7 @@ namespace UFeel
                     if (overdue < 1.0)
                         continue;
 
-                    if (feature == DetectionType.HandTracking || !DetectionTypes.Image.Includes(feature))
+                    if (DetectionTypes.Motion.Includes(feature) || !DetectionTypes.Image.Includes(feature))
                     {
                         lastRun[i] = timestamp;
                         due |= feature;

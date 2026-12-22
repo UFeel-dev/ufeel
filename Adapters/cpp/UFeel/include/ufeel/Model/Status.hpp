@@ -17,6 +17,7 @@ enum class Status : std::uint8_t
     NoSpeech = UFEEL_STATUS_NO_SPEECH,
     NoHeartRate = UFEEL_STATUS_NO_HEARTRATE,
     NoHandTracking = UFEEL_STATUS_NO_HAND_TRACKING,
+    NoBodyTracking = UFEEL_STATUS_NO_BODY_TRACKING,
     InvalidArgument = UFEEL_STATUS_INVALID_ARGUMENT,
     InvalidState = UFEEL_STATUS_INVALID_STATE,
     EyeTrackingCalibrationFailed = UFEEL_STATUS_EYE_TRACKING_CALIBRATION_FAILED,

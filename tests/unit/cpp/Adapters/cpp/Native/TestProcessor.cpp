@@ -1,4 +1,5 @@
 #include "Adapters/cpp/TestSupport/FakeProcessor.hpp"
+#include "BodyTracking/BodyTrackingResult.hpp"
 #include "DataProcessor.hpp"
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
@@ -8,6 +9,7 @@
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
@@ -129,6 +131,41 @@ TEST(
     EXPECT_EQ(processor.handTracking().status, ufeel::HandTrackingStatus::HandUnavailable);
     backend->unsupportedFeatures = HandTracking;
     EXPECT_EQ(processor.handTracking().status, ufeel::HandTrackingStatus::UnsupportedFeature);
+}
+
+TEST(
+    ProcessorTest, ReadsTheTrackedBody
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    Body body;
+    body.presence = 0.9F;
+    body.box.width = 0.3F;
+    body.landmarks.at(15) = {.x = 0.4F, .y = 0.3F, .z = -0.1F, .visibility = 0.8F};
+    body.positionX = 0.7F;
+    body.lean = 4.0F;
+    body.leftArm = {.angle = 90.0F, .bend = 5.0F, .visibility = 0.9F};
+    body.rightArm.angle = 180.0F;
+    body.feedback = BodyFeedbackLeftEdge;
+    backend->bodyTracking = {.status = BodyTrackingStatus::Valid, .body = body};
+
+    const auto result = processor.bodyTracking();
+
+    ASSERT_TRUE(result.isValid());
+    EXPECT_FLOAT_EQ(result.body.presence, 0.9F);
+    EXPECT_FLOAT_EQ(result.body.box.width, 0.3F);
+    EXPECT_FLOAT_EQ(result.body.landmarks.at(15).visibility, 0.8F);
+    EXPECT_FLOAT_EQ(result.body.positionX, 0.7F);
+    EXPECT_FLOAT_EQ(result.body.lean, 4.0F);
+    EXPECT_FLOAT_EQ(result.body.leftArm.angle, 90.0F);
+    EXPECT_FLOAT_EQ(result.body.leftArm.bend, 5.0F);
+    EXPECT_FLOAT_EQ(result.body.rightArm.angle, 180.0F);
+    EXPECT_EQ(result.body.feedback, ufeel::BodyFeedback::LeftEdge);
+
+    backend->bodyTracking = {.status = BodyTrackingStatus::BodyUnavailable, .body = {}};
+    EXPECT_EQ(processor.bodyTracking().status, ufeel::BodyTrackingStatus::BodyUnavailable);
+    backend->unsupportedFeatures = BodyTracking;
+    EXPECT_EQ(processor.bodyTracking().status, ufeel::BodyTrackingStatus::UnsupportedFeature);
 }
 
 TEST(
@@ -644,7 +681,8 @@ TEST(
     EXPECT_EQ(
         processor.supportedFeatures(),
         ufeel::DetectionType::Emotions | ufeel::DetectionType::EyeTracking |
-            ufeel::DetectionType::HeartRate | ufeel::DetectionType::HandTracking
+            ufeel::DetectionType::HeartRate | ufeel::DetectionType::HandTracking |
+            ufeel::DetectionType::BodyTracking
     );
 }
 

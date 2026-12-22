@@ -20,6 +20,7 @@ struct FeatureIntervals
     Clock::duration speechToText = std::chrono::milliseconds(100);
     Clock::duration heartRate = std::chrono::seconds(1);
     Clock::duration handTracking = std::chrono::milliseconds(10);
+    Clock::duration bodyTracking = std::chrono::milliseconds(10);
 };
 
 class FeatureScheduler

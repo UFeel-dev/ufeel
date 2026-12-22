@@ -188,6 +188,46 @@ namespace UFeel
             return string.Empty;
         }
 
+        public static string BodyTracking(BodyTrackingResult result)
+        {
+            if (result is null)
+                throw new ArgumentNullException(nameof(result));
+
+            if (!result.IsValid || result.Body is not { } body)
+            {
+                return result.Status switch
+                {
+                    BodyTrackingStatus.BodyUnavailable => "No body",
+                    BodyTrackingStatus.FrameUnavailable => "Camera frame unavailable",
+                    BodyTrackingStatus.UnsupportedFeature => "Body tracking is not built in",
+                    _ => "Body tracking unavailable",
+                };
+            }
+
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "Left arm {0:F0} deg, right arm {1:F0} deg, lean {2:F0} deg{3}",
+                body.LeftArm.Angle,
+                body.RightArm.Angle,
+                body.Lean,
+                BodyPlacement(body.Feedback) is { Length: > 0 } advice ? $", {advice}" : string.Empty);
+        }
+
+        /// <summary>Tells the player how to move, empty when the body is well placed.</summary>
+        public static string BodyPlacement(BodyFeedback feedback)
+        {
+            if ((feedback & (BodyFeedback.TooClose | BodyFeedback.TopEdge | BodyFeedback.BottomEdge)) != 0)
+                return "Step back";
+            if ((feedback & BodyFeedback.TooFar) != 0)
+                return "Come closer";
+            if ((feedback & BodyFeedback.LeftEdge) != 0)
+                return "Move right";
+            if ((feedback & BodyFeedback.RightEdge) != 0)
+                return "Move left";
+
+            return string.Empty;
+        }
+
         public static string EyeTrackingCalibrationFailure(EyeTrackingCalibrationDiagnostics diagnostics)
         {
             if (diagnostics is null)

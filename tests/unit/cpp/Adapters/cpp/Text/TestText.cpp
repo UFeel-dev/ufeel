@@ -1,3 +1,4 @@
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
@@ -158,6 +159,42 @@ TEST(
         "Recorded: (0.125, 1.000)\nEstimated: (0.500, 0.250)\nConfidence: 88 %"
     );
     EXPECT_EQ(ufeel::text::eyeTracking({}), "Screen position unavailable");
+}
+
+TEST(
+    TextTest, DescribesTheBody
+)
+{
+    using ufeel::BodyFeedback;
+    using ufeel::BodyTrackingStatus;
+
+    ufeel::Body body{.lean = -2.0F, .leftArm = {.angle = 90.0F}, .rightArm = {.angle = 45.0F}};
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::Valid, .body = body}),
+        "Left arm 90 deg, right arm 45 deg, lean -2 deg"
+    );
+    body.feedback = BodyFeedback::TooFar | BodyFeedback::LeftEdge;
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::Valid, .body = body}),
+        "Left arm 90 deg, right arm 45 deg, lean -2 deg, Come closer"
+    );
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::BodyUnavailable, .body = {}}),
+        "No body"
+    );
+    EXPECT_EQ(ufeel::text::bodyTracking({}), "Camera frame unavailable");
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::UnsupportedFeature, .body = {}}),
+        "Body tracking is not built in"
+    );
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::InternalError, .body = {}}),
+        "Body tracking unavailable"
+    );
+    EXPECT_EQ(ufeel::text::bodyPlacement(BodyFeedback::BottomEdge), "Step back");
+    EXPECT_EQ(ufeel::text::bodyPlacement(BodyFeedback::LeftEdge), "Move right");
+    EXPECT_EQ(ufeel::text::bodyPlacement(BodyFeedback::RightEdge), "Move left");
+    EXPECT_TRUE(ufeel::text::bodyPlacement(BodyFeedback::None).empty());
 }
 
 TEST(

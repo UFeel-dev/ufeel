@@ -12,7 +12,8 @@ namespace UFeel
             eyeTracking: EyeTrackingResult.Unavailable(EyeTrackingStatus.FrameUnavailable),
             speechToText: SpeechToTextResult.Unavailable(SpeechToTextStatus.Disabled),
             heartRate: HeartRateResult.Unavailable(HeartRateStatus.NoData),
-            handTracking: HandTrackingResult.Unavailable(HandTrackingStatus.FrameUnavailable));
+            handTracking: HandTrackingResult.Unavailable(HandTrackingStatus.FrameUnavailable),
+            bodyTracking: BodyTrackingResult.Unavailable(BodyTrackingStatus.FrameUnavailable));
 
         public UFeelSnapshot(
             long sequence,
@@ -28,7 +29,9 @@ namespace UFeel
             FeatureTiming speechToTextTiming = default,
             FeatureTiming heartRateTiming = default,
             HandTrackingResult? handTracking = null,
-            FeatureTiming handTrackingTiming = default)
+            FeatureTiming handTrackingTiming = default,
+            BodyTrackingResult? bodyTracking = null,
+            FeatureTiming bodyTrackingTiming = default)
         {
             Sequence = sequence;
             FrameAvailable = frameAvailable;
@@ -44,6 +47,8 @@ namespace UFeel
             HeartRateTiming = heartRateTiming;
             HandTracking = handTracking ?? HandTrackingResult.Unavailable(HandTrackingStatus.FrameUnavailable);
             HandTrackingTiming = handTrackingTiming;
+            BodyTracking = bodyTracking ?? BodyTrackingResult.Unavailable(BodyTrackingStatus.FrameUnavailable);
+            BodyTrackingTiming = bodyTrackingTiming;
         }
 
         public long Sequence { get; }
@@ -64,11 +69,13 @@ namespace UFeel
         public SpeechToTextResult SpeechToText { get; }
         public HeartRateResult HeartRate { get; }
         public HandTrackingResult HandTracking { get; }
+        public BodyTrackingResult BodyTracking { get; }
 
         public FeatureTiming EmotionsTiming { get; }
         public FeatureTiming EyeTrackingTiming { get; }
         public FeatureTiming SpeechToTextTiming { get; }
         public FeatureTiming HeartRateTiming { get; }
         public FeatureTiming HandTrackingTiming { get; }
+        public FeatureTiming BodyTrackingTiming { get; }
     }
 }

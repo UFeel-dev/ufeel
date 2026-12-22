@@ -22,6 +22,7 @@ FeatureScheduler::FeatureScheduler(
           intervals.speechToText,
           intervals.heartRate,
           intervals.handTracking,
+          intervals.bodyTracking,
       }
 {
 }
@@ -67,7 +68,7 @@ auto FeatureScheduler::takeDue(
             continue;
         }
 
-        if (feature == DetectionType::HandTracking || !hasAny(imageDetectionTypes, feature))
+        if (hasAny(motionDetectionTypes, feature) || !hasAny(imageDetectionTypes, feature))
         {
             lastRun_.at(index) = now;
             due |= feature;

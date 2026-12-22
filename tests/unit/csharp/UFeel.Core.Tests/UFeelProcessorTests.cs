@@ -187,6 +187,26 @@ public class UFeelProcessorTests
     }
 
     [Fact]
+    public void FaceFrameReportsTheTrackedBody()
+    {
+        using UFeelProcessor processor = TestEnvironment.FaceVideoProcessor();
+
+        Assert.Equal(BodyTrackingStatus.BodyUnavailable, processor.GetBodyTracking().Status);
+        Assert.Equal(UFeelStatus.Ok, processor.UpdateFrame());
+        Assert.Equal(UFeelStatus.Ok, processor.UpdateFromCurrentFrame(DetectionType.BodyTracking));
+        BodyTrackingResult result = processor.GetBodyTracking();
+
+        Assert.True(result.IsValid);
+        Body body = Assert.IsType<Body>(result.Body);
+        Assert.Equal(BodyLandmark.Count, body.Landmarks.Count);
+        Assert.Equal(BodyLandmark.Count, body.WorldLandmarks.Count);
+        Assert.Equal(0.44F, body.Landmarks[BodyLandmark.Nose].X, 0.04F);
+        Assert.True(body.Landmarks[BodyLandmark.Nose].Visibility > 0.9F);
+        Assert.Equal(0.59F, body.PositionX, 0.04F);
+        Assert.InRange(body.LeftArm.Angle, -45F, 45F);
+    }
+
+    [Fact]
     public void HandSettingsAreValidated()
     {
         using UFeelProcessor processor = TestEnvironment.ExternalProcessor();

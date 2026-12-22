@@ -1,6 +1,7 @@
 #ifndef UFEEL_PIPELINE_SNAPSHOT_HPP
 #define UFEEL_PIPELINE_SNAPSHOT_HPP
 
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
 #include "ufeel/Model/HandTrackingResult.hpp"
@@ -34,11 +35,13 @@ struct Snapshot
     SpeechToTextResult speechToText;
     HeartRateResult heartRate;
     HandTrackingResult handTracking;
+    BodyTrackingResult bodyTracking;
     FeatureTiming emotionsTiming;
     FeatureTiming eyeTrackingTiming;
     FeatureTiming speechToTextTiming;
     FeatureTiming heartRateTiming;
     FeatureTiming handTrackingTiming;
+    FeatureTiming bodyTrackingTiming;
 };
 
 } // namespace ufeel

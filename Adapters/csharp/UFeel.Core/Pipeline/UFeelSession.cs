@@ -54,6 +54,7 @@ namespace UFeel
         private SpeechToTextResult speechToText = UFeelSnapshot.Initial.SpeechToText;
         private HeartRateResult heartRate = UFeelSnapshot.Initial.HeartRate;
         private HandTrackingResult handTracking = UFeelSnapshot.Initial.HandTracking;
+        private BodyTrackingResult bodyTracking = UFeelSnapshot.Initial.BodyTracking;
         private DetectionType lastActive;
         private bool frameAvailable;
         private UFeelStatus frameStatus = UFeelStatus.InvalidFrame;
@@ -432,6 +433,7 @@ namespace UFeel
             emotions = EmotionResult.Unavailable(EmotionStatus.FrameUnavailable);
             eyeTracking = EyeTrackingResult.Unavailable(EyeTrackingStatus.FrameUnavailable);
             handTracking = HandTrackingResult.Unavailable(HandTrackingStatus.FrameUnavailable);
+            bodyTracking = BodyTrackingResult.Unavailable(BodyTrackingStatus.FrameUnavailable);
             ResetTimings(DetectionTypes.Image);
             smoother.Reset();
             return false;
@@ -526,6 +528,9 @@ namespace UFeel
 
             if (features.Includes(DetectionType.HandTracking))
                 handTracking = processor.GetHandTracking();
+
+            if (features.Includes(DetectionType.BodyTracking))
+                bodyTracking = processor.GetBodyTracking();
         }
 
         private void ResetInactive(DetectionType active)
@@ -547,6 +552,9 @@ namespace UFeel
 
             if (!active.Includes(DetectionType.HandTracking))
                 handTracking = UFeelSnapshot.Initial.HandTracking;
+
+            if (!active.Includes(DetectionType.BodyTracking))
+                bodyTracking = UFeelSnapshot.Initial.BodyTracking;
         }
 
         private void MarkUnsupported(DetectionType feature)
@@ -570,6 +578,9 @@ namespace UFeel
                     break;
                 case DetectionType.HandTracking:
                     handTracking = HandTrackingResult.Unavailable(HandTrackingStatus.UnsupportedFeature);
+                    break;
+                case DetectionType.BodyTracking:
+                    bodyTracking = BodyTrackingResult.Unavailable(BodyTrackingStatus.UnsupportedFeature);
                     break;
             }
         }
@@ -625,7 +636,9 @@ namespace UFeel
                 timings[DetectionTypes.IndexOf(DetectionType.SpeechToText)],
                 timings[DetectionTypes.IndexOf(DetectionType.HeartRate)],
                 handTracking,
-                timings[DetectionTypes.IndexOf(DetectionType.HandTracking)]);
+                timings[DetectionTypes.IndexOf(DetectionType.HandTracking)],
+                bodyTracking,
+                timings[DetectionTypes.IndexOf(DetectionType.BodyTracking)]);
         }
 
         private interface IPendingCommand

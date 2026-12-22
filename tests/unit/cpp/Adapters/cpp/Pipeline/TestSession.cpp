@@ -45,6 +45,22 @@ TEST(
 }
 
 TEST(
+    SessionTest, PublishesTheTrackedBody
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    ufeel::Session session(std::move(processor));
+    session.demand().pin(ufeel::DetectionType::BodyTracking);
+
+    session.start();
+
+    ASSERT_TRUE(eventually([&session] -> bool {
+        return session.latest()->bodyTracking.isValid();
+    }));
+    EXPECT_NE(session.latest()->bodyTrackingTiming.capturedAt, ufeel::Clock::time_point{});
+}
+
+TEST(
     SessionTest, PublishesPinnedFeatureResults
 )
 {

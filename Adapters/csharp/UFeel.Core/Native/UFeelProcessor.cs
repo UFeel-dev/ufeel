@@ -19,6 +19,7 @@ namespace UFeel
         private readonly MicrophonesReader microphones;
         private readonly HeartRateReader heartRate;
         private readonly HandTrackingReader handTracking;
+        private readonly BodyTrackingReader bodyTracking;
         private readonly CamerasReader cameras;
         private readonly FrameReader frames = new();
 
@@ -51,6 +52,7 @@ namespace UFeel
                 microphones = new MicrophonesReader();
                 heartRate = new HeartRateReader();
                 handTracking = new HandTrackingReader();
+                bodyTracking = new BodyTrackingReader();
                 cameras = new CamerasReader();
             }
             catch
@@ -186,6 +188,8 @@ namespace UFeel
         public HeartRateResult GetHeartRate() => heartRate.Read(Handle);
 
         public HandTrackingResult GetHandTracking() => handTracking.Read(Handle);
+
+        public BodyTrackingResult GetBodyTracking() => bodyTracking.Read(Handle);
 
         /// <summary>Tracks at most 1 or 2 hands (the default).</summary>
         public void SetHandTrackingMaxHands(int count)
@@ -566,6 +570,7 @@ namespace UFeel
             cameras?.Dispose();
             heartRate?.Dispose();
             handTracking?.Dispose();
+            bodyTracking?.Dispose();
             microphones?.Dispose();
             speechUtterances?.Dispose();
             speechToText?.Dispose();

@@ -2,6 +2,7 @@
 
 #include "ufeel.h"
 #include "ufeel/Configuration/PackageLayout.hpp"
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
@@ -83,6 +84,7 @@ constexpr auto isKnown(
     case Status::NoSpeech:
     case Status::NoHeartRate:
     case Status::NoHandTracking:
+    case Status::NoBodyTracking:
     case Status::InvalidArgument:
     case Status::InvalidState:
     case Status::EyeTrackingCalibrationFailed:
@@ -185,6 +187,23 @@ constexpr auto isKnown(
     case HandTrackingStatus::FrameUnavailable:
     case HandTrackingStatus::HandUnavailable:
     case HandTrackingStatus::Valid:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
+    BodyTrackingStatus status
+) -> bool
+{
+    switch (status)
+    {
+    case BodyTrackingStatus::InternalError:
+    case BodyTrackingStatus::InvalidProcessor:
+    case BodyTrackingStatus::UnsupportedFeature:
+    case BodyTrackingStatus::FrameUnavailable:
+    case BodyTrackingStatus::BodyUnavailable:
+    case BodyTrackingStatus::Valid:
         return true;
     }
     return false;
@@ -761,6 +780,54 @@ auto Processor::handTracking() -> HandTrackingResult
         std::ranges::copy(source.fingerCurl, hand.fingerCurl.begin());
         result.hands.push_back(hand);
     }
+    return result;
+}
+
+auto Processor::bodyTracking() -> BodyTrackingResult
+{
+    constexpr std::string_view operation = "retrieve the body";
+
+    UFeelBodyTrackingResult native{};
+    const Status status = checkStatus(ufeel_get_body_tracking_result(handle(), &native), operation);
+    if (status == Status::UnsupportedFeature)
+    {
+        return {.status = BodyTrackingStatus::UnsupportedFeature, .body = {}};
+    }
+    throwUnless(status, operation, Status::NoBodyTracking);
+
+    BodyTrackingResult result{
+        .status = toKnown<BodyTrackingStatus>(native.status, operation, "body-tracking status"),
+        .body = {},
+    };
+    if (!result.isValid())
+    {
+        return result;
+    }
+
+    const auto point = [](const UFeelBodyPoint& source) -> BodyPoint {
+        return {.x = source.x, .y = source.y, .z = source.z, .visibility = source.visibility};
+    };
+    const auto arm = [](const UFeelBodyArm& source) -> BodyArm {
+        return {.angle = source.angle, .bend = source.bend, .visibility = source.visibility};
+    };
+    const auto& source = native.body;
+    result.body = {
+        .presence = source.presence,
+        .box =
+            {.x = source.box.x,
+             .y = source.box.y,
+             .width = source.box.width,
+             .height = source.box.height},
+        .positionX = source.positionX,
+        .positionY = source.positionY,
+        .lean = source.lean,
+        .leftArm = arm(source.leftArm),
+        .rightArm = arm(source.rightArm),
+        .feedback = static_cast<BodyFeedback>(source.feedback & 0x3F),
+        .trackedSeconds = source.trackedSeconds,
+    };
+    std::ranges::transform(source.landmarks, result.body.landmarks.begin(), point);
+    std::ranges::transform(source.worldLandmarks, result.body.worldLandmarks.begin(), point);
     return result;
 }
 

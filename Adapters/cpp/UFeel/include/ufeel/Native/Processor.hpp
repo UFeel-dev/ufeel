@@ -3,6 +3,7 @@
 
 #include "ufeel.h"
 #include "ufeel/Configuration/PackageLayout.hpp"
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
@@ -63,6 +64,7 @@ public:
     [[nodiscard]] auto speechToText() -> SpeechToTextResult;
     [[nodiscard]] auto heartRate() -> HeartRateResult;
     [[nodiscard]] auto handTracking() -> HandTrackingResult;
+    [[nodiscard]] auto bodyTracking() -> BodyTrackingResult;
 
     void setSpeechToTextEnabled(bool enabled);
     /** Empty restores free dictation. False when no phrase uses a word of the speech model. */

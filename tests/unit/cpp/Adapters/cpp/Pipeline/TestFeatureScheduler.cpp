@@ -18,12 +18,13 @@ constexpr ufeel::FeatureIntervals intervals{
     .speechToText = std::chrono::milliseconds(100),
     .heartRate = std::chrono::seconds(1),
     .handTracking = std::chrono::milliseconds(30),
+    .bodyTracking = std::chrono::milliseconds(30),
 };
 
 } // namespace
 
 TEST(
-    FeatureSchedulerTest, RunsHandTrackingWithOneOtherImageFeature
+    FeatureSchedulerTest, RunsMotionFeaturesWithOneOtherImageFeature
 )
 {
     ufeel::FeatureScheduler scheduler(intervals);
@@ -32,7 +33,7 @@ TEST(
     EXPECT_EQ(
         scheduler.takeDue(start, ufeel::allDetectionTypes),
         DetectionType::Emotions | DetectionType::SpeechToText | DetectionType::HeartRate |
-            DetectionType::HandTracking
+            DetectionType::HandTracking | DetectionType::BodyTracking
     );
     EXPECT_EQ(scheduler.takeDue(start, ufeel::allDetectionTypes), DetectionType::EyeTracking);
     EXPECT_EQ(scheduler.takeDue(start, ufeel::allDetectionTypes), DetectionType::None);
@@ -51,7 +52,7 @@ TEST(
 
     EXPECT_EQ(
         scheduler.takeDue(later, ufeel::imageDetectionTypes),
-        DetectionType::EyeTracking | DetectionType::HandTracking
+        DetectionType::EyeTracking | DetectionType::HandTracking | DetectionType::BodyTracking
     );
     EXPECT_EQ(scheduler.takeDue(later, ufeel::imageDetectionTypes), DetectionType::Emotions);
 }

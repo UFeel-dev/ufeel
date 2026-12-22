@@ -1,6 +1,7 @@
 #ifndef UFEEL_TEXT_TEXT_HPP
 #define UFEEL_TEXT_TEXT_HPP
 
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
@@ -29,6 +30,9 @@ namespace ufeel::text
 [[nodiscard]] auto handGesture(HandGesture gesture) -> std::string_view;
 /** How the player should move the hand, empty when it is well placed. */
 [[nodiscard]] auto handPlacement(HandFeedback feedback) -> std::string_view;
+[[nodiscard]] auto bodyTracking(const BodyTrackingResult& result) -> std::string;
+/** How the player should move, empty when the body is well placed. */
+[[nodiscard]] auto bodyPlacement(BodyFeedback feedback) -> std::string_view;
 [[nodiscard]] auto
 eyeTrackingCalibrationFailure(const EyeTrackingCalibrationDiagnostics& diagnostics) -> std::string;
 [[nodiscard]] auto eyeTrackingCalibrationFailure(EyeTrackingCalibrationFailureReason reason)

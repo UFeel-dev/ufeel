@@ -1,5 +1,6 @@
 #include "ufeel/Pipeline/Session.hpp"
 
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
@@ -418,6 +419,7 @@ auto Session::captureFrame(
     emotions_ = {.status = EmotionStatus::FrameUnavailable, .scores = {}};
     eyeTracking_ = {.status = EyeTrackingStatus::FrameUnavailable};
     handTracking_ = {.status = HandTrackingStatus::FrameUnavailable, .hands = {}};
+    bodyTracking_ = {.status = BodyTrackingStatus::FrameUnavailable, .body = {}};
     resetTiming(imageDetectionTypes);
     smoother_.reset();
     return false;
@@ -493,6 +495,10 @@ void Session::readResults(
     {
         handTracking_ = processor_.handTracking();
     }
+    if (hasAny(features, DetectionType::BodyTracking))
+    {
+        bodyTracking_ = processor_.bodyTracking();
+    }
 }
 
 void Session::resetInactive(
@@ -521,6 +527,10 @@ void Session::resetInactive(
     {
         handTracking_ = {};
     }
+    if (!hasAny(active, DetectionType::BodyTracking))
+    {
+        bodyTracking_ = {};
+    }
 }
 
 void Session::markUnsupported(
@@ -545,6 +555,9 @@ void Session::markUnsupported(
         break;
     case DetectionType::HandTracking:
         handTracking_ = {.status = HandTrackingStatus::UnsupportedFeature, .hands = {}};
+        break;
+    case DetectionType::BodyTracking:
+        bodyTracking_ = {.status = BodyTrackingStatus::UnsupportedFeature, .body = {}};
         break;
     case DetectionType::None:
         break;
@@ -621,11 +634,13 @@ auto Session::snapshot(
         .speechToText = speechToText_,
         .heartRate = heartRate_,
         .handTracking = handTracking_,
+        .bodyTracking = bodyTracking_,
         .emotionsTiming = timings_.at(detectionIndex(DetectionType::Emotions)),
         .eyeTrackingTiming = timings_.at(detectionIndex(DetectionType::EyeTracking)),
         .speechToTextTiming = timings_.at(detectionIndex(DetectionType::SpeechToText)),
         .heartRateTiming = timings_.at(detectionIndex(DetectionType::HeartRate)),
         .handTrackingTiming = timings_.at(detectionIndex(DetectionType::HandTracking)),
+        .bodyTrackingTiming = timings_.at(detectionIndex(DetectionType::BodyTracking)),
     });
 }
 

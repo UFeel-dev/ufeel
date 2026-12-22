@@ -47,6 +47,18 @@ public class UFeelSessionTests
     }
 
     [Fact]
+    public void PinnedBodyTrackingPublishesTheBody()
+    {
+        using UFeelSession session = new(TestEnvironment.FaceVideoProcessor());
+        session.Demand.Pin(DetectionType.BodyTracking);
+        session.Start();
+
+        Assert.True(TestEnvironment.Eventually(() => session.Latest.BodyTracking.IsValid));
+        Assert.True(session.Latest.BodyTrackingTiming.HasResult);
+        Assert.Contains("Left arm", UFeelText.BodyTracking(session.Latest.BodyTracking));
+    }
+
+    [Fact]
     public void MissingCameraIsReportedWhileItIsReopened()
     {
         UFeelPackageLayout layout = TestEnvironment.Layout;

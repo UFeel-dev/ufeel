@@ -276,6 +276,65 @@ namespace UFeel.Interop
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeBodyPoint
+    {
+        public float X;
+        public float Y;
+        public float Z;
+        public float Visibility;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeBodyArm
+    {
+        public float Angle;
+        public float Bend;
+        public float Visibility;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeBody
+    {
+        public const int LandmarkCount = 33;
+
+        public float Presence;
+        public NativeRect Box;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = LandmarkCount)]
+        public NativeBodyPoint[] Landmarks;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = LandmarkCount)]
+        public NativeBodyPoint[] WorldLandmarks;
+
+        public float PositionX;
+        public float PositionY;
+        public float Lean;
+        public NativeBodyArm LeftArm;
+        public NativeBodyArm RightArm;
+        public int Feedback;
+        public float TrackedSeconds;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeBodyTrackingResult
+    {
+        public int Status;
+        public NativeBody Body;
+
+        public static NativeBodyTrackingResult Empty()
+        {
+            return new NativeBodyTrackingResult
+            {
+                Body = new NativeBody
+                {
+                    Landmarks = new NativeBodyPoint[NativeBody.LandmarkCount],
+                    WorldLandmarks = new NativeBodyPoint[NativeBody.LandmarkCount],
+                },
+            };
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct NativeHeartRateResult
     {
         public int Status;

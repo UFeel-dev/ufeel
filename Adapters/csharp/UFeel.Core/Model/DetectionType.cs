@@ -13,5 +13,6 @@ namespace UFeel
         SpeechToText = 1 << 2,
         HeartRate = 1 << 3,
         HandTracking = 1 << 4,
+        BodyTracking = 1 << 5,
     }
 }

@@ -1,5 +1,6 @@
 #include "ufeel/Text/Text.hpp"
 
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
@@ -377,6 +378,59 @@ auto handTracking(
         lines.push_back(std::move(line));
     }
     return join(lines, "\n");
+}
+
+auto bodyPlacement(
+    BodyFeedback feedback
+) -> std::string_view
+{
+    if (hasAny(feedback, BodyFeedback::TooClose | BodyFeedback::TopEdge | BodyFeedback::BottomEdge))
+    {
+        return "Step back";
+    }
+    if (hasAny(feedback, BodyFeedback::TooFar))
+    {
+        return "Come closer";
+    }
+    if (hasAny(feedback, BodyFeedback::LeftEdge))
+    {
+        return "Move right";
+    }
+    if (hasAny(feedback, BodyFeedback::RightEdge))
+    {
+        return "Move left";
+    }
+    return {};
+}
+
+auto bodyTracking(
+    const BodyTrackingResult& result
+) -> std::string
+{
+    switch (result.status)
+    {
+    case BodyTrackingStatus::Valid:
+        break;
+    case BodyTrackingStatus::BodyUnavailable:
+        return "No body";
+    case BodyTrackingStatus::FrameUnavailable:
+        return "Camera frame unavailable";
+    case BodyTrackingStatus::UnsupportedFeature:
+        return "Body tracking is not built in";
+    case BodyTrackingStatus::InternalError:
+    case BodyTrackingStatus::InvalidProcessor:
+        return "Body tracking unavailable";
+    }
+
+    const Body& body = result.body;
+    std::string line = "Left arm " + fixed(body.leftArm.angle, 0) + " deg, right arm " +
+                       fixed(body.rightArm.angle, 0) + " deg, lean " + fixed(body.lean, 0) + " deg";
+    const std::string_view advice = bodyPlacement(body.feedback);
+    if (!advice.empty())
+    {
+        line.append(", ").append(advice);
+    }
+    return line;
 }
 
 auto eyeTrackingCalibrationFailure(
