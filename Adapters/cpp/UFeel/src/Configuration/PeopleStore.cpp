@@ -7,8 +7,12 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iterator>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 namespace ufeel
@@ -16,6 +20,8 @@ namespace ufeel
 
 namespace
 {
+
+constexpr std::string_view nameFile = "name.txt";
 
 auto removeFolder(
     const std::filesystem::path& path
@@ -81,6 +87,32 @@ auto PeopleStore::emotionProfile(
     return EmotionCalibrationProfileStore(
         folderOf(personId) / EmotionCalibrationProfileStore::fileName
     );
+}
+
+auto PeopleStore::name(
+    std::uint32_t personId
+) const -> std::string
+{
+    std::ifstream file(folderOf(personId) / nameFile, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+auto PeopleStore::setName(
+    std::uint32_t personId, std::string_view name
+) const -> bool
+{
+    const std::filesystem::path folder = folderOf(personId);
+    std::error_code error;
+    if (name.empty())
+    {
+        std::filesystem::remove(folder / nameFile, error);
+        return !error;
+    }
+    std::filesystem::create_directories(folder, error);
+    std::ofstream file(folder / nameFile, std::ios::binary);
+    file << name;
+    file.close();
+    return !error && file.good();
 }
 
 auto PeopleStore::removeProfiles(

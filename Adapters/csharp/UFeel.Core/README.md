@@ -54,6 +54,7 @@ people.Load(processor); // before Start(), replaces the two Load() calls above
 people.SetEnabled(true); // off by default
 people.Update(canChangePerson: !isPlaying); // each frame, loads the calibrations of the recognized person
 uint person = await people.RememberAsync(); // ask them first, 0 when cancelled
+bool renamed = people.Rename(person, "Zoé"); // NameOf(person) reads it, null without a name
 bool forgotten = await people.ForgetAsync(person); // false when a file could not be changed
 
 session.Dispose();

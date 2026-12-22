@@ -50,6 +50,30 @@ TEST(
 }
 
 TEST(
+    PeopleStoreTest, NamesAPersonUntilTheyAreRemoved
+)
+{
+    const TemporaryDirectory directory;
+    const ufeel::PeopleStore store(directory.path() / "people.txt");
+    EXPECT_EQ(store.name(1), "");
+    EXPECT_TRUE(store.setName(1, ""));
+
+    EXPECT_TRUE(store.setName(1, "Zo\u00e9"));
+    EXPECT_EQ(store.name(1), "Zo\u00e9");
+    EXPECT_EQ(store.name(2), "");
+    EXPECT_TRUE(store.setName(1, ""));
+    EXPECT_EQ(store.name(1), "");
+
+    EXPECT_TRUE(store.setName(1, "Alex"));
+    EXPECT_TRUE(store.removeProfiles(1));
+    EXPECT_EQ(store.name(1), "");
+
+    ASSERT_TRUE(std::filesystem::remove(directory.path() / "People"));
+    std::ofstream(directory.path() / "People") << "a file instead of the folder";
+    EXPECT_FALSE(store.setName(1, "Alex"));
+}
+
+TEST(
     PeopleStoreTest, KeepsItsFileNextToTheSharedProfiles
 )
 {

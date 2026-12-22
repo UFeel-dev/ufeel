@@ -8,12 +8,13 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <string>
 #include <string_view>
 
 namespace ufeel
 {
 
-/** The remembered faces, and one folder per person for their own calibrations. */
+/** The remembered faces, and one folder per person for their name and calibrations. */
 class PeopleStore
 {
 public:
@@ -34,9 +35,14 @@ public:
     [[nodiscard]] auto emotionProfile(std::uint32_t personId) const
         -> EmotionCalibrationProfileStore;
 
-    /** Removes the calibrations of this person, not their face. */
+    /** Empty without a name. */
+    [[nodiscard]] auto name(std::uint32_t personId) const -> std::string;
+    /** An empty name removes it. False when the file could not be changed. */
+    [[nodiscard]] auto setName(std::uint32_t personId, std::string_view name) const -> bool;
+
+    /** Removes the name and calibrations of this person, not their face. */
     [[nodiscard]] auto removeProfiles(std::uint32_t personId) const -> bool;
-    /** Removes every face and every person's calibrations. */
+    /** Removes every face, name and calibration. */
     [[nodiscard]] auto remove() const -> bool;
 
 private:

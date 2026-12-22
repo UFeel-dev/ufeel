@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -21,6 +22,8 @@ namespace UFeel
         private readonly PeopleStore store;
         private readonly EyeTrackingCalibrationProfileStore sharedEyeTracking;
         private readonly EmotionCalibrationProfileStore sharedEmotions;
+
+        private readonly ConcurrentDictionary<uint, string> names = new();
 
         private volatile IReadOnlyList<uint> people = Array.Empty<uint>();
         private volatile TaskCompletionSource<uint>? remembering;
@@ -73,6 +76,11 @@ namespace UFeel
             {
                 store.Load(processor);
                 people = processor.GetPeople();
+                foreach (uint person in people)
+                {
+                    if (store.Name(person) is string name)
+                        names[person] = name;
+                }
             }
 
             LoadCalibrations(processor, 0);
@@ -149,13 +157,34 @@ namespace UFeel
 
         public void CancelRemembering() => remembering?.TrySetCanceled();
 
-        /// <summary>Removes the face and the calibrations of this person. False when a file could not be changed.</summary>
+        /// <summary>Gets the name given to this person, null without one.</summary>
+        public string? NameOf(uint person) => names.TryGetValue(person, out string? name) ? name : null;
+
+        /// <summary>An empty name removes it. False for an unknown person or when the file could not be changed.</summary>
+        public bool Rename(uint person, string name)
+        {
+            if (name is null)
+                throw new ArgumentNullException(nameof(name));
+
+            if (!people.Contains(person) || !store.SetName(person, name))
+                return false;
+
+            if (string.IsNullOrWhiteSpace(name))
+                names.TryRemove(person, out _);
+            else
+                names[person] = name.Trim();
+
+            return true;
+        }
+
+        /// <summary>Removes the face, name and calibrations of this person. False when a file could not be changed.</summary>
         public async Task<bool> ForgetAsync(uint person)
         {
             bool removed = await session.ExecuteAsync(processor =>
             {
                 processor.ForgetPerson(person);
                 people = processor.GetPeople();
+                names.TryRemove(person, out _);
                 bool saved = people.Count > 0 ? store.Save(processor) : store.Remove();
                 return store.RemoveProfiles(person) && saved;
             });
@@ -165,13 +194,14 @@ namespace UFeel
             return removed;
         }
 
-        /// <summary>Removes every face and every person's calibrations. False when a file could not be removed.</summary>
+        /// <summary>Removes every face, name and calibration. False when a file could not be removed.</summary>
         public async Task<bool> ForgetEveryoneAsync()
         {
             bool removed = await session.ExecuteAsync(processor =>
             {
                 processor.ForgetEveryone();
                 people = Array.Empty<uint>();
+                names.Clear();
                 return store.Remove();
             });
             if (personId != 0)

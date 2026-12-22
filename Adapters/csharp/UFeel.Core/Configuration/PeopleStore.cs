@@ -2,15 +2,17 @@
 
 using System;
 using System.Globalization;
+using System.IO;
 
 namespace UFeel
 {
-    /// <summary>The remembered faces, and one folder per person for their own calibrations.</summary>
+    /// <summary>The remembered faces, and one folder per person for their name and calibrations.</summary>
     public sealed class PeopleStore
     {
         public const string FileName = "people-v1.txt";
 
         private const string ProfilesFolder = "People";
+        private const string NameFile = "name.txt";
 
         public PeopleStore(string path)
         {
@@ -54,10 +56,53 @@ namespace UFeel
                 System.IO.Path.Combine(FolderOf(personId), EmotionCalibrationProfileStore.FileName));
         }
 
-        /// <summary>Removes the calibrations of this person, not their face.</summary>
+        /// <summary>Gets the name given to this person, null without one.</summary>
+        public string? Name(uint personId)
+        {
+            try
+            {
+                string path = NamePath(personId);
+                string name = File.Exists(path) ? File.ReadAllText(path).Trim() : string.Empty;
+                return name.Length > 0 ? name : null;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>An empty name removes it. False when the file could not be changed.</summary>
+        public bool SetName(uint personId, string name)
+        {
+            if (name is null)
+                throw new ArgumentNullException(nameof(name));
+
+            string path = NamePath(personId);
+            try
+            {
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    if (File.Exists(path))
+                        File.Delete(path);
+                }
+                else
+                {
+                    ProfileStorage.CreateDirectoryFor(path);
+                    File.WriteAllText(path, name.Trim());
+                }
+
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Removes the name and calibrations of this person, not their face.</summary>
         public bool RemoveProfiles(uint personId) => ProfileStorage.RemoveFolder(FolderOf(personId));
 
-        /// <summary>Removes every face and every person's calibrations.</summary>
+        /// <summary>Removes every face, name and calibration.</summary>
         public bool Remove()
         {
             bool removed = ProfileStorage.RemoveFiles(Path);
@@ -65,6 +110,8 @@ namespace UFeel
         }
 
         private string RootFolder => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, ProfilesFolder);
+
+        private string NamePath(uint personId) => System.IO.Path.Combine(FolderOf(personId), NameFile);
 
         private string FolderOf(uint personId)
         {

@@ -40,6 +40,11 @@ public sealed class PeopleRecognitionTests : IDisposable
             Assert.Equal(new[] { person }, people.People);
             Assert.False(people.IsRemembering);
             Assert.True(File.Exists(store.Path));
+
+            Assert.Null(people.NameOf(person));
+            Assert.False(people.Rename(person + 1, "Nobody"));
+            Assert.True(people.Rename(person, " Zoé "));
+            Assert.Equal("Zoé", people.NameOf(person));
         }
 
         using (UFeelSession session = NewSession(out PeopleRecognition people))
@@ -48,6 +53,7 @@ public sealed class PeopleRecognitionTests : IDisposable
             people.PersonChanged += id => changedTo = id;
             Assert.Equal(new[] { person }, people.People);
             Assert.Equal(0U, people.PersonId);
+            Assert.Equal("Zoé", people.NameOf(person));
 
             people.SetEnabled(true);
             Assert.True(TestEnvironment.Eventually(() => session.Latest.FaceRecognition.IsValid));
@@ -59,6 +65,10 @@ public sealed class PeopleRecognitionTests : IDisposable
 
             people.SetEnabled(false);
             Assert.True(ChangesTo(people, 0));
+
+            Assert.True(people.Rename(person, " "));
+            Assert.Null(people.NameOf(person));
+            Assert.Null(store.Name(person));
         }
     }
 
@@ -74,11 +84,15 @@ public sealed class PeopleRecognitionTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(own)!);
         await File.WriteAllTextAsync(own, "damaged");
 
+        Assert.True(people.Rename(first, "Alex"));
+
         Assert.True(await people.ForgetAsync(first));
 
         Assert.Empty(people.People);
         Assert.Equal(0U, people.PersonId);
         Assert.Equal(emotions.Path, people.RecordEmotions().Path);
+        Assert.Null(people.NameOf(first));
+        Assert.Null(store.Name(first));
         Assert.False(File.Exists(own));
         Assert.False(File.Exists(store.Path));
 
