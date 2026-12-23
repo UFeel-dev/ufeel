@@ -1,6 +1,6 @@
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 
-#include "EyeTracking/EyeGazeDirection.hpp"
+#include "EyeTracking/EyeAnatomy.hpp"
 #include "EyeTracking/EyeTrackingGeometry.hpp"
 #include "Utils/ProfileFile.hpp"
 #include "Utils/Utf8Path.hpp"
@@ -56,7 +56,7 @@ constexpr double MAXIMUM_MEAN_CALIBRATION_ERROR = 0.4;
 constexpr double MAXIMUM_TARGET_CALIBRATION_ERROR = 0.60;
 constexpr double MAXIMUM_PROFILE_VALUE = 1.0e6;
 constexpr std::string_view PROFILE_SIGNATURE = "UFEEL_GAZE_PROFILE";
-constexpr std::uint32_t PROFILE_VERSION = 7;
+constexpr std::uint32_t PROFILE_VERSION = 8;
 
 [[nodiscard]] auto median(
     std::vector<double> values
@@ -645,16 +645,16 @@ auto EyeTrackingCalibrationModel::eyeGain() const -> const std::array<double, 2>
     return eyeGain_;
 }
 
-auto EyeTrackingCalibrationModel::gazeRange() const -> const std::optional<EyeGazeRange>&
+auto EyeTrackingCalibrationModel::anatomy() const -> const EyeAnatomy&
 {
-    return gazeRange_;
+    return anatomy_;
 }
 
-void EyeTrackingCalibrationModel::setGazeRange(
-    const std::optional<EyeGazeRange>& range
+void EyeTrackingCalibrationModel::setAnatomy(
+    const EyeAnatomy& anatomy
 )
 {
-    gazeRange_ = range;
+    anatomy_ = anatomy;
 }
 
 auto EyeTrackingCalibrationModel::isUsable() const -> bool
@@ -667,6 +667,14 @@ auto EyeTrackingCalibrationModel::isUsable() const -> bool
            crossValidationError_ <= MAXIMUM_MEAN_CALIBRATION_ERROR && positive(referenceScale_) &&
            std::ranges::all_of(eyeGain_, positive) && std::ranges::all_of(planeMean_, finite) &&
            std::ranges::all_of(planeSpread_, positive) &&
+           std::ranges::all_of(anatomy_.restingYaw, finite) && finite(anatomy_.restingPitch) &&
+           std::ranges::all_of(
+               anatomy_.eyeballs,
+               [&finite, &positive](const Eyeball& eyeball) -> bool {
+                   return positive(eyeball.radius) && finite(eyeball.center(0)) &&
+                          finite(eyeball.center(1)) && finite(eyeball.center(2));
+               }
+           ) &&
            std::ranges::all_of(coefficients_, [&finite](const Terms& axis) -> bool {
                return std::ranges::all_of(axis, finite);
            });
@@ -697,15 +705,13 @@ auto EyeTrackingCalibrationModel::save(
             output << '\n';
         }
 
-        if (gazeRange_)
+        for (auto const& eyeball : anatomy_.eyeballs)
         {
-            output << "1 " << gazeRange_->neutralX << ' ' << gazeRange_->neutralY << ' '
-                   << gazeRange_->rangeX << ' ' << gazeRange_->rangeY << '\n';
+            output << eyeball.center(0) << ' ' << eyeball.center(1) << ' ' << eyeball.center(2)
+                   << ' ' << eyeball.radius << '\n';
         }
-        else
-        {
-            output << "0\n";
-        }
+        output << anatomy_.restingYaw.at(0) << ' ' << anatomy_.restingYaw.at(1) << ' '
+               << anatomy_.restingPitch << '\n';
     });
 }
 
@@ -742,27 +748,19 @@ auto EyeTrackingCalibrationModel::load(
                 }
             }
         }
-        if (!model.isUsable())
+        for (auto& eyeball : model.anatomy_.eyeballs)
         {
-            return false;
-        }
-
-        int hasGazeRange = 0;
-        if (!(input >> hasGazeRange) || (hasGazeRange != 0 && hasGazeRange != 1))
-        {
-            return false;
-        }
-        if (hasGazeRange == 1)
-        {
-            EyeGazeRange range;
-            if (!(input >> range.neutralX >> range.neutralY >> range.rangeX >> range.rangeY) ||
-                !std::isfinite(range.neutralX) || !std::isfinite(range.neutralY) ||
-                !std::isfinite(range.rangeX) || !std::isfinite(range.rangeY) ||
-                range.rangeX <= 0.0 || range.rangeY <= 0.0)
+            if (!(input >> eyeball.center(0) >> eyeball.center(1) >> eyeball.center(2) >>
+                  eyeball.radius))
             {
                 return false;
             }
-            model.gazeRange_ = range;
+        }
+        if (!(input >> model.anatomy_.restingYaw.at(0) >> model.anatomy_.restingYaw.at(1) >>
+              model.anatomy_.restingPitch) ||
+            !model.isUsable())
+        {
+            return false;
         }
 
         std::string extraData;

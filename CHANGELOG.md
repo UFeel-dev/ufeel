@@ -17,8 +17,14 @@
 ### Changed
 
 - **Eye tracking**: faster, TensorFlow Lite now runs with XNNPACK.
+- **Eye tracking**: the calibration succeeds more often, and the calibrated gaze is steadier and more accurate. Saved calibrations no longer load, so each player calibrates once more.
+- **Eye tracking**: after a calibration, `gazeX`/`gazeY` and the direction flags follow the position on the screen, so 1 is its edge.
 - **Emotions**: use at most 3 processor threads, which leaves more of the processor to the game. The limit applies to every OpenCV call of the process.
 - **Camera and video**: pictures are decoded only when a feature or the host uses them.
+
+### Fixed
+
+- **Eye tracking**: without a calibration, a look held to the side drifts back to the center later.
 
 ### Internal
 

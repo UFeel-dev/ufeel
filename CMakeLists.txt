@@ -236,6 +236,7 @@ if(UFEEL_ENABLE_EYE_TRACKING)
         ${LIBRARY_DIR}/src/EyeTracking/IrisDetection/FaceDetection.cpp
         ${LIBRARY_DIR}/src/EyeTracking/IrisDetection/FaceLandmark.cpp
         ${LIBRARY_DIR}/src/EyeTracking/IrisDetection/IrisLandmark.cpp
+        ${LIBRARY_DIR}/src/EyeTracking/EyeAnatomy.cpp
         ${LIBRARY_DIR}/src/EyeTracking/EyeBlinkTracker.cpp
         ${LIBRARY_DIR}/src/EyeTracking/EyeGazeDirection.cpp
         ${LIBRARY_DIR}/src/EyeTracking/EyeTrackingCalibrationModel.cpp

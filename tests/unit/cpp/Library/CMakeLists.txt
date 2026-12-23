@@ -49,6 +49,7 @@ if(UFEEL_ENABLE_EYE_TRACKING)
         EyeTracking/IrisDetection/TestFaceDetection.cpp
         EyeTracking/IrisDetection/TestFaceLandmark.cpp
         EyeTracking/IrisDetection/TestIrisLandmark.cpp
+        EyeTracking/TestEyeAnatomy.cpp
         EyeTracking/TestEyeBlinkTracker.cpp
         EyeTracking/TestEyeGazeDirection.cpp
         EyeTracking/TestEyeTrackingCalibrationModel.cpp

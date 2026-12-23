@@ -345,7 +345,7 @@
                                         IsSnapToTickEnabled="True" />
                                     <TextBlock
                                         Classes="muted"
-                                        Text="How much head rotation adds to the gaze: 0 = eyes only, 1 = eyes and head." />
+                                        Text="How much head rotation adds to the uncalibrated gaze: 0 = eyes only, 1 = eyes and head." />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
