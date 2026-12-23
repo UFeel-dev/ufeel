@@ -13,7 +13,7 @@ namespace UFeel
         private static readonly TimeSpan[] LightIntervals =
         {
             TimeSpan.FromMilliseconds(500),
-            TimeSpan.Zero,
+            TimeSpan.FromMilliseconds(50),
             TimeSpan.Zero,
             TimeSpan.Zero,
             TimeSpan.FromMilliseconds(50),
@@ -61,7 +61,7 @@ namespace UFeel
         {
             return new FeatureScheduler(
                 emotions: TimeSpan.FromMilliseconds(250),
-                eyeTracking: TimeSpan.FromMilliseconds(50),
+                eyeTracking: TimeSpan.FromMilliseconds(30),
                 speechToText: TimeSpan.FromMilliseconds(100),
                 heartRate: TimeSpan.FromSeconds(1),
                 handTracking: DefaultMotionInterval,

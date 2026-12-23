@@ -23,7 +23,7 @@ enum class PerformanceMode : std::uint8_t
 struct FeatureIntervals
 {
     Clock::duration emotions = std::chrono::milliseconds(250);
-    Clock::duration eyeTracking = std::chrono::milliseconds(50);
+    Clock::duration eyeTracking = std::chrono::milliseconds(30);
     Clock::duration speechToText = std::chrono::milliseconds(100);
     Clock::duration heartRate = std::chrono::seconds(1);
     Clock::duration handTracking = std::chrono::milliseconds(10);
@@ -37,8 +37,8 @@ public:
 
     explicit FeatureScheduler(FeatureIntervals intervals = {});
 
-    /** Light runs hand tracking, body tracking, emotions and face recognition about half as often.
-     * Overrides win over it. */
+    /** Light runs hand tracking, body tracking, eye tracking, emotions and face recognition about
+     * half as often. Overrides win over it. */
     void setMode(PerformanceMode mode);
     [[nodiscard]] auto mode() const -> PerformanceMode;
 

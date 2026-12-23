@@ -122,6 +122,31 @@ TEST(
 }
 
 TEST(
+    FeatureSchedulerTest, EyeTrackingFollowsTheCameraExceptInLightMode
+)
+{
+    ufeel::FeatureScheduler scheduler;
+    const ufeel::Clock::time_point start{};
+    static_cast<void>(scheduler.takeDue(start, DetectionType::EyeTracking));
+
+    EXPECT_EQ(
+        scheduler.takeDue(start + std::chrono::milliseconds(33), DetectionType::EyeTracking),
+        DetectionType::EyeTracking
+    );
+
+    scheduler.setMode(ufeel::PerformanceMode::Light);
+
+    EXPECT_EQ(
+        scheduler.takeDue(start + std::chrono::milliseconds(66), DetectionType::EyeTracking),
+        DetectionType::None
+    );
+    EXPECT_EQ(
+        scheduler.takeDue(start + std::chrono::milliseconds(99), DetectionType::EyeTracking),
+        DetectionType::EyeTracking
+    );
+}
+
+TEST(
     FeatureSchedulerTest, LightModeKeepsLongerIntervalsAndOverrides
 )
 {

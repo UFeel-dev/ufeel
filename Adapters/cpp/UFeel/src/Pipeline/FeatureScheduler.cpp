@@ -20,7 +20,7 @@ namespace
 
 constexpr std::array<Clock::duration, singleDetectionTypes.size()> lightIntervals{
     std::chrono::milliseconds(500),
-    Clock::duration::zero(),
+    std::chrono::milliseconds(50),
     Clock::duration::zero(),
     Clock::duration::zero(),
     std::chrono::milliseconds(50),
