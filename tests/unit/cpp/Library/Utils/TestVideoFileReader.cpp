@@ -4,6 +4,7 @@
 #include "opencv2/core/types.hpp"
 #include "opencv2/imgcodecs.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <gtest/gtest.h>
@@ -72,6 +73,15 @@ TEST(
 
     EXPECT_EQ(readPixel(reader), 0);
     EXPECT_EQ(readPixel(reader), 255);
+}
+
+TEST(
+    VideoFileReaderTest, PlaysASequenceAt30FramesPerSecond
+)
+{
+    VideoFileReader const reader(writeSequence(), true);
+
+    EXPECT_NEAR(std::chrono::duration<double>(reader.framePeriod()).count(), 1.0 / 30.0, 1e-6);
 }
 
 TEST(

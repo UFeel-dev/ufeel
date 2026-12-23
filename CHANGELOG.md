@@ -26,6 +26,7 @@
 ### Fixed
 
 - **Eye tracking**: without a calibration, a look held to the side drifts back to the center later.
+- **Camera and video**: image sequences play at 30 pictures per second instead of 1.
 
 ### Internal
 
