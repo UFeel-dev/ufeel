@@ -29,6 +29,7 @@
 ### Internal
 
 - **Docker**: the Linux image has NASM, so the package decodes camera pictures faster.
+- **Tools**: `ufeel_gaze_recorder` and `ufeel_gaze_eval` measure the eye tracking on recorded players (see [Tools](Tools/TOOLS.md#gaze-evaluation)).
 - **Library**: `Library/include/Inference` holds the model loader, detection decoding, crop and smoothing code shared by eye, hand and body tracking.
 
 ## [2.3.0]

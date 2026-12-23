@@ -608,6 +608,10 @@ if(UFEEL_BUILD_TOOLS AND UFEEL_ENABLE_SPEECH_TO_TEXT)
     target_link_libraries(ufeel_speech_eval PRIVATE ufeel_feature_speech_to_text)
 endif()
 
+if(UFEEL_BUILD_TOOLS AND UFEEL_ENABLE_EYE_TRACKING)
+    add_subdirectory(Tools/gaze-eval)
+endif()
+
 option(UFEEL_BUILD_TESTS "Build unit tests" ON)
 
 if(UFEEL_BUILD_TESTS)
