@@ -367,3 +367,22 @@ TEST_F(
     EXPECT_TRUE(log_.waitFor("Bluetooth heart rate connected: Strap"));
     EXPECT_EQ(bluez_->calls("Connect"), 0);
 }
+
+TEST_F(
+    BleHeartRateSourceTest, ReconnectsAfterTheSystemBusRestarts
+)
+{
+    addConnectedStrap();
+    const BleHeartRateSource source(kFastTimings);
+    ASSERT_TRUE(streamUntilRead(source, 72));
+
+    bluez_.reset();
+    bus_.stop();
+    ASSERT_TRUE(log_.waitFor("Bluetooth heart rate unavailable"));
+    ASSERT_TRUE(bus_.start());
+    bluez_ = std::make_unique<FakeBluez>(bus_.address());
+    ASSERT_TRUE(bluez_->ready());
+    addConnectedStrap();
+
+    EXPECT_TRUE(streamUntilRead(source, 90));
+}

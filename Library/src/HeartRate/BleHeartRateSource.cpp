@@ -442,20 +442,30 @@ void BleHeartRateSource::run(
     const std::stop_token& stop
 )
 {
-    Error error;
-    const Connection bus(dbus_bus_get_private(DBUS_BUS_SYSTEM, error.get()));
-    if (!bus)
-    {
-        logMessage(LogLevel::Info, "Bluetooth heart rate unavailable: ", error.message());
-        return;
-    }
-    dbus_connection_set_exit_on_disconnect(bus.get(), 0);
-
+    Connection bus;
     std::string lastFailure;
     auto connectWait = std::chrono::steady_clock::duration(timings_.retryWait);
     while (!stop.stop_requested())
     {
         std::string failure;
+        if (!bus || dbus_connection_get_is_connected(bus.get()) == 0)
+        {
+            Error error;
+            bus.reset(dbus_bus_get_private(DBUS_BUS_SYSTEM, error.get()));
+            if (!bus)
+            {
+                failure = error.message();
+                if (failure != lastFailure)
+                {
+                    logMessage(LogLevel::Info, "Bluetooth heart rate unavailable: ", failure);
+                    lastFailure = failure;
+                }
+                waitForAny(stop, timings_.retryWait, timings_.poll);
+                continue;
+            }
+            dbus_connection_set_exit_on_disconnect(bus.get(), 0);
+        }
+
         const auto objects = findObjects(bus.get(), timings_, stop, failure);
         if (!objects || objects->adapter.empty())
         {
@@ -527,9 +537,9 @@ void BleHeartRateSource::run(
 
         auto lastValue = std::chrono::steady_clock::now();
         while (!stop.stop_requested() &&
-               std::chrono::steady_clock::now() - lastValue < timings_.silenceLimit)
+               std::chrono::steady_clock::now() - lastValue < timings_.silenceLimit &&
+               dbus_connection_read_write(bus.get(), static_cast<int>(timings_.poll.count())) != 0)
         {
-            dbus_connection_read_write(bus.get(), static_cast<int>(timings_.poll.count()));
             while (const Message message{dbus_connection_pop_message(bus.get())})
             {
                 if (dbus_message_is_signal(message.get(), kProperties, "PropertiesChanged") == 0)
