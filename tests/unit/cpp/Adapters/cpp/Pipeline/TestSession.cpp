@@ -182,6 +182,10 @@ TEST(
 
     ASSERT_TRUE(eventually([&session] -> bool { return session.latest()->emotions.isValid(); }));
     EXPECT_EQ(session.latest()->heartRate.status, ufeel::HeartRateStatus::UnsupportedFeature);
+
+    session.setSpeechToTextEnabled(true).get();
+    session.setSpeechToTextEnabled(false).get();
+    EXPECT_EQ(session.latest()->speechToText.status, ufeel::SpeechToTextStatus::UnsupportedFeature);
 }
 
 TEST(

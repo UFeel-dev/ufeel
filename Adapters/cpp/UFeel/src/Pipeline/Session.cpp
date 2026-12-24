@@ -122,7 +122,8 @@ auto Session::setSpeechToTextEnabled(
 {
     return execute([this, enabled](Processor& processor) -> void {
         processor.setSpeechToTextEnabled(enabled);
-        if (speechEnabled_.exchange(enabled) == enabled)
+        if (!hasAny(supported_.load(), DetectionType::SpeechToText) ||
+            speechEnabled_.exchange(enabled) == enabled)
         {
             return;
         }
