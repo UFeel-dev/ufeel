@@ -183,6 +183,30 @@ public sealed class PeopleRecognitionTests : IDisposable
     }
 
     [Fact]
+    public async Task AFaceWhoseOldFilesCannotBeRemovedIsNotSaved()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root")
+            return;
+
+        DirectoryInfo old = Directory.CreateDirectory(Path.Combine(directory, "People", "1"));
+        await File.WriteAllTextAsync(Path.Combine(old.FullName, "name.txt"), "Old owner");
+        File.SetUnixFileMode(old.FullName, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            using UFeelSession session = NewSession(out PeopleRecognition people);
+            people.SetEnabled(true);
+
+            await Assert.ThrowsAsync<IOException>(() => people.RememberAsync().WaitAsync(TimeSpan.FromSeconds(20)));
+
+            Assert.False(File.Exists(store.Path));
+        }
+        finally
+        {
+            File.SetUnixFileMode(old.FullName, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
     public async Task AFaceThatCannotBeSavedIsForgotten()
     {
         await File.WriteAllTextAsync(directory, "a file where the folder belongs");

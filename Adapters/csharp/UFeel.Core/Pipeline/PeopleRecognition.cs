@@ -135,7 +135,7 @@ namespace UFeel
                 {
                     bool known = people.Contains(person);
                     bool cleared = known || store.RemoveProfiles(person);
-                    if (store.Save(processor) && cleared)
+                    if (cleared && store.Save(processor))
                     {
                         people = processor.GetPeople();
                         return true;

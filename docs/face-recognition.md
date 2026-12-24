@@ -34,7 +34,7 @@ Faces are biometric data. Ask the person before remembering them, and offer a wa
 
 - No picture is saved. `people-v1.txt`, in `~/.local/share/UFeel/` on Linux or `%LOCALAPPDATA%\UFeel` on Windows, holds an id and 128 numbers per person. Only the current user can read it (on Linux), and it is not encrypted.
 - The name and calibrations of a person are in `People/<id>/` next to it. Forgetting the person removes them.
-- The id of a forgotten person is not used again.
+- The id of a forgotten person is not used again, unless everyone is forgotten.
 
 ## Limits
 

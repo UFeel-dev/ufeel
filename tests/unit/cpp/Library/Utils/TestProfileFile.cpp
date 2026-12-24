@@ -146,12 +146,10 @@ TEST_F(
 
 #ifndef _WIN32
 TEST_F(
-    ProfileFileTest, LetsOnlyTheOwnerReadPrivateProfiles
+    ProfileFileTest, LetsOnlyTheOwnerReadProfiles
 )
 {
-    ASSERT_TRUE(writeProfileFile(
-        path(), [](std::ostream& output) -> void { output << "valid"; }, ProfileAccess::OwnerOnly
-    ));
+    ASSERT_TRUE(write(path(), "valid"));
 
     EXPECT_EQ(
         std::filesystem::status(path()).permissions(),

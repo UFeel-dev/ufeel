@@ -159,6 +159,23 @@ TEST_F(
 #endif
 
 TEST_F(
+    KnownPeopleTest, LoadsALargeCrowd
+)
+{
+    constexpr std::size_t crowd = 1500;
+    for (std::size_t i = 0; i < crowd; ++i)
+    {
+        people_.add(axis(i % FaceEmbedding{}.size()));
+    }
+    ASSERT_TRUE(people_.save(path()));
+
+    KnownPeople loaded;
+
+    EXPECT_TRUE(loaded.load(path()));
+    EXPECT_EQ(loaded.ids().size(), crowd);
+}
+
+TEST_F(
     KnownPeopleTest, KeepsItsPeopleWhenTheFileIsUnusable
 )
 {

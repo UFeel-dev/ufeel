@@ -1,7 +1,6 @@
 #ifndef UTILS_PROFILEFILE_HPP
 #define UTILS_PROFILEFILE_HPP
 
-#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -11,12 +10,6 @@
 #include <locale>
 #include <ostream>
 #include <system_error>
-
-enum class ProfileAccess : std::uint8_t
-{
-    Default,
-    OwnerOnly,
-};
 
 inline auto profileTemporaryPath(
     const std::filesystem::path& path
@@ -37,9 +30,7 @@ inline auto profileBackupPath(
 }
 
 inline auto writeProfileFile(
-    const std::filesystem::path& path,
-    const std::function<void(std::ostream&)>& write,
-    ProfileAccess access = ProfileAccess::Default
+    const std::filesystem::path& path, const std::function<void(std::ostream&)>& write
 ) -> bool
 {
     const auto temporaryPath = profileTemporaryPath(path);
@@ -70,18 +61,15 @@ inline auto writeProfileFile(
             return false;
         }
 
-        if (access == ProfileAccess::OwnerOnly)
+        std::filesystem::permissions(
+            temporaryPath,
+            std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
+            error
+        );
+        if (error)
         {
-            std::filesystem::permissions(
-                temporaryPath,
-                std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
-                error
-            );
-            if (error)
-            {
-                output.close();
-                return discardTemporary();
-            }
+            output.close();
+            return discardTemporary();
         }
 
         output.imbue(std::locale::classic());
