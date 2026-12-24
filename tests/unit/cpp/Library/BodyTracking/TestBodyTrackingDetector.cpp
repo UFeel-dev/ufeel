@@ -1,4 +1,3 @@
-#include "BodyTracking/BodyDetectionModel.hpp"
 #include "BodyTracking/BodyLandmarkModel.hpp"
 #include "BodyTracking/BodyPose.hpp"
 #include "BodyTracking/BodyRegion.hpp"
@@ -9,22 +8,13 @@
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
-#include "opencv2/imgcodecs.hpp"
 
 #include <chrono>
 #include <gtest/gtest.h>
 #include <memory>
 #include <optional>
 #include <stdexcept>
-#include <string>
 #include <vector>
-
-#ifndef DATA_PROCESSOR_MODEL_DIR_PATH
-#define DATA_PROCESSOR_MODEL_DIR_PATH ""
-#endif
-#ifndef RESOURCES_DIR_PATH
-#define RESOURCES_DIR_PATH ""
-#endif
 
 using ufeel::internal::BodyDetection;
 using ufeel::internal::BodyObservation;
@@ -300,38 +290,4 @@ TEST(
     Scene scene;
     BodyTrackingDetector detector(std::make_unique<FakeBodyModels>(scene));
     EXPECT_EQ(detector.process(cv::Mat()).status, BodyTrackingStatus::FrameUnavailable);
-}
-
-TEST(
-    BodyModelsTest, FindsTheBodyOfTheAstronaut
-)
-{
-    auto const frame = cv::imread(RESOURCES_DIR_PATH "/astronaut.png");
-    ASSERT_FALSE(frame.empty());
-    BodyTrackingDetector detector(DATA_PROCESSOR_MODEL_DIR_PATH);
-
-    auto const result = detector.process(frame);
-
-    ASSERT_EQ(result.status, BodyTrackingStatus::Valid);
-    EXPECT_GT(result.body.presence, 0.8F);
-    EXPECT_NEAR(result.body.landmarks.at(body::NOSE).x, 0.44F, 0.04F);
-    EXPECT_NEAR(result.body.landmarks.at(body::NOSE).y, 0.24F, 0.04F);
-    EXPECT_GT(
-        result.body.landmarks.at(body::LEFT_SHOULDER).x,
-        result.body.landmarks.at(body::RIGHT_SHOULDER).x
-    );
-    EXPECT_NEAR(result.body.lean, -8.0F, 6.0F);
-}
-
-TEST(
-    BodyModelsTest, FindsNoBodyWithoutAPicture
-)
-{
-    std::string const models = DATA_PROCESSOR_MODEL_DIR_PATH "/BodyTracking";
-    ufeel::internal::BodyDetectionModel bodies(models);
-    ufeel::internal::BodyLandmarkModel landmarks(models);
-
-    EXPECT_TRUE(bodies.detect(cv::Mat()).empty());
-    EXPECT_TRUE(bodies.detect(cv::Mat(480, 640, CV_8UC3, cv::Scalar::all(0))).empty());
-    EXPECT_FALSE(landmarks.run(cv::Mat(), CropRegion{}));
 }

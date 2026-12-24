@@ -64,6 +64,7 @@ endif()
 if(UFEEL_ENABLE_EYE_TRACKING OR UFEEL_ENABLE_HAND_TRACKING OR
    UFEEL_ENABLE_BODY_TRACKING)
     target_sources(run_library_unit_tests PRIVATE
+        Inference/TestCropRegion.cpp
         Inference/TestModelLoader.cpp
         Inference/TestOneEuroFilter.cpp
     )
@@ -83,6 +84,7 @@ endif()
 
 if(UFEEL_ENABLE_BODY_TRACKING)
     target_sources(run_library_unit_tests PRIVATE
+        BodyTracking/TestBodyModels.cpp
         BodyTracking/TestBodyPose.cpp
         BodyTracking/TestBodyTrackingDetector.cpp
     )

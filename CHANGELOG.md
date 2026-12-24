@@ -35,6 +35,7 @@
 - **Speech**: starts when a microphone is plugged in after speech was enabled, and works again after the microphone was lost.
 - **Eye tracking**: without a calibration, a look held to the side drifts back to the center later.
 - **Camera and video**: image sequences play at 30 pictures per second instead of 1.
+- **Models**: an incomplete eye, hand or body tracking model file is refused with a message instead of crashing the game.
 - **C# adapter**: removing a rule with an unset `RuleKey` no longer removes the first rule.
 - **C# adapter**: `SubmitFrame` on a disposed session is ignored instead of throwing.
 

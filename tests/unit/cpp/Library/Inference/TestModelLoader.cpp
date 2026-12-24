@@ -1,10 +1,12 @@
 #include "Inference/ModelLoader.hpp"
+#include "Library/TestSupport/ModelFolder.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <gtest/gtest.h>
 #include <memory>
 #include <stdexcept>
@@ -88,6 +90,25 @@ TEST(
 )
 {
     EXPECT_THROW(const my::ModelLoader loader("invalid_model_path.tflite"), std::runtime_error);
+}
+
+TEST(
+    ModelLoaderConstructor, ThrowsWhenTheModelIsIncomplete
+)
+{
+    const std::filesystem::path model(MODEL_LOADER_TEST_MODEL_PATH);
+    const ModelFolder folder(model.parent_path());
+    const auto name = model.filename().string();
+    folder.cutInHalf(name);
+
+    EXPECT_THROW(const my::ModelLoader loader(folder.path() + "/" + name), std::runtime_error);
+}
+
+TEST(
+    ModelLoaderConstructor, ThrowsWhenTheFileIsNotAModel
+)
+{
+    EXPECT_THROW(const my::ModelLoader loader(__FILE__), std::runtime_error);
 }
 
 TEST_F(

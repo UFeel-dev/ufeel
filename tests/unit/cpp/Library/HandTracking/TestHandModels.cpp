@@ -7,12 +7,14 @@
 #include "HandTracking/PalmDetectionModel.hpp"
 #include "Inference/CropRegion.hpp"
 #include "Library/HandTracking/HandPose.hpp"
+#include "Library/TestSupport/ModelFolder.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/imgcodecs.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <gtest/gtest.h>
+#include <stdexcept>
 #include <string>
 
 #ifndef DATA_PROCESSOR_MODEL_DIR_PATH
@@ -112,6 +114,31 @@ TEST(
     EXPECT_ANY_THROW(ufeel::internal::HandLandmarkModel("/missing"));
     EXPECT_ANY_THROW(ufeel::internal::HandGestureModel("/missing"));
     EXPECT_ANY_THROW(HandTrackingDetector("/missing"));
+}
+
+TEST(
+    HandModelsTest, RejectAnotherModelInPlaceOfTheirs
+)
+{
+    const ModelFolder folder(MODELS);
+    folder.replace("palm_detection_full.tflite", "gesture_embedder.tflite");
+    folder.replace("hand_landmark_full.tflite", "gesture_embedder.tflite");
+    folder.replace("canned_gesture_classifier.tflite", "gesture_embedder.tflite");
+
+    EXPECT_THROW(
+        const ufeel::internal::PalmDetectionModel model(folder.path()), std::runtime_error
+    );
+    EXPECT_THROW(const ufeel::internal::HandLandmarkModel model(folder.path()), std::runtime_error);
+    EXPECT_THROW(const ufeel::internal::HandGestureModel model(folder.path()), std::runtime_error);
+}
+
+TEST(
+    HandModelsTest, FindNoPalmInAnEmptyFrame
+)
+{
+    ufeel::internal::PalmDetectionModel palms(MODELS);
+
+    EXPECT_TRUE(palms.detect(cv::Mat()).empty());
 }
 
 TEST(

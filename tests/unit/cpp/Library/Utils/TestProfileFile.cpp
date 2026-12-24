@@ -120,3 +120,31 @@ TEST_F(
     EXPECT_EQ(read(path()), "valid-first");
     EXPECT_FALSE(std::filesystem::exists(profileTemporaryPath(path())));
 }
+
+TEST_F(
+    ProfileFileTest, WritesNothingWhenTheTemporaryFileCannotBeReplaced
+)
+{
+    ASSERT_TRUE(write(path(), "valid-first"));
+    std::filesystem::create_directories(profileTemporaryPath(path()) / "occupied");
+
+    EXPECT_FALSE(write(path(), "valid-second"));
+
+    EXPECT_EQ(read(path()), "valid-first");
+}
+
+#ifndef _WIN32
+TEST_F(
+    ProfileFileTest, LetsOnlyTheOwnerReadPrivateProfiles
+)
+{
+    ASSERT_TRUE(writeProfileFile(
+        path(), [](std::ostream& output) -> void { output << "valid"; }, ProfileAccess::OwnerOnly
+    ));
+
+    EXPECT_EQ(
+        std::filesystem::status(path()).permissions(),
+        std::filesystem::perms::owner_read | std::filesystem::perms::owner_write
+    );
+}
+#endif
