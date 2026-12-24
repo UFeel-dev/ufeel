@@ -1,5 +1,6 @@
 #include "Emotions/Inference/InferencePipeline.hpp"
 
+#include "Emotions/EmotionResult.hpp"
 #include "Emotions/Inference/FaceCrop.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
@@ -64,6 +65,10 @@ InferencePipeline::InferencePipeline(
     {
         outputNames_.push_back(outputs_.features);
     }
+    if (!outputs_.affect.empty())
+    {
+        outputNames_.push_back(outputs_.affect);
+    }
 }
 
 auto InferencePipeline::predict(
@@ -84,23 +89,35 @@ auto InferencePipeline::predict(
     std::vector<cv::Mat> outputs;
     net_.forward(outputs, outputNames_);
 
-    if (outputs.empty() || outputs.front().total() != classCount_)
+    if (outputs.size() != outputNames_.size() || outputs.front().total() != classCount_)
     {
         throw std::runtime_error("Emotion model output does not match its classes");
     }
     EmotionPrediction prediction{
         .probabilities = values(outputs.front()),
         .features = {},
+        .affect = std::nullopt,
         .faceBox = normalizedBox(face->box, image.size()),
     };
 
-    if (outputNames_.size() > 1)
+    if (!outputs_.features.empty())
     {
-        if (outputs.size() != outputNames_.size() || outputs.back().total() != outputs_.featureSize)
+        const auto& features = outputs.at(1);
+        if (features.total() != outputs_.featureSize)
         {
             throw std::runtime_error("Emotion model features do not match their declared size");
         }
-        prediction.features = values(outputs.back());
+        prediction.features = values(features);
+    }
+    if (!outputs_.affect.empty())
+    {
+        const auto affect = values(outputs.back());
+        if (affect.size() != 2)
+        {
+            throw std::runtime_error("Emotion model affect must hold valence and arousal");
+        }
+        prediction.affect = Affect{
+            .valence = affect.front(), .arousal = affect.back(), .source = AffectSource::Model};
     }
     return prediction;
 }

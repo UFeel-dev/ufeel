@@ -99,6 +99,21 @@ TEST(
 }
 
 TEST(
+    EmotionDetectorTest, ReadsAPleasantAffectFromAHappyFace
+)
+{
+    EmotionDetector detector(emotionModelDirectory());
+
+    const auto affect = detector.process(loadFaceFrame()).affect;
+
+    ASSERT_TRUE(affect.has_value());
+    EXPECT_EQ(affect.value().source, AffectSource::Model);
+    EXPECT_GT(affect.value().valence, 0.5F);
+    EXPECT_LE(affect.value().valence, 1.0F);
+    EXPECT_FALSE(detector.process(makeBlankFrame()).affect.has_value());
+}
+
+TEST(
     EmotionDetectorTest, UsesTheModelClasses
 )
 {
@@ -210,6 +225,16 @@ auto settledEmotion(
     return strongest == result.emotions.end() ? std::string() : strongest->first;
 }
 
+auto bundledSpec() -> nlohmann::json
+{
+    return nlohmann::json::parse(std::ifstream(emotionModelSpecPath()));
+}
+
+auto bundledModel() -> std::filesystem::path
+{
+    return emotionModelDirectory() / "Emotions" / "emotion_model.onnx";
+}
+
 class TemporaryModelDirectory
 {
 public:
@@ -235,6 +260,17 @@ public:
         return path_;
     }
 
+    void write(
+        const nlohmann::json& spec, const std::filesystem::path& model
+    ) const
+    {
+        const auto emotions = path_ / "Emotions";
+        const auto detector = emotionFaceDetectorModelPath();
+        std::ofstream(emotions / "emotion_model.json") << spec.dump();
+        std::filesystem::create_symlink(model, emotions / "emotion_model.onnx");
+        std::filesystem::create_symlink(detector, emotions / detector.filename());
+    }
+
 private:
 
     std::filesystem::path path_ = std::filesystem::temp_directory_path() /
@@ -257,10 +293,45 @@ TEST(
 
     EXPECT_TRUE(detector.isCalibrated());
     EXPECT_GT(detector.calibrationDiagnostics().meanAccuracy, 0.9);
+    EXPECT_TRUE(detector.process(loadFaceFrame(), now).affect.has_value());
     for (std::size_t label = 0; label < detector.classes().size(); ++label)
     {
         EXPECT_EQ(settledEmotion(detector, expression(label), now), detector.classes().at(label));
     }
+}
+
+TEST(
+    EmotionDetectorCalibrationTest, MovesTheAffectOfTheModelWithTheEmotions
+)
+{
+    EmotionDetector general(emotionModelDirectory());
+    EmotionDetector calibrated(emotionModelDirectory());
+    auto now = Clock::now();
+    ASSERT_TRUE(calibrate(calibrated, now));
+    const auto frame = expression(0);
+
+    const auto before = general.process(frame, now);
+    const auto after = calibrated.process(frame, now);
+
+    ASSERT_TRUE(before.affect.has_value());
+    ASSERT_TRUE(after.affect.has_value());
+    float valenceShift = 0.0F;
+    float arousalShift = 0.0F;
+    const auto weights = bundledSpec().at("affect").at("weights");
+    for (const auto& name : general.classes())
+    {
+        const auto change = after.scores.at(name) - before.scores.at(name);
+        valenceShift += change * weights.at(name).at(0).get<float>();
+        arousalShift += change * weights.at(name).at(1).get<float>();
+    }
+    EXPECT_GT(std::abs(valenceShift), 0.1F);
+    EXPECT_EQ(after.affect.value().source, AffectSource::Model);
+    EXPECT_NEAR(
+        after.affect.value().valence, before.affect.value().valence + (valenceShift / 2), 1e-4
+    );
+    EXPECT_NEAR(
+        after.affect.value().arousal, before.affect.value().arousal + (arousalShift / 2), 1e-4
+    );
 }
 
 TEST(
@@ -275,6 +346,7 @@ TEST(
     EXPECT_EQ(result.status, EmotionStatus::Calibrating);
     EXPECT_TRUE(result.facePresent());
     EXPECT_TRUE(result.emotions.empty());
+    EXPECT_FALSE(result.affect.has_value());
     EXPECT_EQ(detector.process(makeBlankFrame()).status, EmotionStatus::FaceUnavailable);
 }
 
@@ -385,14 +457,9 @@ TEST(
 )
 {
     const TemporaryModelDirectory directory;
-    const auto emotions = emotionModelDirectory() / "Emotions";
-    auto spec = nlohmann::json::parse(std::ifstream(emotions / "emotion_model.json"));
+    auto spec = bundledSpec();
     spec.erase("features");
-    std::ofstream(directory.path() / "Emotions" / "emotion_model.json") << spec.dump();
-    for (const char* file : {"emotion_model.onnx", "face_detection_yunet_2023mar.onnx"})
-    {
-        std::filesystem::create_symlink(emotions / file, directory.path() / "Emotions" / file);
-    }
+    directory.write(spec, bundledModel());
     EmotionDetector detector(directory.path());
 
     EXPECT_FALSE(detector.beginCalibration());
@@ -436,4 +503,52 @@ TEST(
 
     EXPECT_EQ(preview.status, processed.status);
     EXPECT_EQ(preview.emotions, processed.emotions);
+}
+
+TEST(
+    EmotionDetectorTest, PrefersTheAffectOfTheModel
+)
+{
+    const TemporaryModelDirectory directory;
+    auto spec = bundledSpec();
+    spec.erase("features");
+    directory.write(spec, resourcePath("affect_model.onnx"));
+    EmotionDetector detector(directory.path());
+
+    const auto affect = detector.process(loadFaceFrame()).affect;
+
+    EXPECT_EQ(affect, (Affect{.valence = -0.25F, .arousal = 1.0F, .source = AffectSource::Model}));
+}
+
+TEST(
+    EmotionDetectorTest, DerivesTheAffectFromTheEmotionsWithWeightsOnly
+)
+{
+    const TemporaryModelDirectory directory;
+    auto spec = bundledSpec();
+    spec.at("affect") = {{"weights", spec.at("affect").at("weights")}};
+    directory.write(spec, bundledModel());
+    EmotionDetector detector(directory.path());
+
+    const auto affect = detector.process(loadFaceFrame()).affect;
+
+    ASSERT_TRUE(affect.has_value());
+    EXPECT_EQ(affect.value().source, AffectSource::Emotions);
+    EXPECT_GT(affect.value().valence, 0.5F);
+}
+
+TEST(
+    EmotionDetectorTest, ReportsNoAffectWhenTheModelDeclaresNone
+)
+{
+    const TemporaryModelDirectory directory;
+    auto spec = bundledSpec();
+    spec.erase("affect");
+    directory.write(spec, bundledModel());
+    EmotionDetector detector(directory.path());
+
+    const auto result = detector.process(loadFaceFrame());
+
+    EXPECT_EQ(result.status, EmotionStatus::Valid);
+    EXPECT_FALSE(result.affect.has_value());
 }

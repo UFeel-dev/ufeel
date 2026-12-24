@@ -1,21 +1,45 @@
-MIT License
+UFeel emotion model - Non-commercial use only
 
 Copyright (c) 2026 augustin-grosnon
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This notice covers emotion_model.onnx and emotion_model.json. The Apache License
+2.0 of the UFeel library does not apply to them.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+PERMITTED USE
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+You may use, copy and share these files, free of charge, for non-commercial
+purposes such as education, research and demonstrations. Keep this notice with
+every copy.
+
+You may not sell these files, or use them in a commercial product or service.
+
+TRAINING DATA
+
+The model was trained on:
+
+- AffectNet
+- RAF-DB
+- FER2013 images with the FER+ labels
+- Expression in-the-Wild (ExpW)
+
+Training started from weights pretrained on ImageNet.
+
+The valence and arousal output was added with the ratings of:
+
+- AffectNet+, public validation subset (University of Denver)
+- AFEW-VA (Imperial College London)
+- EmoNet-Face, arXiv:2505.20033, CC BY 4.0. Faces cropped, ratings converted to
+  valence and arousal.
+- CREMA-D, https://github.com/CheyneyComputerScience/CREMA-D. Contains
+  information from CREMA-D, which is made available here under the Open Database
+  License (ODbL) 1.0.
+
+Some of these datasets are limited to non-commercial research, and others state
+no license for their images. Their terms still apply, and this notice grants no
+right over them. The datasets are not included.
+
+NO WARRANTY
+
+These files are provided "as is", without warranty of any kind, express or
+implied. The author is not liable for any claim or damage arising from their
+use.

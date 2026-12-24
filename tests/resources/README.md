@@ -68,3 +68,15 @@ sox speech.wav -r 16000 -c 1 -b 16 -e signed-integer turn_on_the_light.wav pad 0
 ### License / usage rights
 
 The file is synthesized speech with no recorded person. It is provided under this repository's license.
+
+## affect_model.onnx
+
+| | |
+| --- | --- |
+| **Description** | ONNX model that ignores its image and always outputs 7 equal probabilities in `probs`, and `-0.25` and `1.5` in `affect` |
+| **Used for** | Tests of a model with its own valence and arousal output. `1.5` checks that values are limited to -1..1 |
+| **Original source** | Generated for this repository with the `onnx` Python package (global average pool, then one `Gemm` with zero weights per output) |
+
+### License / usage rights
+
+It is provided under this repository's license.

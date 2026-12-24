@@ -10,7 +10,7 @@
 ![C#](https://img.shields.io/badge/c%23-%23239120.svg?style=for-the-badge&logo=csharp&logoColor=white)
 ![Espressif](https://img.shields.io/badge/espressif-E7352C.svg?style=for-the-badge&logo=espressif&logoColor=white)
 
-The **UFeel native library** provides emotion recognition, eye tracking, hand and body tracking, face recognition, speech to text and heart rate sensing through a C ABI.
+The **UFeel native library** provides emotion recognition with valence and arousal, eye tracking, hand and body tracking, face recognition, speech to text and heart rate sensing through a C ABI.
 
 It is meant for games and interactive software that react to the player. They read the results each frame through the C# or C++ adapter, or from any language with a C FFI. The [Unity package](https://github.com/UFeel-dev/ufeel-unity) and the [Godot addon](https://github.com/UFeel-dev/ufeel-godot) build on the C# adapter. The [Unity](https://github.com/UFeel-dev/ufeel-unity-game-hub) and [Godot](https://github.com/UFeel-dev/ufeel-godot-game-hub) game hubs are playable demos of every feature, and `./build.sh test-harness` shows the results live on the camera image.
 
@@ -65,7 +65,7 @@ In a clone made without `--recurse-submodules`, fetch the submodules:
 git submodule update --init --recursive
 ```
 
-`./build.sh` builds the native dependencies itself, once, into `.cache/deps`: cpr and PortAudio from the submodules, OpenCV and TensorFlow Lite from their release archives and, on Linux, libdbus. It downloads the official Vosk binaries. Every dependency is pinned to an exact version and checked against its SHA-256. The first build needs network access and takes a few minutes on a recent 8-core machine, 15 to 25 minutes on 4 cores.
+`./build.sh` builds the native dependencies itself, once, into `.cache/deps`. They are cpr and PortAudio from the submodules, OpenCV and TensorFlow Lite from their release archives and, on Linux, libdbus. It downloads the official Vosk binaries. Every dependency is pinned to an exact version and checked against its SHA-256. The first build needs network access and takes a few minutes on a recent 8-core machine, 15 to 25 minutes on 4 cores.
 
 ### Linux with Docker
 
@@ -111,7 +111,7 @@ The container runs as root, so clean `build/`, `package/` and `.cache/` with `./
 
 Outside the container, `./build.sh test-harness` and `./build.sh test-csharp` use the package built in Docker as is, without rebuilding it. The host then needs the .NET SDK 10.0, plus CMake, Ninja and Clang 22 for `--adapter cpp`, and the libraries to [run the package](#requirements). Rebuild the package in the container after changing the sources.
 
-For clang tooling (clangd, clang-tidy), generate the compilation database with `bear` from a clean `build/`: `bear -- ./build.sh all`.
+clangd reads `build/compile_commands.json`. After a build, link it with `ln -s release/compile_commands.json build/compile_commands.json`.
 
 ### Linux without Docker
 
@@ -145,7 +145,7 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
    powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1
    ```
 
-   Accept the administrator prompts. It takes 10 to 20 minutes the first time and can be run again at any time: it keeps the tools that are already installed in a recent enough version. If it ends by asking to restart Windows, restart before the next step.
+   Accept the administrator prompts. It takes 10 to 20 minutes the first time and can be run again at any time. It keeps the tools that are already installed in a recent enough version. If it ends by asking to restart Windows, restart before the next step.
 
    | Tool | Version | Used for |
    | --- | --- | --- |
@@ -156,7 +156,7 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
    | Ninja | 1.13.2 | runs the build |
    | .NET SDK | 10 | `./build.sh test-csharp` and the C# test harness |
 
-   The script also adds `C:\Program Files\LLVM\bin` and `C:\Program Files\CMake\bin` to your `PATH`, then checks that `clang-cl` builds a program. OpenCV, TensorFlow Lite, PortAudio, cpr and Vosk are not installed: `./build.sh` builds or downloads them into `.cache/deps` on the first build. Meson, which the Linux build uses for libdbus, is not needed on Windows.
+   The script also adds `C:\Program Files\LLVM\bin` and `C:\Program Files\CMake\bin` to your `PATH`, then checks that `clang-cl` builds a program. OpenCV, TensorFlow Lite, PortAudio, cpr and Vosk are not installed. `./build.sh` builds or downloads them into `.cache/deps` on the first build. Meson, which the Linux build uses for libdbus, is not needed on Windows.
 
 3. Open a new Git Bash from the Start menu, go to the `ufeel` folder, then build and try the library:
 
@@ -168,7 +168,7 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
 
 ## Use the package
 
-`./build.sh all` installs the package in `package/release/linux` or `package/release/windows`, after the platform it runs on. Building on both from the same clone gives both folders side by side, like the release archives. Each folder is self-contained: move or copy it into another project, it does not depend on this repository or on the other folder. Below, `path/to/package` is that folder.
+`./build.sh all` installs the package in `package/release/linux` or `package/release/windows`, after the platform it runs on. Building on both from the same clone gives both folders side by side, like the release archives. Each folder is self-contained, so you can move or copy it into another project. Below, `path/to/package` is that folder.
 
 It holds `include/ufeel.h` (the C API), `models/`, the licenses (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`), the debug info in `.debug/`, and the library:
 
@@ -235,12 +235,12 @@ The default build includes every detection domain. To produce a smaller library 
 ./build.sh package
 ```
 
-The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, `UFEEL_ENABLE_HAND_TRACKING`, `UFEEL_ENABLE_BODY_TRACKING`, `UFEEL_ENABLE_FACE_RECOGNITION`, `UFEEL_ENABLE_SPEECH_TO_TEXT`, and `UFEEL_ENABLE_HEART_RATE`. All default to `ON`. The package contains only the selected domain's models and native runtime dependencies. The C ABI remains available for disabled domains and returns `UFEEL_STATUS_UNSUPPORTED_FEATURE` when a disabled domain is requested.
+The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, `UFEEL_ENABLE_HAND_TRACKING`, `UFEEL_ENABLE_BODY_TRACKING`, `UFEEL_ENABLE_FACE_RECOGNITION`, `UFEEL_ENABLE_SPEECH_TO_TEXT`, and `UFEEL_ENABLE_HEART_RATE`. All default to `ON`. The package contains only the models and native runtime dependencies of the selected domains. The C ABI remains available for disabled domains and returns `UFEEL_STATUS_UNSUPPORTED_FEATURE` when a disabled domain is requested.
 
 ### Package size
 
 - `./build.sh all --speech-language fr` packages only the French speech model (repeatable, e.g. `en-us`). All languages are packaged by default.
-- On Linux, `libufeel_wrapper.so` ships without debug info: it is in `.debug/libufeel_wrapper.so.debug`, which gdb loads automatically. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` builds no debug info.
+- On Linux, `libufeel_wrapper.so` ships without debug info. It is in `.debug/libufeel_wrapper.so.debug`, which gdb loads automatically. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` builds no debug info.
 - On Windows, the symbols of `ufeel_wrapper.dll` are in `.debug/ufeel_wrapper.pdb`. Copy it next to the DLL, or add `.debug` to the debugger symbol path. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` builds no PDB.
 
 ## Project Structure
@@ -250,12 +250,14 @@ The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, 
 ├── build.sh
 ├── setup-windows.ps1 # Installs the Windows build tools
 ├── Tools/            # Development tools
-├── Library/          # Native sources
-├── Wrapper/          # C++ wrapper
+├── Library/          # C++ detectors
+├── Wrapper/          # C ABI (ufeel.h)
 ├── Adapters/         # Language adapters (C#, C++)
+├── models/           # Model files and their licenses
 ├── tests/            # Tests
 ├── 3rdparty/         # Submodules, header-only libraries and licenses of downloaded binaries
 ├── build/            # Configuration-specific generated build files
+├── cmake/            # CMake modules
 ├── docker/           # Docker environment
 └── docs/             # Feature documentation
 ```
@@ -273,7 +275,7 @@ The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, 
 | [Architecture](docs/architecture.md) | Layers, feature flags, adapters, packaging |
 | [Changelog](CHANGELOG.md) | Changes per version |
 | [Docker](docker/linux/README.md) | Docker setup instructions |
-| [Emotions](docs/emotions.md) | Emotion pipeline, per-player emotion calibration, model files and how to update the model |
+| [Emotions](docs/emotions.md) | Emotions, valence and arousal, per-player calibration and how to update the model |
 | [Eye tracking](docs/eye-tracking.md) | Eye-tracking pipeline, calibration, head-pose compensation, drift correction and accuracy |
 | [Hand tracking](docs/hand-tracking.md) | Hand-tracking pipeline, pointer, pinch, swipes, gestures and placement feedback |
 | [Body tracking](docs/body-tracking.md) | Body-tracking pipeline, arm angles, position and placement feedback |
@@ -286,3 +288,5 @@ The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, 
 ## License
 
 Apache 2.0 License - see [LICENSE](LICENSE).
+
+The emotion model is for non-commercial use only - see [LICENSE.emotion_model](models/Emotions/LICENSE.emotion_model).

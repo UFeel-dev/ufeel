@@ -1,6 +1,7 @@
 #ifndef EMOTIONS_INFERENCE_INFERENCEPIPELINE_HPP
 #define EMOTIONS_INFERENCE_INFERENCEPIPELINE_HPP
 
+#include "Emotions/EmotionResult.hpp"
 #include "FaceCrop.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
@@ -16,12 +17,14 @@ struct InferenceOutputs
     std::string probabilities;
     std::string features;
     std::size_t featureSize = 0;
+    std::string affect;
 };
 
 struct EmotionPrediction
 {
     std::vector<float> probabilities;
     std::vector<float> features;
+    std::optional<Affect> affect;
     /** Normalized to the image (0..1). */
     cv::Rect2f faceBox;
 };

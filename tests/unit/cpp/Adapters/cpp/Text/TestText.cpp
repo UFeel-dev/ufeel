@@ -50,6 +50,17 @@ TEST(
 }
 
 TEST(
+    TextTest, ListsValenceAndArousal
+)
+{
+    EXPECT_EQ(ufeel::text::affect({}), "Valence and arousal unavailable");
+    EXPECT_EQ(
+        ufeel::text::affect({.affect = ufeel::Affect{.valence = -0.4F, .arousal = 0.75F}}),
+        "Valence: -0.40\nArousal: 0.75"
+    );
+}
+
+TEST(
     TextTest, DescribesUnavailableEmotions
 )
 {

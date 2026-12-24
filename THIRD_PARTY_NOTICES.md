@@ -50,4 +50,4 @@ This file lists the third-party components distributed with or linked by the lib
 | MediaPipe hand and gesture models (`palm_detection_full.tflite`, `hand_landmark_full.tflite`, `gesture_embedder.tflite`, `canned_gesture_classifier.tflite`) | `models/HandTracking/` | Apache-2.0 |
 | MediaPipe pose models (`pose_detector.tflite`, `pose_landmarks_full.tflite`) | `models/BodyTracking/` | Apache-2.0 |
 | SFace face recognition (`face_recognition_sface_2021dec_int8.onnx`) | `models/FaceRecognition/` | Apache-2.0 |
-| Emotion model (`emotion_model.onnx`, `emotion_model.json`) | `models/Emotions/` | MIT (`models/Emotions/LICENSE.emotion_model`) |
+| Emotion model (`emotion_model.onnx`, `emotion_model.json`) | `models/Emotions/` | Non-commercial use only (`models/Emotions/LICENSE.emotion_model`) |

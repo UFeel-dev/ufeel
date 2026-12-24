@@ -213,6 +213,20 @@ constexpr auto isKnown(
 }
 
 constexpr auto isKnown(
+    AffectSource source
+) -> bool
+{
+    switch (source)
+    {
+    case AffectSource::None:
+    case AffectSource::Emotions:
+    case AffectSource::Model:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
     FaceRecognitionStatus status
 ) -> bool
 {
@@ -674,6 +688,15 @@ auto Processor::emotions() -> EmotionResult
             .y = result->face.y,
             .width = result->face.width,
             .height = result->face.height,
+        };
+    }
+    const auto source = toKnown<AffectSource>(result->affect.source, operation, "affect source");
+    if (source != AffectSource::None)
+    {
+        emotions.affect = Affect{
+            .valence = result->affect.valence,
+            .arousal = result->affect.arousal,
+            .source = source,
         };
     }
     return emotions;

@@ -25,6 +25,7 @@ auto bundledOutputs() -> InferenceOutputs
         .probabilities = spec.probabilitiesOutput,
         .features = spec.features ? spec.features->name : std::string(),
         .featureSize = spec.features ? spec.features->size : 0,
+        .affect = {},
     };
 }
 
@@ -113,6 +114,16 @@ TEST(
     auto outputs = bundledOutputs();
     outputs.featureSize += 1;
     auto pipeline = createPipeline(bundledClassCount(), outputs);
+
+    EXPECT_THROW(static_cast<void>(pipeline.predict(loadFaceFrame())), std::runtime_error);
+}
+
+TEST(
+    InferencePipelineTest, RejectsAnAffectThatIsNotAPair
+)
+{
+    auto pipeline =
+        createPipeline(bundledClassCount(), {.probabilities = "probs", .affect = "features"});
 
     EXPECT_THROW(static_cast<void>(pipeline.predict(loadFaceFrame())), std::runtime_error);
 }

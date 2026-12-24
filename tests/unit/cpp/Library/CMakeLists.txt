@@ -36,6 +36,7 @@ if(UFEEL_ENABLE_EMOTIONS)
         Emotions/TestEmotionDetector.cpp
         Emotions/TestEmotionModelSpec.cpp
         Emotions/TestEmotionResult.cpp
+        Emotions/Inference/TestAffectTracker.cpp
         Emotions/Inference/TestEmotionTracker.cpp
         Emotions/Inference/TestFaceCrop.cpp
         Emotions/Inference/TestFaceDetector.cpp

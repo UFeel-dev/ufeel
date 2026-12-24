@@ -126,6 +126,8 @@ TEST(
         total += score.value;
     }
     EXPECT_NEAR(total, 1.0F, 0.01F);
+    EXPECT_EQ(result->affect.source, UFEEL_AFFECT_SOURCE_MODEL);
+    EXPECT_GT(result->affect.valence, 0.0F);
 
     ufeel_free_emotions_result(result);
     ufeel_destroy(processor);

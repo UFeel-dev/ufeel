@@ -729,6 +729,24 @@ TEST(
 }
 
 TEST(
+    ProcessorTest, ReadsTheAffectAndItsSource
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    EXPECT_FALSE(processor.emotions().affect.has_value());
+
+    backend->emotions.affect =
+        Affect{.valence = -0.2F, .arousal = 0.8F, .source = AffectSource::Emotions};
+    EXPECT_EQ(
+        processor.emotions().affect,
+        (ufeel::Affect{.valence = -0.2F, .arousal = 0.8F, .source = ufeel::AffectSource::Emotions})
+    );
+
+    backend->emotions.affect->source = AffectSource::Model;
+    EXPECT_EQ(processor.emotions().affect.value().source, ufeel::AffectSource::Model);
+}
+
+TEST(
     ProcessorTest, ReportsTheSupportedFeatures
 )
 {

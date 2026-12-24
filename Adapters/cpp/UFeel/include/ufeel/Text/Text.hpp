@@ -20,6 +20,7 @@ namespace ufeel::text
 {
 
 [[nodiscard]] auto emotions(const EmotionResult& result) -> std::string;
+[[nodiscard]] auto affect(const EmotionResult& result) -> std::string;
 [[nodiscard]] auto dominantEmotion(const EmotionResult& result) -> std::string;
 [[nodiscard]] auto speechToText(const SpeechToTextResult& result) -> std::string;
 [[nodiscard]] auto defaultMicrophone(std::span<const Microphone> microphones) -> std::string;

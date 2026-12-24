@@ -214,6 +214,7 @@ if(UFEEL_ENABLE_EMOTIONS)
     add_library(ufeel_feature_emotions STATIC
         ${LIBRARY_DIR}/src/Emotions/EmotionCalibrationModel.cpp
         ${LIBRARY_DIR}/src/Emotions/EmotionModelSpec.cpp
+        ${LIBRARY_DIR}/src/Emotions/Inference/AffectTracker.cpp
         ${LIBRARY_DIR}/src/Emotions/Inference/EmotionTracker.cpp
         ${LIBRARY_DIR}/src/Emotions/Inference/FaceCrop.cpp
         ${LIBRARY_DIR}/src/Emotions/Inference/InferencePipeline.cpp

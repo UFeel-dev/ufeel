@@ -34,6 +34,19 @@ namespace UFeel
                     .Select(pair => string.Format(CultureInfo.InvariantCulture, "{0}: {1:F3}", pair.Key, pair.Value)));
         }
 
+        public static string Affect(EmotionResult result)
+        {
+            if (result.Affect is not Affect affect)
+                return "Valence and arousal unavailable";
+
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "Valence: {0:F2}{2}Arousal: {1:F2}",
+                affect.Valence,
+                affect.Arousal,
+                Environment.NewLine);
+        }
+
         public static string DominantEmotion(EmotionResult result)
         {
             return result.Dominant is EmotionType dominant ? dominant.ToString() : "None";

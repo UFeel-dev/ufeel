@@ -143,6 +143,10 @@ public class UFeelProcessorTests
         Assert.True(face.Width > 0F && face.Height > 0F);
         Assert.Contains("happy", emotions.Probabilities.Keys);
         Assert.Equal(1F, emotions.Probabilities.Values.Sum(), 2);
+        Affect affect = Assert.NotNull(emotions.Affect);
+        Assert.Equal(AffectSource.Model, affect.Source);
+        Assert.InRange(affect.Valence, 0.1F, 1F);
+        Assert.InRange(affect.Arousal, -1F, 1F);
     }
 
     [Fact]

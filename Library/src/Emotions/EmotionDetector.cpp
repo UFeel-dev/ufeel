@@ -3,6 +3,7 @@
 #include "Emotions/EmotionCalibrationModel.hpp"
 #include "Emotions/EmotionModelSpec.hpp"
 #include "Emotions/EmotionResult.hpp"
+#include "Emotions/Inference/AffectTracker.hpp"
 #include "Emotions/Inference/EmotionTracker.hpp"
 #include "Emotions/Inference/FaceCrop.hpp"
 #include "Emotions/Inference/FaceDetector.hpp"
@@ -63,6 +64,7 @@ auto createPipeline(
             .probabilities = spec.probabilitiesOutput,
             .features = spec.features ? spec.features->name : std::string(),
             .featureSize = featureSize(spec),
+            .affect = spec.affectOutput,
         }
     );
 }
@@ -74,11 +76,20 @@ EmotionDetector::EmotionDetector(
 )
     : spec_(loadEmotionModelSpec(modelDirectory / "Emotions" / "emotion_model.json"))
     , pipeline_(createPipeline(spec_))
-    , tracker_(spec_.classes, spec_.thresholds, spec_.tracker)
+    , trackers_{
+          .emotions = {spec_.classes, spec_.thresholds, spec_.tracker},
+          .affect = AffectTracker(spec_.tracker),
+      }
 {
 }
 
 EmotionDetector::~EmotionDetector() = default;
+
+void EmotionDetector::Trackers::reset()
+{
+    emotions.reset();
+    affect.reset();
+}
 
 auto EmotionDetector::classes() const -> const std::vector<std::string>&
 {
@@ -109,7 +120,7 @@ auto EmotionDetector::process(
         collectCalibrationSample(prediction, now);
     }
 
-    const auto result = track(prediction, tracker_, elapsed);
+    const auto result = track(prediction, trackers_, elapsed);
     frameChecker_.setFrame(image);
     frameChecker_.setResult(result);
     return result;
@@ -120,8 +131,8 @@ auto EmotionDetector::preview(
 ) -> EmotionResult
 {
     const auto prediction = pipeline_->predict(toBgr(image));
-    auto tracker = tracker_;
-    return track(prediction, tracker, elapsedSinceLastUpdate(now));
+    auto trackers = trackers_;
+    return track(prediction, trackers, elapsedSinceLastUpdate(now));
 }
 
 auto EmotionDetector::elapsedSinceLastUpdate(
@@ -134,7 +145,7 @@ auto EmotionDetector::elapsedSinceLastUpdate(
 
 auto EmotionDetector::track(
     const std::optional<EmotionPrediction>& prediction,
-    EmotionTracker& tracker,
+    Trackers& trackers,
     std::chrono::duration<double> elapsed
 ) const -> EmotionResult
 {
@@ -162,7 +173,10 @@ auto EmotionDetector::track(
             result.scores.emplace(spec_.classes.at(index), probabilities->at(index));
         }
     }
-    result.emotions = tracker.update(probabilities, elapsed);
+    result.emotions = trackers.emotions.update(probabilities, elapsed);
+    result.affect = trackers.affect.update(
+        prediction ? affect(*prediction, *probabilities) : std::nullopt, elapsed
+    );
     if (!probabilities)
     {
         result.status = EmotionStatus::FaceUnavailable;
@@ -172,6 +186,26 @@ auto EmotionDetector::track(
         result.status = result.emotions.empty() ? EmotionStatus::NoEmotion : EmotionStatus::Valid;
     }
     return result;
+}
+
+auto EmotionDetector::affect(
+    const EmotionPrediction& prediction, const std::vector<float>& probabilities
+) const -> std::optional<Affect>
+{
+    if (spec_.affectWeights.empty() || (prediction.affect && !calibrationModel_))
+    {
+        return prediction.affect;
+    }
+    const auto derived = affectFromProbabilities(probabilities, spec_.affectWeights);
+    if (!prediction.affect)
+    {
+        return derived;
+    }
+    return withCalibration(
+        *prediction.affect,
+        affectFromProbabilities(prediction.probabilities, spec_.affectWeights),
+        derived
+    );
 }
 
 auto EmotionDetector::beginCalibration() -> bool
@@ -189,7 +223,7 @@ auto EmotionDetector::beginCalibration() -> bool
     calibrationTargetSetAt_.reset();
     lastCalibrationSampleAt_.reset();
     calibrationActive_ = true;
-    tracker_.reset();
+    trackers_.reset();
     frameChecker_.setFrame(cv::Mat());
     return true;
 }
@@ -264,7 +298,7 @@ void EmotionDetector::cancelCalibration()
     calibrationTargetIndex_.reset();
     calibrationTargetSetAt_.reset();
     lastCalibrationSampleAt_.reset();
-    tracker_.reset();
+    trackers_.reset();
     frameChecker_.setFrame(cv::Mat());
 }
 
@@ -355,7 +389,8 @@ void EmotionDetector::useCalibrationModel(
 )
 {
     calibrationModel_ = std::move(model);
-    tracker_ = EmotionTracker(
+    trackers_.affect.reset();
+    trackers_.emotions = EmotionTracker(
         spec_.classes,
         calibrationModel_
             ? std::vector<float>(spec_.classes.size(), calibrationModel_->activationThreshold())

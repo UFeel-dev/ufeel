@@ -1,13 +1,15 @@
 # Disclaimer
 
-> [← Back to README](README.md)
+> [<- Back to README](README.md)
 
 ## Scope
 
 This project provides software tools and libraries for advanced input systems, including but not limited to:
 
 - Eye tracking
-- Emotion recognition
+- Emotion recognition, with valence and arousal
+- Hand and body tracking
+- Face recognition
 - Voice and audio-based input
 - Heart rate processing
 
@@ -42,6 +44,8 @@ Non-exhaustive examples include:
 - Voice recognition accuracy affected by microphone quality, background noise, compression, and sampling rate
 - Eye tracking accuracy affected by camera resolution, frame rate, lighting, positioning, and user physiology
 - Emotion recognition affected by image quality, occlusions, lighting, facial visibility, and individual or cultural variation
+- Hand and body tracking affected by lighting, motion blur, occlusions, and distance to the camera
+- Face recognition affected by lighting, masks, head orientation, and resemblance between people
 - Physiological signal processing affected by sensor precision, skin contact, motion artifacts, and calibration
 
 This list is not exhaustive.
@@ -57,6 +61,8 @@ The project provides no guarantee of:
 - Suitability for medical, psychological, diagnostic, legal, or regulatory purposes
 
 All outputs must be treated as approximate signals and probabilistic estimates, not authoritative measurements.
+
+Emotion, valence and arousal estimates describe a facial expression. They do not tell what a person feels.
 
 ## Prohibited and High-Risk Use
 
@@ -81,6 +87,7 @@ Anyone integrating or deploying this project is responsible for:
 - Assessing risks associated with incorrect or degraded input
 - Implementing safeguards, fallbacks, and human oversight where appropriate
 - Informing end users about limitations and potential inaccuracies
+- Obtaining the consent required to process faces, voices and heart rate, which can be biometric or health data
 
 This project does not assume responsibility for consequences arising from improper deployment, misuse, or reliance on system outputs.
 

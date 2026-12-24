@@ -11,7 +11,7 @@ add_subdirectory(path/to/adapters/cpp/UFeel ufeel)
 target_link_libraries(my_app PRIVATE ufeel::ufeel)
 ```
 
-`ufeel::ufeel` brings the headers and `libufeel_wrapper` of the package of the platform next to `UFeel/` (`linux/`, `windows/` or `macos/`). Elsewhere, set `UFEEL_PACKAGE_DIR` to the package root. `-DUFEEL_CPP_PREBUILT=ON` links the adapter prebuilt in the package `lib/` instead of building it: it was built in Release with Clang 22 (libstdc++ on Linux, the dynamic MSVC runtime on Windows), so the project must use a compatible toolchain. At runtime, `libufeel_wrapper.so` must be loadable, with `dependencies/` next to it. On Windows, `ufeel_wrapper.dll` and the DLLs next to it must be in the executable directory or on `PATH`.
+`ufeel::ufeel` brings the headers and `libufeel_wrapper` of the package of the platform next to `UFeel/` (`linux/` or `windows/`). Elsewhere, set `UFEEL_PACKAGE_DIR` to the package root. `-DUFEEL_CPP_PREBUILT=ON` links the adapter prebuilt in the package `lib/` instead of building it. It was built in Release with Clang 22 (libstdc++ on Linux, the dynamic MSVC runtime on Windows), so the project must use a compatible toolchain. At runtime, `libufeel_wrapper.so` must be loadable, with `dependencies/` next to it. On Windows, `ufeel_wrapper.dll` and the DLLs next to it must be in the executable directory or on `PATH`.
 
 ## Use
 
@@ -33,6 +33,7 @@ session.start();
 
 session.demand().request(ufeel::DetectionType::Emotions); // each frame you read it (or demand().pin once)
 std::optional<ufeel::Emotion> dominant = session.latest()->emotions.dominant();
+std::optional<ufeel::Affect> affect = session.latest()->emotions.affect; // valence and arousal, -1..1
 const bool cameraLost = session.latest()->frameStatus == ufeel::Status::CameraUnavailable; // reopened every second
 const auto latency = ufeel::Clock::now() - session.latest()->emotionsTiming.capturedAt; // also processingTime
 
@@ -76,6 +77,6 @@ const bool profileRemoved = emotionProfiles.remove(); // false when a profile fi
 ## Rules
 
 - Configure the processor (e.g. load the eye-tracking and emotion calibration profiles) before the session takes it, then reach it only through `session.execute`.
-- Session futures complete on the session thread: poll them with `wait_for(0s)`. They throw `std::future_error` if the session is destroyed first.
-- `SessionOptions` callbacks run on the session thread: they must not block or throw.
+- Session futures complete on the session thread, so poll them with `wait_for(0s)`. They throw `std::future_error` if the session is destroyed first.
+- `SessionOptions` callbacks run on the session thread and must not block or throw.
 - Call `update()` of `EyeTrackingCalibration` and `EmotionCalibration` on the presenter's thread, run one at a time, and destroy them before the session.

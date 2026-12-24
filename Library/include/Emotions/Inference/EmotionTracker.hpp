@@ -12,6 +12,8 @@ struct EmotionTrackerSettings
     double smoothingSeconds = 0.25;
     double releaseRatio = 0.8;
     double faceTimeoutSeconds = 1.0;
+
+    [[nodiscard]] auto smoothingWeight(std::chrono::duration<double> elapsed) const -> double;
 };
 
 class EmotionTracker

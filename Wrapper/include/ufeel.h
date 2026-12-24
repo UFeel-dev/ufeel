@@ -161,6 +161,24 @@ typedef enum
     UFEEL_EMOTIONS_STATUS_NO_EMOTION = 8
 } UFeelEmotionsStatus;
 
+/** Where the valence and arousal come from. EMOTIONS derives them from `scores`, so they add no
+ * information to them. MODEL reads them from the face, with a model that outputs them. */
+typedef enum
+{
+    UFEEL_AFFECT_SOURCE_NONE = 0,
+    UFEEL_AFFECT_SOURCE_EMOTIONS = 1,
+    UFEEL_AFFECT_SOURCE_MODEL = 2
+} UFeelAffectSource;
+
+/** How pleasant (valence) and how activated (arousal) the face looks, smoothed, from -1 to 1 with 0
+ * as the neutral midpoint. Only valid when `source`, a UFeelAffectSource value, is not NONE. */
+typedef struct
+{
+    int32_t source;
+    float valence;
+    float arousal;
+} UFeelAffect;
+
 /** `status` is a UFeelEmotionsStatus value. `emotions` holds the smoothed emotions that passed
  * their threshold. `scores` holds every class's probability for the processed frame, after the
  * personal calibration when one is active. `face` is set when `hasFace` is non-zero. */
@@ -173,6 +191,7 @@ typedef struct
     UFeelPair* scores;
     int32_t hasFace;
     UFeelRect face;
+    UFeelAffect affect;
 } UFeelEmotionsResult;
 
 /** One target per acted emotion. */

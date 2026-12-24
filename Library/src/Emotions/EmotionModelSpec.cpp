@@ -1,8 +1,10 @@
 #include "Emotions/EmotionModelSpec.hpp"
 
+#include "Emotions/EmotionResult.hpp"
 #include "Utils/Utf8Path.hpp"
 #include "nlohmann/json.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -18,6 +20,51 @@ namespace
 constexpr std::string_view kSpecFormat = "emotion-onnx/1";
 constexpr std::size_t kInputRank = 4;
 constexpr int kInputChannels = 3;
+
+auto parseAffectWeight(
+    const nlohmann::json& json
+) -> Affect
+{
+    const auto weight = json.get<std::vector<float>>();
+    if (weight.size() != 2 || !std::ranges::all_of(weight, [](float value) -> bool {
+            return value >= -1.0F && value <= 1.0F;
+        }))
+    {
+        throw std::runtime_error("affect weights must be [valence, arousal] between -1 and 1");
+    }
+    return {.valence = weight.front(), .arousal = weight.back()};
+}
+
+void parseAffect(
+    const nlohmann::json& json, EmotionModelSpec& spec
+)
+{
+    const bool hasOutput = json.contains("name");
+    const bool hasWeights = json.contains("weights");
+    if (!hasOutput && !hasWeights)
+    {
+        throw std::runtime_error("affect needs an output name or weights");
+    }
+    if (hasOutput)
+    {
+        spec.affectOutput = json.at("name").get<std::string>();
+        if (spec.affectOutput.empty() || json.at("shape") != nlohmann::json({1, 2}) ||
+            json.at("order") != nlohmann::json({"valence", "arousal"}) ||
+            json.at("range") != nlohmann::json({-1, 1}))
+        {
+            throw std::runtime_error(
+                "affect output must be a named [1, 2] output, [valence, arousal] between -1 and 1"
+            );
+        }
+    }
+    if (hasWeights)
+    {
+        for (const auto& name : spec.classes)
+        {
+            spec.affectWeights.push_back(parseAffectWeight(json.at("weights").at(name)));
+        }
+    }
+}
 
 auto parseSpec(
     const nlohmann::json& json, const std::filesystem::path& directory
@@ -44,6 +91,8 @@ auto parseSpec(
         .inputSize = shape.at(2).get<int>(),
         .probabilitiesOutput = json.at("output").at("name").get<std::string>(),
         .features = std::nullopt,
+        .affectOutput = {},
+        .affectWeights = {},
         .faceDetector =
             {
                 .modelPath = directory / crop.at("detector").get<std::string>(),
@@ -84,6 +133,10 @@ auto parseSpec(
         {
             throw std::runtime_error("features need a name and a size");
         }
+    }
+    if (json.contains("affect"))
+    {
+        parseAffect(json.at("affect"), spec);
     }
     for (const auto& name : spec.classes)
     {

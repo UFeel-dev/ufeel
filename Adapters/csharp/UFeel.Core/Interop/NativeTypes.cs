@@ -61,6 +61,14 @@ namespace UFeel.Interop
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeAffect
+    {
+        public int Source;
+        public float Valence;
+        public float Arousal;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct NativeEmotionsResult
     {
         public int Status;
@@ -70,6 +78,7 @@ namespace UFeel.Interop
         public IntPtr Scores;
         public int HasFace;
         public NativeRect Face;
+        public NativeAffect Affect;
     }
 
     [StructLayout(LayoutKind.Sequential)]

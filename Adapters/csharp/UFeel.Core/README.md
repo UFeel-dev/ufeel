@@ -8,7 +8,7 @@ Engine-agnostic C# binding for `libufeel_wrapper`. Limited to C# 9 / netstandard
 
 - **Unity:** copy this folder into a package. `UFeel.Core.asmdef` defines the assembly.
 - **Other .NET hosts:** compile the folder, reference `lib/UFeel.Core.dll`, or reference `UFeel.Core.csproj` from the ufeel repo.
-- `UFeelPackageLayout.FromRelease(adapterDirectory)` uses the package of the platform (`linux/`, `windows/` or `macos/`) in that folder. `FromRoot(packageDirectory)` takes one package. Both load the package library by its full path, so its dependencies are found next to it: create the layout before any other UFeel call. A package without the library, such as models moved apart from a Unity plugin, needs the library loadable by name.
+- `UFeelPackageLayout.FromRelease(adapterDirectory)` uses the package of the platform (`linux/` or `windows/`) in that folder. `FromRoot(packageDirectory)` takes one package. Both load the package library by its full path, so its dependencies are found next to it. Create the layout before any other UFeel call. A package without the library, such as models moved apart from a Unity plugin, needs the library loadable by name.
 
 ## Use
 
@@ -27,6 +27,7 @@ session.Start();
 
 session.Demand.Request(DetectionType.Emotions); // each frame you read it (or Demand.Pin once)
 EmotionType? dominant = session.Latest.Emotions.Dominant;
+Affect? affect = session.Latest.Emotions.Affect; // Valence and Arousal, -1..1
 bool cameraLost = session.Latest.FrameStatus == UFeelStatus.CameraUnavailable; // reopened every second
 TimeSpan latency = Clock.Since(session.Latest.EmotionsTiming.CapturedAt); // also ProcessingTime
 
