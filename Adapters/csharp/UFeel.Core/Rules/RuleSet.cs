@@ -14,7 +14,7 @@ namespace UFeel
         private readonly List<Rule> rules = new();
         private readonly List<Rule> pendingAdds = new();
         private readonly HashSet<int> pendingRemovals = new();
-        private int nextId;
+        private int lastId;
 
         /// <summary>Gets or sets the handler receiving exceptions from conditions and actions. Exceptions are rethrown when null.</summary>
         public Action<Exception>? ErrorHandler { get; set; }
@@ -26,7 +26,7 @@ namespace UFeel
             if (action is null)
                 throw new ArgumentNullException(nameof(action));
 
-            Rule rule = new(nextId++, condition, action, onlyOnce);
+            Rule rule = new(++lastId, condition, action, onlyOnce);
             pendingAdds.Add(rule);
             return new RuleKey(rule.Id);
         }
