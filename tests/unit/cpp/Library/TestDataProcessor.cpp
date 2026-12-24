@@ -703,6 +703,25 @@ TEST(
 }
 
 TEST(
+    DataProcessorTest, UpdatesEveryImageFeatureFromAGreyFrame
+)
+{
+    auto processor = createProcessor();
+    const cv::Mat grey = cv::imread(RESOURCES_DIR_PATH "/astronaut.png", cv::IMREAD_GRAYSCALE);
+    ASSERT_FALSE(grey.empty());
+
+    EXPECT_EQ(
+        processor.updateFromFrame(
+            Emotions | EyeTracking | FaceRecognition | HandTracking | BodyTracking, grey
+        ),
+        DataProcessorStatus::Ok
+    );
+
+    EXPECT_EQ(processor.getHandTracking().status, HandTrackingStatus::HandUnavailable);
+    EXPECT_EQ(processor.getBodyTracking().status, BodyTrackingStatus::Valid);
+}
+
+TEST(
     DataProcessorTest, FollowingTheOnlyFaceChangesNoResult
 )
 {
