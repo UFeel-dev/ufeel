@@ -118,3 +118,23 @@ TEST_F(
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     EXPECT_FALSE(monitor.takeChanged());
 }
+
+TEST_F(
+    PulseSourcesTest, ReportsAChangeWhenTheServerComesBack
+)
+{
+    PulseSourceMonitor monitor;
+    ASSERT_TRUE(waitUntil([&monitor] -> bool {
+        static_cast<void>(
+            PulseServer::pactl({"load-module", "module-null-source", "source_name=added"})
+        );
+        return monitor.takeChanged();
+    }));
+
+    server_.stop();
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    static_cast<void>(monitor.takeChanged());
+    ASSERT_TRUE(server_.start());
+
+    EXPECT_TRUE(waitUntil([&monitor] -> bool { return monitor.takeChanged(); }));
+}
