@@ -38,6 +38,7 @@
 - **Models**: an incomplete eye, hand or body tracking model file is refused with a message instead of crashing the game.
 - **C# adapter**: removing a rule with an unset `RuleKey` no longer removes the first rule.
 - **C# adapter**: `SubmitFrame` on a disposed session is ignored instead of throwing.
+- **C# adapter**: UFeel starts on a computer where the application data folder of the user does not exist yet.
 
 ### Internal
 

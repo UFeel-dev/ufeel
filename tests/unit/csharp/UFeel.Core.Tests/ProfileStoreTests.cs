@@ -77,6 +77,26 @@ public sealed class ProfileStoreTests : IDisposable
     }
 
     [Fact]
+    public void AMissingUserFolderIsCreated()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+
+        const string variable = "XDG_DATA_HOME";
+        string? previous = Environment.GetEnvironmentVariable(variable);
+        string folder = Path.Combine(directory, "missing", "data");
+        Environment.SetEnvironmentVariable(variable, folder);
+        try
+        {
+            Assert.Equal(Path.Combine(folder, "UFeel", PeopleStore.FileName), PeopleStore.CreateDefault().Path);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, previous);
+        }
+    }
+
+    [Fact]
     public void ThePeopleStoreRejectsNobodyAndMissingArguments()
     {
         PeopleStore store = new(Path.Combine(directory, PeopleStore.FileName));
