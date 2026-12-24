@@ -105,6 +105,23 @@ public sealed class PeopleRecognitionTests : IDisposable
     }
 
     [Fact]
+    public async Task ANewPersonTakesNothingFromAnUnreadablePeopleFile()
+    {
+        const uint firstId = 1;
+        Directory.CreateDirectory(directory);
+        await File.WriteAllTextAsync(store.Path, "damaged");
+        Assert.True(store.SetName(firstId, "Zoé"));
+        await File.WriteAllTextAsync(store.EmotionProfile(firstId).Path, "calibration");
+
+        using UFeelSession session = NewSession(out PeopleRecognition people);
+        people.SetEnabled(true);
+
+        Assert.Equal(firstId, await people.RememberAsync().WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.Null(store.Name(firstId));
+        Assert.False(File.Exists(store.EmotionProfile(firstId).Path));
+    }
+
+    [Fact]
     public async Task CancellingRemembersNobody()
     {
         using UFeelSession session = NewSession(out PeopleRecognition people);

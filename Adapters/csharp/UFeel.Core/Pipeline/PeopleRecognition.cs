@@ -133,8 +133,9 @@ namespace UFeel
                 uint person = await completion.Task;
                 bool saved = await session.ExecuteAsync(processor =>
                 {
+                    bool cleared = people.Contains(person) || store.RemoveProfiles(person);
                     people = processor.GetPeople();
-                    return store.Save(processor);
+                    return store.Save(processor) && cleared;
                 });
                 if (!saved)
                     throw new IOException($"Cannot write {store.Path}.");
