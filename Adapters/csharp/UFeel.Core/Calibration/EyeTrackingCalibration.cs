@@ -12,14 +12,14 @@ namespace UFeel
         public static readonly (float X, float Y)[] Targets =
         {
             (0.5F, 0.5F),
-            (0.1F, 0.1F),
-            (0.1F, 0.9F),
-            (0.9F, 0.1F),
-            (0.9F, 0.9F),
-            (0.1F, 0.5F),
-            (0.5F, 0.1F),
-            (0.9F, 0.5F),
-            (0.5F, 0.9F),
+            (0.05F, 0.05F),
+            (0.05F, 0.95F),
+            (0.95F, 0.05F),
+            (0.95F, 0.95F),
+            (0.05F, 0.5F),
+            (0.5F, 0.05F),
+            (0.95F, 0.5F),
+            (0.5F, 0.95F),
         };
 
         private static readonly TimeSpan ReadinessPoll = TimeSpan.FromMilliseconds(100);
