@@ -109,7 +109,7 @@ namespace UFeel
             return ProfileStorage.RemoveFolder(RootFolder) && removed;
         }
 
-        private string RootFolder => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path), ProfilesFolder);
+        private string RootFolder => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path) ?? string.Empty, ProfilesFolder);
 
         private string NamePath(uint personId) => System.IO.Path.Combine(FolderOf(personId), NameFile);
 

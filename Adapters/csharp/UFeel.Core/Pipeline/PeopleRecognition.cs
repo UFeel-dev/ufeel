@@ -341,7 +341,13 @@ namespace UFeel
         private void Report(Task task)
         {
             task.ContinueWith(
-                failed => Failed?.Invoke(failed.Exception.GetBaseException()),
+                failed =>
+                {
+                    if (failed.Exception is { } failure)
+                    {
+                        Failed?.Invoke(failure.GetBaseException());
+                    }
+                },
                 CancellationToken.None,
                 TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
                 TaskScheduler.Default);
