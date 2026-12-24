@@ -4,6 +4,7 @@
 #include "Library/Emotions/EmotionTestPaths.hpp"
 #include "Library/TestSupport/Fixtures.hpp"
 #include "nlohmann/json.hpp"
+#include "nlohmann/json_fwd.hpp"
 #include "opencv2/core.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"

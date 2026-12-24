@@ -3,6 +3,7 @@
 #include "Emotions/EmotionResult.hpp"
 #include "Utils/Utf8Path.hpp"
 #include "nlohmann/json.hpp"
+#include "nlohmann/json_fwd.hpp"
 
 #include <algorithm>
 #include <cstddef>
