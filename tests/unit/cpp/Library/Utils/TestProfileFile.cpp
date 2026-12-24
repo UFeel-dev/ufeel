@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 #include <ios>
 #include <istream>
+#include <locale>
 #include <ostream>
 #include <string>
 #include <system_error>
@@ -60,6 +61,16 @@ private:
         (std::string("ufeel-profile-file-") +
          ::testing::UnitTest::GetInstance()->current_test_info()->name() + "-" +
          std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+};
+
+class DecimalComma : public std::numpunct<char>
+{
+protected:
+
+    [[nodiscard]] auto do_decimal_point() const -> char override
+    {
+        return ',';
+    }
 };
 
 } // namespace
@@ -148,3 +159,35 @@ TEST_F(
     );
 }
 #endif
+
+TEST_F(
+    ProfileFileTest, ReadsAndWritesNumbersTheSameWayInEveryLocale
+)
+{
+    const std::locale previous =
+        std::locale::global(std::locale(std::locale::classic(), new DecimalComma));
+
+    EXPECT_TRUE(writeProfileFile(path(), [](std::ostream& output) -> void { output << 1.5; }));
+    double value = 0.0;
+    EXPECT_TRUE(readProfileFile(path(), [&value](std::istream& input) -> bool {
+        return static_cast<bool>(input >> value);
+    }));
+    std::locale::global(previous);
+    std::string text;
+    std::ifstream(path()) >> text;
+
+    EXPECT_EQ(text, "1.5");
+    EXPECT_EQ(value, 1.5);
+}
+
+TEST_F(
+    ProfileFileTest, KeepsADirectoryAtThePathOfTheProfile
+)
+{
+    std::filesystem::create_directory(path());
+
+    EXPECT_FALSE(write(path(), "valid"));
+
+    EXPECT_TRUE(std::filesystem::is_directory(path()));
+    EXPECT_FALSE(std::filesystem::exists(profileTemporaryPath(path())));
+}

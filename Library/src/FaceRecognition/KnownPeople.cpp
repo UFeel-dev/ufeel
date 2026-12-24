@@ -11,7 +11,6 @@
 #include <istream>
 #include <iterator>
 #include <limits>
-#include <locale>
 #include <numeric>
 #include <optional>
 #include <ostream>
@@ -137,7 +136,6 @@ auto KnownPeople::save(
     return writeProfileFile(
         pathFromUtf8(path),
         [this](std::ostream& output) -> void {
-            output.imbue(std::locale::classic());
             output.precision(std::numeric_limits<float>::max_digits10);
             output << FILE_HEADER << '\n'
                    << MODEL_ID << '\n'
@@ -161,7 +159,6 @@ auto KnownPeople::load(
 ) -> bool
 {
     return readProfileFile(pathFromUtf8(path), [this](std::istream& input) -> bool {
-        input.imbue(std::locale::classic());
         std::string header;
         std::string model;
         std::uint32_t nextId = 0;

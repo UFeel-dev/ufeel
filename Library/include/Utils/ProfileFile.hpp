@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <ios>
 #include <istream>
+#include <locale>
 #include <ostream>
 #include <system_error>
 
@@ -50,6 +51,12 @@ inline auto writeProfileFile(
     };
 
     std::error_code error;
+    const auto existing = std::filesystem::status(path, error);
+    if (std::filesystem::exists(existing) && !std::filesystem::is_regular_file(existing))
+    {
+        return false;
+    }
+
     std::filesystem::remove(temporaryPath, error);
     if (error)
     {
@@ -77,6 +84,7 @@ inline auto writeProfileFile(
             }
         }
 
+        output.imbue(std::locale::classic());
         write(output);
         output.flush();
         if (!output)
@@ -129,6 +137,7 @@ inline auto readProfileFile(
     for (const auto& candidate : {path, profileTemporaryPath(path), profileBackupPath(path)})
     {
         std::ifstream input(candidate);
+        input.imbue(std::locale::classic());
         if (input && read(input))
         {
             return true;
