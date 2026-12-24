@@ -780,4 +780,17 @@ TEST_F(
     EXPECT_FALSE(recognizer.knowsWord(""));
 }
 
+TEST_F(
+    TestSpeechRecognizer, LowercasesAccentedCapitals
+)
+{
+    SpeechRecognizer recognizer("fake-model-path");
+    fakeVoskState().missingWords = {"\xC3\x89pice", "\xC3\x9Cnal"};
+
+    EXPECT_TRUE(recognizer.knowsWord("\xC3\x89pice"));
+    EXPECT_TRUE(recognizer.setVocabulary({"\xC3\x9CNAL \xC3\x97 \xC3\xA9"}));
+
+    EXPECT_EQ(fakeVoskState().grammar, "[\"\xC3\xBCnal \xC3\x97 \xC3\xA9\",\"[unk]\"]");
+}
+
 } // namespace

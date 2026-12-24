@@ -20,6 +20,32 @@ namespace
 
 constexpr const char* kUnknownWord = "[unk]";
 
+// * ASCII and the accented letters of Latin-1, which UTF-8 stores as 0xC3 and a second byte
+auto lowercase(
+    std::string text
+) -> std::string
+{
+    constexpr unsigned char latin1Lead = 0xC3;
+    constexpr unsigned char multiplicationSign = 0x97;
+    constexpr int toLowercase = 0x20;
+
+    unsigned char previous = 0;
+    for (char& character : text)
+    {
+        const auto byte = static_cast<unsigned char>(character);
+        if (previous == latin1Lead && byte >= 0x80 && byte <= 0x9E && byte != multiplicationSign)
+        {
+            character = static_cast<char>(byte + toLowercase);
+        }
+        else if (byte < 0x80)
+        {
+            character = static_cast<char>(std::tolower(byte));
+        }
+        previous = byte;
+    }
+    return text;
+}
+
 } // namespace
 
 SpeechRecognizer::SpeechRecognizer(
@@ -168,11 +194,7 @@ auto SpeechRecognizer::knowsWord(
     const std::string& word
 ) const -> bool
 {
-    std::string lower = word;
-    for (char& character : lower)
-    {
-        character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
-    }
+    const std::string lower = lowercase(word);
     return !lower.empty() && vosk_model_find_word(model_, lower.c_str()) >= 0;
 }
 
@@ -314,10 +336,7 @@ auto SpeechRecognizer::knownPhrases(
         std::string word;
         while (words >> word)
         {
-            for (char& character : word)
-            {
-                character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
-            }
+            word = lowercase(std::move(word));
             if (vosk_model_find_word(model_, word.c_str()) < 0)
             {
                 recognizable = false;
