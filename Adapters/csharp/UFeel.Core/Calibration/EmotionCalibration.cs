@@ -22,10 +22,7 @@ namespace UFeel
 
         private const float HardestEmotionAccuracy = 0.5F;
 
-        private static readonly TimeSpan SteadyFaceDuration = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan ReadinessPoll = TimeSpan.FromMilliseconds(100);
-        private static readonly TimeSpan EmotionDuration = TimeSpan.FromSeconds(8);
-        private static readonly TimeSpan MaxEmotionDuration = TimeSpan.FromSeconds(12);
         private static readonly TimeSpan ProgressPoll = TimeSpan.FromMilliseconds(200);
 
         private readonly UFeelSession session;
@@ -42,6 +39,12 @@ namespace UFeel
             this.presenter = presenter ?? throw new ArgumentNullException(nameof(presenter));
             this.profiles = profiles;
         }
+
+        internal TimeSpan SteadyFaceDuration { get; set; } = TimeSpan.FromSeconds(2);
+
+        internal TimeSpan EmotionDuration { get; set; } = TimeSpan.FromSeconds(8);
+
+        internal TimeSpan MaxEmotionDuration { get; set; } = TimeSpan.FromSeconds(12);
 
         public bool IsRunning => Volatile.Read(ref running) != 0;
 
