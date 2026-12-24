@@ -332,7 +332,7 @@ namespace UFeel
 
         private void RunCommands()
         {
-            while (!stopping && commands.TryDequeue(out IPendingCommand pending))
+            while (!stopping && commands.TryDequeue(out IPendingCommand? pending))
                 pending.Run(processor);
         }
 
@@ -371,7 +371,7 @@ namespace UFeel
 
         private void CancelPendingCommands()
         {
-            while (commands.TryDequeue(out IPendingCommand pending))
+            while (commands.TryDequeue(out IPendingCommand? pending))
                 pending.Cancel();
         }
 
