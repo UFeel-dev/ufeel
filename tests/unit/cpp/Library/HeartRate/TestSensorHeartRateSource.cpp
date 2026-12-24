@@ -86,3 +86,19 @@ TEST(
     EXPECT_EQ(result.bpm, 0U);
     EXPECT_EQ(result.status, HeartRateStatus::JsonParseError);
 }
+
+TEST(
+    SensorHeartRateSourceTest, IgnoresImpossibleHeartRates
+)
+{
+    for (const auto* body : {R"({"bpm": 0})", R"({"bpm": -5})", R"({"bpm": 5000000000})"})
+    {
+        const LocalHttpServer server(200, body);
+        ASSERT_TRUE(server.isReady());
+        const SensorHeartRateSource source(server.url());
+        ASSERT_TRUE(server.waitForRequests(2)) << body;
+
+        EXPECT_EQ(source.read().status, HeartRateStatus::NoData) << body;
+        EXPECT_EQ(source.read().bpm, 0U) << body;
+    }
+}

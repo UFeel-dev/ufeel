@@ -15,6 +15,9 @@ struct HeartRateResult
     HeartRateStatus status;
 };
 
+inline constexpr std::uint32_t MINIMUM_BPM = 20;
+inline constexpr std::uint32_t MAXIMUM_BPM = 250;
+
 class HeartRateSource
 {
 public:

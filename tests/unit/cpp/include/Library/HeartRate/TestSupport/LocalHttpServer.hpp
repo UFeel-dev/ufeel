@@ -5,6 +5,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -93,6 +94,18 @@ public:
         return socket_ != kNoTestSocket && port_ != 0;
     }
 
+    [[nodiscard]] auto waitForRequests(
+        int count
+    ) const -> bool
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (requestCount_ < count && std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return requestCount_ >= count;
+    }
+
     [[nodiscard]] auto url() const -> std::string
     {
         return "http://127.0.0.1:" + std::to_string(port_);
@@ -121,6 +134,7 @@ private:
                 continue;
             }
 
+            ++requestCount_;
             std::array<char, 4096> request{};
             static_cast<void>(
                 ::recv(client, request.data(), static_cast<TestBufferLength>(request.size()), 0)
@@ -169,6 +183,7 @@ private:
     TestSocket socket_{kNoTestSocket};
     std::uint16_t port_{};
     std::atomic<bool> running_{true};
+    std::atomic<int> requestCount_{0};
     std::thread worker_;
 };
 

@@ -39,8 +39,6 @@
 namespace
 {
 
-constexpr std::uint32_t kMinBpm = 20;
-constexpr std::uint32_t kMaxBpm = 250;
 constexpr int kPollTimeoutMs = 200;
 
 auto parseBpm(
@@ -49,7 +47,7 @@ auto parseBpm(
 {
     std::uint32_t bpm = 0;
     const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), bpm);
-    if (ec != std::errc{} || bpm < kMinBpm || bpm > kMaxBpm)
+    if (ec != std::errc{} || bpm < MINIMUM_BPM || bpm > MAXIMUM_BPM)
     {
         return std::nullopt;
     }
