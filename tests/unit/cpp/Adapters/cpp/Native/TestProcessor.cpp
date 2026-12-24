@@ -830,6 +830,18 @@ TEST(
 }
 
 TEST(
+    ProcessorTest, ReadsSpeechAndHeartRateThatAreNotBuilt
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    backend->unsupportedFeatures = Speech | HeartRate;
+
+    EXPECT_EQ(processor.speechToText().status, ufeel::SpeechToTextStatus::UnsupportedFeature);
+    EXPECT_TRUE(processor.speechToText().text.empty());
+    EXPECT_EQ(processor.heartRate().status, ufeel::HeartRateStatus::UnsupportedFeature);
+}
+
+TEST(
     ProcessorTest, MapsEveryLibraryHeartRateStatus
 )
 {
@@ -840,6 +852,7 @@ TEST(
         {::HeartRateStatus::RequestFailed, ufeel::HeartRateStatus::RequestFailed},
         {::HeartRateStatus::Valid, ufeel::HeartRateStatus::Valid},
         {::HeartRateStatus::NoData, ufeel::HeartRateStatus::NoData},
+        {::HeartRateStatus::WrongPairingCode, ufeel::HeartRateStatus::WrongPairingCode},
         {static_cast<::HeartRateStatus>(200), ufeel::HeartRateStatus::InternalError},
     };
 

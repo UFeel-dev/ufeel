@@ -286,6 +286,8 @@ auto heartRate(
         return "Request failed";
     case HeartRateStatus::NoData:
         return "No data";
+    case HeartRateStatus::WrongPairingCode:
+        return "Wrong pairing code";
     case HeartRateStatus::UnsupportedFeature:
         return "Heart rate is not built in";
     case HeartRateStatus::InternalError:

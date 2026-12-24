@@ -34,6 +34,8 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -73,6 +75,34 @@ auto createProcessor(
 {
     return {DATA_PROCESSOR_MODEL_DIR_PATH, "fake-model", std::move(devices)};
 }
+
+class PairedHeartRateSource final : public HeartRateSource
+{
+public:
+
+    explicit PairedHeartRateSource(
+        std::string& code
+    )
+        : code_(code)
+    {
+    }
+
+    [[nodiscard]] auto read() const -> HeartRateResult override
+    {
+        return kHeartRate;
+    }
+
+    void setPairingCode(
+        std::string_view code
+    ) override
+    {
+        code_ = code;
+    }
+
+private:
+
+    std::string& code_;
+};
 
 class CountingCamera final : public CameraDevice
 {
@@ -638,9 +668,32 @@ TEST(
     auto devices = makeDevices();
     devices.heartRateSources.clear();
     devices.heartRateSources.push_back(std::make_unique<HeartRateSourceFake>(kHeartRate, 31.5));
-    const auto processor = createProcessor(std::move(devices));
+    auto processor = createProcessor(std::move(devices));
+    EXPECT_FALSE(processor.getHeartRateVariability().has_value());
+
+    EXPECT_EQ(processor.updateHeartRate(), DataProcessorStatus::Ok);
 
     EXPECT_EQ(processor.getHeartRateVariability(), 31.5);
+}
+
+TEST(
+    DataProcessorTest, AppliesThePairingCodeGivenBeforeTheFirstReading
+)
+{
+    std::string received;
+    auto devices = makeDevices();
+    devices.heartRateSources.clear();
+    devices.heartRateSources.push_back(std::make_unique<PairedHeartRateSource>(received));
+    auto processor = createProcessor(std::move(devices));
+
+    EXPECT_EQ(processor.setHeartRatePairingCode("4821"), DataProcessorStatus::Ok);
+    EXPECT_TRUE(received.empty());
+
+    EXPECT_EQ(processor.updateHeartRate(), DataProcessorStatus::Ok);
+    EXPECT_EQ(received, "4821");
+
+    EXPECT_EQ(processor.setHeartRatePairingCode("1234"), DataProcessorStatus::Ok);
+    EXPECT_EQ(received, "1234");
 }
 
 TEST(

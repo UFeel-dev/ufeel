@@ -399,7 +399,8 @@ typedef enum
     UFEEL_HEARTRATE_STATUS_NO_DATA = 8,
     UFEEL_HEARTRATE_STATUS_REQUEST_FAILED = 9,
     UFEEL_HEARTRATE_STATUS_JSON_PARSE_ERROR = 10,
-    UFEEL_HEARTRATE_STATUS_JSON_PARSE_OUT_OF_RANGE = 11
+    UFEEL_HEARTRATE_STATUS_JSON_PARSE_OUT_OF_RANGE = 11,
+    UFEEL_HEARTRATE_STATUS_WRONG_PAIRING_CODE = 12
 } UFeelHeartRateStatus;
 
 typedef struct
@@ -939,7 +940,7 @@ UFEEL_API void ufeel_free_microphones_result(UFeelMicrophonesResult* microphones
 UFEEL_API int32_t ufeel_update_heart_rate(UFeelProcessor* processor);
 
 /** Accepts watch heart-rate packets only when they carry this code, and only from the first watch
- * that sends it until it is silent for 10 seconds. NULL or "" accepts every packet. Returns
+ * that sends it until it is silent for 12 seconds. NULL or "" accepts every packet. Returns
  * UFEEL_STATUS_INVALID_ARGUMENT for a code longer than 16 bytes or holding ':'. */
 UFEEL_API int32_t
 ufeel_set_heart_rate_pairing_code(UFeelProcessor* processor, const char* utf8Code);
@@ -1032,7 +1033,8 @@ UFEEL_API int32_t ufeel_begin_remembering_face(UFeelProcessor* processor);
 UFEEL_API int32_t ufeel_cancel_remembering_face(UFeelProcessor* processor);
 
 /** Copies the ids of the remembered people, up to capacity, and sets count to their total number.
- * ids can be NULL when capacity is 0. The id of a forgotten person is not used again. */
+ * ids can be NULL when capacity is 0. The id of a forgotten person is not used again while
+ * other people are remembered. */
 UFEEL_API int32_t
 ufeel_get_people(UFeelProcessor* processor, uint32_t* ids, int32_t capacity, int32_t* count);
 

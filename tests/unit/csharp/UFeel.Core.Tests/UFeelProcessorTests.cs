@@ -56,6 +56,17 @@ public class UFeelProcessorTests
     }
 
     [Fact]
+    public void ReadingSpeechWithoutASpeechModelReportsItAsUnsupported()
+    {
+        using UFeelProcessor processor = TestEnvironment.ExternalProcessor();
+
+        SpeechToTextResult result = processor.GetSpeechToText();
+
+        Assert.Equal(SpeechToTextStatus.UnsupportedFeature, result.Status);
+        Assert.Empty(result.Text);
+    }
+
+    [Fact]
     public void SpeechUtteranceApisAreInertWithoutASpeechModel()
     {
         using UFeelProcessor processor = TestEnvironment.ExternalProcessor();

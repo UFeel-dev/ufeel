@@ -33,6 +33,8 @@ auto toUFeelHeartRateStatus(
         return UFEEL_HEARTRATE_STATUS_VALID;
     case HeartRateStatus::NoData:
         return UFEEL_HEARTRATE_STATUS_NO_DATA;
+    case HeartRateStatus::WrongPairingCode:
+        return UFEEL_HEARTRATE_STATUS_WRONG_PAIRING_CODE;
     }
     return UFEEL_HEARTRATE_STATUS_INTERNAL_ERROR;
 }

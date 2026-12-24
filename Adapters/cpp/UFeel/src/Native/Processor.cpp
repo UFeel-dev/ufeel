@@ -173,6 +173,7 @@ constexpr auto isKnown(
     case HeartRateStatus::RequestFailed:
     case HeartRateStatus::Valid:
     case HeartRateStatus::NoData:
+    case HeartRateStatus::WrongPairingCode:
         return true;
     }
     return false;
@@ -754,15 +755,17 @@ auto Processor::speechToText() -> SpeechToTextResult
     const auto result =
         createNativeResult<ufeel_create_speech_to_text_result, ufeel_free_speech_to_text_result>();
     require(ufeel_get_speech_to_text_result(handle(), result.get()), operation, Status::NoSpeech);
+    const auto status = toKnown<SpeechToTextStatus>(result->status, operation, "speech status");
+    if (status == SpeechToTextStatus::UnsupportedFeature)
+    {
+        return {.status = status, .text = {}};
+    }
     if (result->speech == nullptr)
     {
         throw malformed(operation, "no text buffer");
     }
 
-    return {
-        .status = toKnown<SpeechToTextStatus>(result->status, operation, "speech status"),
-        .text = result->speech,
-    };
+    return {.status = status, .text = result->speech};
 }
 
 auto Processor::heartRate() -> HeartRateResult
@@ -772,6 +775,12 @@ auto Processor::heartRate() -> HeartRateResult
     UFeelHeartRateResult native{};
     require(ufeel_get_heart_rate_result(handle(), &native), operation, Status::NoHeartRate);
 
+    const auto status = toKnown<HeartRateStatus>(native.status, operation, "heart-rate status");
+    if (status == HeartRateStatus::UnsupportedFeature)
+    {
+        return {.status = status, .bpm = 0, .variabilityMilliseconds = std::nullopt};
+    }
+
     float rmssd = 0.0F;
     const Status variability = checkStatus(
         ufeel_get_heart_rate_variability(handle(), &rmssd), "retrieve the heart-rate variability"
@@ -779,7 +788,7 @@ auto Processor::heartRate() -> HeartRateResult
     throwUnless(variability, "retrieve the heart-rate variability", Status::NoHeartRate);
 
     return {
-        .status = toKnown<HeartRateStatus>(native.status, operation, "heart-rate status"),
+        .status = status,
         .bpm = native.bpm,
         .variabilityMilliseconds =
             variability == Status::Ok ? std::optional<float>(rmssd) : std::nullopt,

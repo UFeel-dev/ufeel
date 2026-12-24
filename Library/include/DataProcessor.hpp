@@ -261,6 +261,8 @@ private:
     std::unique_ptr<SpeechToTextDetector> speechToTextDetector_;
 #endif
 #if UFEEL_ENABLE_HEART_RATE
+    std::vector<std::unique_ptr<HeartRateSource>> heartRateSources_;
+    std::string heartRatePairingCode_;
     std::unique_ptr<HeartRateSensorDetector> heartRateSensorDetector_;
 #endif
 #if UFEEL_ENABLE_HAND_TRACKING

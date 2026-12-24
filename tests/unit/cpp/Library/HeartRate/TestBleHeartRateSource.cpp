@@ -8,6 +8,8 @@
 
 #include <chrono>
 #include <cstdint>
+#include <dbus/dbus-protocol.h>
+#include <dbus/dbus.h>
 #include <gtest/gtest.h>
 #include <memory>
 #include <mutex>
@@ -101,6 +103,121 @@ auto valueWithIntervals(
         static_cast<std::uint8_t>(second >> 8U),
     };
 }
+
+class OtherProgram
+{
+public:
+
+    explicit OtherProgram(
+        const std::string& address
+    )
+        : connection_(dbus_connection_open_private(address.c_str(), nullptr))
+    {
+        if (connection_ != nullptr)
+        {
+            dbus_bus_register(connection_, nullptr);
+        }
+    }
+
+    OtherProgram(const OtherProgram&) = delete;
+    OtherProgram(OtherProgram&&) = delete;
+    auto operator=(const OtherProgram&) -> OtherProgram& = delete;
+    auto operator=(OtherProgram&&) -> OtherProgram& = delete;
+
+    ~OtherProgram()
+    {
+        if (connection_ != nullptr)
+        {
+            dbus_connection_close(connection_);
+            dbus_connection_unref(connection_);
+        }
+    }
+
+    [[nodiscard]] auto ready() const -> bool
+    {
+        return connection_ != nullptr;
+    }
+
+    void sendEmpty(
+        const std::string& client
+    ) const
+    {
+        send(client, [](DBusMessageIter& /*arguments*/) -> void {});
+    }
+
+    void sendTexts(
+        const std::string& client
+    ) const
+    {
+        send(client, [](DBusMessageIter& arguments) -> void {
+            for (const char* text : {"org.bluez.GattCharacteristic1", "not a dictionary"})
+            {
+                dbus_message_iter_append_basic(
+                    &arguments, DBUS_TYPE_STRING, static_cast<const void*>(&text)
+                );
+            }
+        });
+    }
+
+    void sendValue(
+        const std::string& client, std::uint8_t bpm
+    ) const
+    {
+        send(client, [bpm](DBusMessageIter& arguments) -> void {
+            const char* interface = "org.bluez.GattCharacteristic1";
+            const char* name = "Value";
+            const std::vector<std::uint8_t> value = heartRateValue(bpm);
+            const std::uint8_t* bytes = value.data();
+            DBusMessageIter properties;
+            DBusMessageIter entry;
+            DBusMessageIter variant;
+            DBusMessageIter array;
+            DBusMessageIter invalidated;
+            dbus_message_iter_append_basic(
+                &arguments, DBUS_TYPE_STRING, static_cast<const void*>(&interface)
+            );
+            dbus_message_iter_open_container(&arguments, DBUS_TYPE_ARRAY, "{sv}", &properties);
+            dbus_message_iter_open_container(&properties, DBUS_TYPE_DICT_ENTRY, nullptr, &entry);
+            dbus_message_iter_append_basic(
+                &entry, DBUS_TYPE_STRING, static_cast<const void*>(&name)
+            );
+            dbus_message_iter_open_container(&entry, DBUS_TYPE_VARIANT, "ay", &variant);
+            dbus_message_iter_open_container(&variant, DBUS_TYPE_ARRAY, "y", &array);
+            dbus_message_iter_append_fixed_array(
+                &array,
+                DBUS_TYPE_BYTE,
+                static_cast<const void*>(&bytes),
+                static_cast<int>(value.size())
+            );
+            dbus_message_iter_close_container(&variant, &array);
+            dbus_message_iter_close_container(&entry, &variant);
+            dbus_message_iter_close_container(&properties, &entry);
+            dbus_message_iter_close_container(&arguments, &properties);
+            dbus_message_iter_open_container(&arguments, DBUS_TYPE_ARRAY, "s", &invalidated);
+            dbus_message_iter_close_container(&arguments, &invalidated);
+        });
+    }
+
+private:
+
+    template <typename Append>
+    void send(
+        const std::string& client, const Append& append
+    ) const
+    {
+        DBusMessage* message =
+            dbus_message_new_signal(kStrapMeasurement, FakeBluez::kProperties, "PropertiesChanged");
+        dbus_message_set_destination(message, client.c_str());
+        DBusMessageIter arguments;
+        dbus_message_iter_init_append(message, &arguments);
+        append(arguments);
+        dbus_connection_send(connection_, message, nullptr);
+        dbus_connection_flush(connection_);
+        dbus_message_unref(message);
+    }
+
+    DBusConnection* connection_;
+};
 
 class BleHeartRateSourceTest : public ::testing::Test
 {
@@ -266,6 +383,9 @@ TEST_F(
     bluez_->sendProperties(kStrapMeasurement, {{"Value", std::string("not bytes")}});
     bluez_->sendValue(kStrapMeasurement, {});
     bluez_->sendValue(kStrapMeasurement, heartRateValue(0));
+    bluez_->sendValue(kStrapMeasurement, heartRateValue(255));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_NE(source.read().bpm, 255U);
     bluez_->sendValue(kStrapMeasurement, heartRateValue(65));
 
     ASSERT_TRUE(waitForReading(source, 65));
@@ -385,4 +505,28 @@ TEST_F(
     addConnectedStrap();
 
     EXPECT_TRUE(streamUntilRead(source, 90));
+}
+
+TEST_F(
+    BleHeartRateSourceTest, IgnoresSignalsSentByAnotherProgram
+)
+{
+    addConnectedStrap();
+    const OtherProgram other(bus_.address());
+    ASSERT_TRUE(other.ready());
+    const BleHeartRateSource source(kFastTimings);
+    ASSERT_TRUE(streamUntilRead(source, 72));
+
+    other.sendEmpty(bluez_->client());
+    other.sendTexts(bluez_->client());
+    other.sendValue(bluez_->client(), 199);
+    bool forged = false;
+    for (int i = 0; i < 20; ++i)
+    {
+        forged = forged || source.read().bpm == 199;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+
+    EXPECT_FALSE(forged);
+    EXPECT_TRUE(streamUntilRead(source, 80));
 }

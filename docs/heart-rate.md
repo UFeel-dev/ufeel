@@ -35,7 +35,7 @@ The watch sends the BPM as plain text in a UDP packet to port `9999`, such as `7
 
 ### Pairing
 
-After `ufeel_set_heart_rate_pairing_code(processor, "4821")`, only `4821:BPM` packets are read, and only from the first watch that sends one, until it is silent for 10 seconds. Enter the same code in the watch app. Without a code, every packet is read. Packets are not encrypted, so anyone on the network can read the code.
+After `ufeel_set_heart_rate_pairing_code(processor, "4821")`, only `4821:BPM` packets are read, and only from the first watch that sends one, until it is silent for 12 seconds. Enter the same code in the watch app. Without a code, every packet is read. Packets are not encrypted, so anyone on the network can read the code.
 
 ## Bluetooth strap or watch
 
@@ -55,6 +55,8 @@ A local HTTP server at `http://localhost:8000` must answer with:
 ```
 
 ## Choosing a source
+
+The sources open when the heart rate is read for the first time.
 
 | Value | Behavior |
 | --- | --- |
@@ -86,16 +88,18 @@ The C API always uses `Auto`.
 | `INTERNAL_ERROR` | 0 | Unexpected failure |
 | `UNSUPPORTED_FEATURE` | 2 | Heart rate is not built in |
 | `VALID` | 7 | Fresh reading |
-| `NO_DATA` | 8 | Nothing received, or last reading older than 5 seconds |
+| `NO_DATA` | 8 | Nothing received, or last reading older than 5 seconds (12 for the watch app) |
 | `REQUEST_FAILED` | 9 | The dedicated sensor did not answer |
 | `JSON_PARSE_ERROR` | 10 | The dedicated sensor sent invalid JSON |
 | `JSON_PARSE_OUT_OF_RANGE` | 11 | The dedicated sensor sent no `bpm` |
+| `WRONG_PAIRING_CODE` | 12 | A watch is sending with another pairing code, or without one |
 
 ## Troubleshooting
+
+`WRONG_PAIRING_CODE`: enter the code shown by the game in the watch app. Each game has its own code.
 
 Always `NO_DATA` with the watch:
 
 - Check that UDP port `9999` is open and both devices are on the same network.
 - If your router blocks broadcast, set `TARGET` to your computer's IP in the watch app.
-- Check that the watch app holds the pairing code shown by the game.
 - Test the receiver without the watch: `echo 72 | nc -u -w0 127.0.0.1 9999` (`echo 4821:72` with a pairing code)

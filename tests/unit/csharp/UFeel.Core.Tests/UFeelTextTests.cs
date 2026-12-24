@@ -108,6 +108,7 @@ public class UFeelTextTests
     [Theory]
     [InlineData(HeartRateStatus.Valid, "72")]
     [InlineData(HeartRateStatus.JsonParseError, "JSON parse error")]
+    [InlineData(HeartRateStatus.WrongPairingCode, "Wrong pairing code")]
     [InlineData(HeartRateStatus.JsonParseOutOfRange, "JSON parse - out of range")]
     [InlineData(HeartRateStatus.RequestFailed, "Request failed")]
     [InlineData(HeartRateStatus.NoData, "No data")]

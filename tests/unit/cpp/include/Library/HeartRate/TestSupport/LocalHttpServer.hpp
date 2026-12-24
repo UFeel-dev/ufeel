@@ -29,10 +29,11 @@ public:
     LocalHttpServer(LocalHttpServer&&) = delete;
     auto operator=(LocalHttpServer&&) -> LocalHttpServer& = delete;
     LocalHttpServer(
-        int statusCode, std::string body
+        int statusCode, std::string body, std::string headers = ""
     )
         : statusCode_(statusCode)
         , body_(std::move(body))
+        , headers_(std::move(headers))
     {
         socket_ = openTestSocket(SOCK_STREAM);
         if (socket_ == kNoTestSocket)
@@ -144,10 +145,8 @@ private:
                                          " Test\r\n"
                                          "Content-Type: application/json\r\n"
                                          "Content-Length: " +
-                                         std::to_string(body_.size()) +
-                                         "\r\n"
-                                         "Connection: close\r\n\r\n" +
-                                         body_;
+                                         std::to_string(body_.size()) + "\r\n" + headers_ +
+                                         "Connection: close\r\n\r\n" + body_;
 
             std::size_t sent = 0;
             while (sent < response.size())
@@ -180,6 +179,7 @@ private:
 
     int statusCode_{};
     std::string body_;
+    std::string headers_;
     TestSocket socket_{kNoTestSocket};
     std::uint16_t port_{};
     std::atomic<bool> running_{true};

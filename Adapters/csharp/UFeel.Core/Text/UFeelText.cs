@@ -148,6 +148,7 @@ namespace UFeel
                 HeartRateStatus.JsonParseOutOfRange => "JSON parse - out of range",
                 HeartRateStatus.RequestFailed => "Request failed",
                 HeartRateStatus.NoData => "No data",
+                HeartRateStatus.WrongPairingCode => "Wrong pairing code",
                 HeartRateStatus.UnsupportedFeature => "Heart rate is not built in",
                 _ => "Heart rate unavailable",
             };
