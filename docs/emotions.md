@@ -91,15 +91,9 @@ The general model misses some acted expressions of a given player. A one-minute 
 
 The adapters run it with `EmotionCalibration`. The player holds a steady face for 2 s, then acts the 7 emotions for 8 s each, with a tip for each one.
 
-## Updating the model
+## Using another model
 
-Models are trained and exported with the emotion training toolkit (`python -m emotion`), which is not public:
-
-```bash
-python -m emotion export --checkpoint runs/realtime/best.pt --out <ufeel>/models/Emotions/emotion_model
-```
-
-Any exported model loads without code changes, as long as OpenCV 4.8 supports its layers. Run `./build.sh test` afterwards.
+Replace `emotion_model.onnx` and `emotion_model.json` in `models/Emotions/`. No code change is needed, as long as OpenCV 4.8 supports the layers of the model. Run `./build.sh test` afterwards.
 
 The JSON declares valence and arousal in an optional `affect` object. The shipped model uses both forms.
 

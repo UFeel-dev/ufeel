@@ -62,4 +62,4 @@ Moving the head while calibrating does not improve these results.
 
 Without a calibration, the direction flags are right in 90% and 72% of the frames, head straight.
 
-The unit tests use [SimulatedFace](../tests/unit/cpp/include/Library/EyeTracking/TestSupport/SimulatedFace.hpp), a 3D head tuned on these recordings. It catches regressions and does not predict the accuracy on a player. Measure more players with the [gaze recorder](../Tools/TOOLS.md#gaze-evaluation).
+The unit tests use [SimulatedFace](../tests/unit/cpp/include/Library/EyeTracking/TestSupport/SimulatedFace.hpp), a 3D head tuned on these recordings. It catches regressions and does not predict the accuracy on a player, which the [gaze recorder](../Tools/TOOLS.md#gaze-evaluation) measures.

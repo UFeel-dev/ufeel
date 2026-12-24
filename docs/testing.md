@@ -39,7 +39,7 @@ Every other test must pass without devices or network. On Linux, the library, in
 - Test resources and their licenses: [tests/resources/README.md](../tests/resources/README.md).
 - Add a regression test (usually unit or integration) for every bug the suite missed.
 
-## Manual testing
+## Test harness
 
 `./build.sh test-harness` builds an interactive Avalonia app ([UFeel.TestHarness](../tests/test-harnesses/csharp/UFeel.TestHarness)) on top of the [C# adapter](../Adapters/csharp/UFeel.Core/README.md) to try every feature live. `--adapter cpp` builds its raylib version ([test-harnesses/cpp](../tests/test-harnesses/cpp)) on the [C++ adapter](../Adapters/cpp/UFeel/README.md). Both show the camera image next to eight tabs:
 
