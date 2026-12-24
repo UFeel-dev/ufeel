@@ -35,11 +35,14 @@
 - **Speech**: starts when a microphone is plugged in after speech was enabled, and works again after the microphone was lost.
 - **Eye tracking**: without a calibration, a look held to the side drifts back to the center later.
 - **Camera and video**: image sequences play at 30 pictures per second instead of 1.
+- **C# adapter**: removing a rule with an unset `RuleKey` no longer removes the first rule.
+- **C# adapter**: `SubmitFrame` on a disposed session is ignored instead of throwing.
 
 ### Internal
 
 - **Docker**: the Linux image has NASM, so the package decodes camera pictures faster.
 - **Tools**: `ufeel_gaze_recorder` and `ufeel_gaze_eval` measure the eye tracking on recorded players (see [Tools](Tools/TOOLS.md#gaze-evaluation)).
+- **CI**: the C# adapter tests run without audio or a system bus, and report their coverage.
 - **Library**: `Library/include/Inference` holds the model loader, detection decoding, crop and smoothing code shared by eye, hand and body tracking.
 
 ## [2.3.0] - 2026-12-08

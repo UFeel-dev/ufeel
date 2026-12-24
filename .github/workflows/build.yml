@@ -65,6 +65,10 @@ jobs:
           image: ${{ steps.toolchain.outputs.image }}
           command: test-csharp
 
+      - name: Report the C# adapter coverage
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/report-coverage.sh build/coverage-csharp/coverage-summary.txt "C# adapter"
+
   coverage:
     name: Coverage
     runs-on: ubuntu-22.04

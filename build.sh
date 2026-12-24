@@ -75,7 +75,7 @@ Commands:
   test-unit               Run C++ unit tests
   test-integration        Run C++ integration tests
   test-e2e                Run C++ end-to-end tests (hardware: camera, microphone, ports)
-  test-csharp             Build and package the library, then run the C# adapter tests against it.
+  test-csharp             Build and package the library, then run the C# adapter tests against it with coverage.
                           A package built at another path, such as in Docker, is used as is
   test-harness            Build and run the interactive test harness (C#, or --adapter cpp).
                           A package built at another path, such as in Docker, is used as is
@@ -552,8 +552,30 @@ test_csharp()
 
     update_package
 
+    local directory="$BUILD_ROOT/coverage-csharp"
+    remove_generated "$directory"
     run_with_environment UFEEL_PACKAGE_DIR "$package_directory" \
-        dotnet test "$CSHARP_TESTS_PROJECT" --configuration "$configuration"
+        env PULSE_SERVER=unix:/nonexistent/ufeel-test-pulse \
+            DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/ufeel-test-system-bus \
+        dotnet test "$CSHARP_TESTS_PROJECT" --configuration "$configuration" \
+            --collect "XPlat Code Coverage" \
+            --settings "$CSHARP_TESTS_PROJECT/coverage.runsettings" \
+            --results-directory "$directory"
+    report_csharp_coverage "$directory"
+}
+
+report_csharp_coverage()
+{
+    local directory="$1"
+    local -a reports=("$directory"/*/coverage.cobertura.xml)
+    [[ -f "${reports[0]}" ]] || error "the C# tests wrote no coverage report"
+    local rates
+    rates="$(sed -n 's/.*<coverage line-rate="\([0-9.]*\)" branch-rate="\([0-9.]*\)".*/\1 \2/p' "${reports[0]}")"
+    [[ -n "$rates" ]] || error "unreadable coverage report: ${reports[0]}"
+    local lines
+    local branches
+    read -r lines branches < <(awk '{ printf "%.2f %.2f\n", $1 * 100, $2 * 100 }' <<<"$rates")
+    write_coverage_summary "$directory" "$lines" "$branches"
 }
 
 cpp_test_harness()
@@ -677,10 +699,21 @@ run_native_tests_with_coverage()
 report_coverage_targets()
 {
     local directory="$1"
-    awk -v lineTarget="$COVERAGE_LINE_TARGET" -v branchTarget="$COVERAGE_BRANCH_TARGET" '
-        $1 == "TOTAL" {
-            lines = $10 + 0
-            branches = $13 + 0
+    local lines
+    local branches
+    read -r lines branches < <(
+        awk '$1 == "TOTAL" { printf "%.2f %.2f\n", $10, $13 }' "$directory/coverage-report.txt"
+    )
+    write_coverage_summary "$directory" "$lines" "$branches"
+}
+
+write_coverage_summary()
+{
+    local directory="$1"
+    awk -v lines="$2" -v branches="$3" \
+        -v lineTarget="$COVERAGE_LINE_TARGET" -v branchTarget="$COVERAGE_BRANCH_TARGET" \
+        -v summary="$directory/coverage-summary.txt" '
+        BEGIN {
             printf "line %.2f %d\nbranch %.2f %d\n", lines, lineTarget, branches, branchTarget \
                 > summary
             printf "\nCoverage: lines %.2f%% (target %d%%), branches %.2f%% (target %d%%)\n",
@@ -690,7 +723,7 @@ report_coverage_targets()
             if (branches < branchTarget)
                 printf "warning: branch coverage is below the %d%% target\n", branchTarget
         }
-    ' summary="$directory/coverage-summary.txt" "$directory/coverage-report.txt"
+    '
 }
 
 test_feature_matrix()
