@@ -265,7 +265,7 @@ auto FaceRecognitionDetector::remember(
     auto const embedding = meanOf(samples_);
     auto const known = people_.closest(embedding);
     cancelRemembering();
-    if (known && isSure(*known))
+    if (known && known->similarity >= SAME_PERSON)
     {
         people_.refine(known->id, embedding);
         decided_ = known->id;

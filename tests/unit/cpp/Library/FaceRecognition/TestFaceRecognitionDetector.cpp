@@ -292,6 +292,21 @@ TEST_F(
 }
 
 TEST_F(
+    FaceRecognitionDetectorTest, RememberingAPersonKnownTwiceAddsNobody
+)
+{
+    auto const anna = remember(ANNA);
+    detector_.beginRemembering();
+    see({{.who = ANNA, .similarity = 0.4F}}, 10);
+    leave();
+    ASSERT_EQ(detector_.people().size(), 2U);
+
+    detector_.beginRemembering();
+    EXPECT_EQ(see({{.who = ANNA, .similarity = 0.85F}}, 10).personId, anna);
+    EXPECT_EQ(detector_.people().size(), 2U);
+}
+
+TEST_F(
     FaceRecognitionDetectorTest, Forgets
 )
 {
