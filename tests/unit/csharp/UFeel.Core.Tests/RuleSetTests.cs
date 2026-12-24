@@ -139,4 +139,18 @@ public class RuleSetTests
         Assert.False(first.Equals("rule"));
         Assert.Equal(first.GetHashCode(), copy.GetHashCode());
     }
+
+    [Fact]
+    public void ARuleCannotEvaluateItsOwnRules()
+    {
+        int runs = 0;
+        rules.Add(() => true, () => runs++, onlyOnce: false);
+        RuleKey nested = rules.Add(() => true, rules.Evaluate, onlyOnce: false);
+
+        Assert.Throws<InvalidOperationException>(rules.Evaluate);
+
+        rules.Remove(nested);
+        rules.Evaluate();
+        Assert.Equal(2, runs);
+    }
 }

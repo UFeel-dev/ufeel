@@ -252,4 +252,28 @@ public class UFeelSessionTests
         Assert.True(TestEnvironment.Eventually(() => session.Latest.Message != null));
         Assert.False(session.Latest.FrameAvailable);
     }
+
+    [Fact]
+    public async Task ASessionCanBeDisposedFromItsOwnThread()
+    {
+        UFeelSession session = new(TestEnvironment.ExternalProcessor());
+        session.Start();
+
+        await session.ExecuteAsync(_ => session.Dispose()).WaitAsync(TimeSpan.FromSeconds(5));
+
+        session.Dispose();
+        await Assert.ThrowsAnyAsync<Exception>(() => session.ExecuteAsync(_ => { })).WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task SpeechStaysUnsupportedAfterItIsTurnedOnAndOff()
+    {
+        using UFeelSession session = new(TestEnvironment.ExternalProcessor());
+        session.Start();
+
+        await session.SetSpeechToTextEnabledAsync(true);
+        await session.SetSpeechToTextEnabledAsync(false);
+
+        Assert.Equal(SpeechToTextStatus.UnsupportedFeature, session.Latest.SpeechToText.Status);
+    }
 }

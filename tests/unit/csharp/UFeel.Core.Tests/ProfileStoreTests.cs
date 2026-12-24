@@ -53,6 +53,18 @@ public sealed class ProfileStoreTests : IDisposable
     }
 
     [Fact]
+    public void SavingInAFolderThatCannotExistIsReported()
+    {
+        string file = Path.Combine(directory, "file");
+        File.WriteAllText(file, "a file where the folder belongs");
+
+        Assert.False(new EyeTrackingCalibrationProfileStore(Path.Combine(file, "eyes.txt")).Save(processor));
+        Assert.False(new EmotionCalibrationProfileStore(Path.Combine(file, "emotions.txt")).Save(processor));
+        Assert.False(new PeopleStore(Path.Combine(file, "people.txt")).Save(processor));
+        Assert.False(new PeopleStore(Path.Combine(file, "people.txt")).SetName(1, "Ada"));
+    }
+
+    [Fact]
     public void RemovingAProfileAlsoRemovesItsBackup()
     {
         EmotionCalibrationProfileStore store = new(Path.Combine(directory, "emotions.txt"));

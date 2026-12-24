@@ -133,9 +133,17 @@ namespace UFeel
                 uint person = await completion.Task;
                 bool saved = await session.ExecuteAsync(processor =>
                 {
-                    bool cleared = people.Contains(person) || store.RemoveProfiles(person);
-                    people = processor.GetPeople();
-                    return store.Save(processor) && cleared;
+                    bool known = people.Contains(person);
+                    bool cleared = known || store.RemoveProfiles(person);
+                    if (store.Save(processor) && cleared)
+                    {
+                        people = processor.GetPeople();
+                        return true;
+                    }
+
+                    if (!known)
+                        processor.ForgetPerson(person);
+                    return false;
                 });
                 if (!saved)
                     throw new IOException($"Cannot write {store.Path}.");
@@ -279,13 +287,13 @@ namespace UFeel
             if (!ProfileStorage.HasFiles(eyeTracking.Path))
                 eyeTracking = sharedEyeTracking;
 
-            if (eyeTrackingPath != eyeTracking.Path)
+            if (session.SupportedFeatures.Includes(DetectionType.EyeTracking) && eyeTrackingPath != eyeTracking.Path)
             {
                 EyeTrackingProfile = eyeTracking.Load(processor);
                 if (EyeTrackingProfile != ProfileLoadResult.Loaded && eyeTracking != sharedEyeTracking)
                     EyeTrackingProfile = sharedEyeTracking.Load(processor);
 
-                if (EyeTrackingProfile != ProfileLoadResult.Loaded && session.SupportedFeatures.Includes(DetectionType.EyeTracking))
+                if (EyeTrackingProfile != ProfileLoadResult.Loaded)
                     processor.ClearEyeTrackingCalibration();
 
                 eyeTrackingPath = eyeTracking.Path;
@@ -295,13 +303,13 @@ namespace UFeel
             if (!ProfileStorage.HasFiles(emotions.Path))
                 emotions = sharedEmotions;
 
-            if (emotionPath != emotions.Path)
+            if (session.SupportedFeatures.Includes(DetectionType.Emotions) && emotionPath != emotions.Path)
             {
                 EmotionProfile = emotions.Load(processor);
                 if (EmotionProfile != ProfileLoadResult.Loaded && emotions != sharedEmotions)
                     EmotionProfile = sharedEmotions.Load(processor);
 
-                if (EmotionProfile != ProfileLoadResult.Loaded && session.SupportedFeatures.Includes(DetectionType.Emotions))
+                if (EmotionProfile != ProfileLoadResult.Loaded)
                     processor.ClearEmotionCalibration();
 
                 emotionPath = emotions.Path;

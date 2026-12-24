@@ -181,4 +181,24 @@ public sealed class PeopleRecognitionTests : IDisposable
         session.Start();
         return session;
     }
+
+    [Fact]
+    public async Task AFaceThatCannotBeSavedIsForgotten()
+    {
+        await File.WriteAllTextAsync(directory, "a file where the folder belongs");
+        try
+        {
+            using UFeelSession session = NewSession(out PeopleRecognition people);
+            people.SetEnabled(true);
+
+            await Assert.ThrowsAsync<IOException>(() => people.RememberAsync().WaitAsync(TimeSpan.FromSeconds(20)));
+
+            Assert.Empty(people.People);
+            Assert.Empty(await session.ExecuteAsync(processor => processor.GetPeople()));
+        }
+        finally
+        {
+            File.Delete(directory);
+        }
+    }
 }

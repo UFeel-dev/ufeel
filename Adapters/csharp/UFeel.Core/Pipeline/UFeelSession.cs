@@ -61,6 +61,7 @@ namespace UFeel
         private UFeelStatus frameStatus = UFeelStatus.InvalidFrame;
         private long frameCapturedAt;
         private long sequence;
+        private bool releaseOnExit;
         private long lastMicrophoneCheck;
 
         public UFeelSession(
@@ -168,7 +169,7 @@ namespace UFeel
             return ExecuteAsync(p =>
             {
                 p.SetSpeechToTextEnabled(enabled);
-                if (speechEnabled == enabled)
+                if (!SupportedFeatures.Includes(DetectionType.SpeechToText) || speechEnabled == enabled)
                     return;
 
                 speechEnabled = enabled;
@@ -281,9 +282,20 @@ namespace UFeel
             stopping = true;
             wake.Set();
 
+            if (Thread.CurrentThread == thread)
+            {
+                releaseOnExit = true;
+                return;
+            }
+
             if (thread.IsAlive)
                 thread.Join();
 
+            Release();
+        }
+
+        private void Release()
+        {
             CancelPendingCommands();
 
             try
@@ -328,6 +340,9 @@ namespace UFeel
                 }
 #pragma warning restore CA1031, EPC12
             }
+
+            if (releaseOnExit)
+                Release();
         }
 
         private void RunCommands()

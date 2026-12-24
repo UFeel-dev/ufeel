@@ -40,8 +40,7 @@ namespace UFeel
             if (processor is null)
                 throw new ArgumentNullException(nameof(processor));
 
-            ProfileStorage.CreateDirectoryFor(Path);
-            return processor.SavePeople(Path);
+            return ProfileStorage.CreateDirectoryFor(Path) && processor.SavePeople(Path);
         }
 
         public EyeTrackingCalibrationProfileStore EyeTrackingProfile(uint personId)
@@ -87,7 +86,9 @@ namespace UFeel
                 }
                 else
                 {
-                    ProfileStorage.CreateDirectoryFor(path);
+                    if (!ProfileStorage.CreateDirectoryFor(path))
+                        return false;
+
                     File.WriteAllText(path, name.Trim());
                 }
 
