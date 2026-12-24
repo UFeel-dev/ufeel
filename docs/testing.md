@@ -9,7 +9,7 @@ Automated tests use GoogleTest, and xUnit for the C# adapter. On Linux, run them
 | Unit | `./build.sh test-unit` | [tests/unit/cpp](../tests/unit/cpp) | Library, Wrapper and C++ adapter classes in isolation. |
 | Integration | `./build.sh test-integration` | [tests/integration](../tests/integration) | `DataProcessor` with real models on [fixtures](../tests/resources), wrapper tests, and a check that the built library exports every `ufeel_*` symbol and reports exactly the disabled features as unsupported. |
 | E2E | `./build.sh test-e2e` | [tests/e2e](../tests/e2e) | Full C API flow with the real camera, microphone and heart-rate ports. |
-| C# adapter | `./build.sh test-csharp` | [tests/unit/csharp](../tests/unit/csharp) | `UFeel.Core` against the packaged library: version check, frame sources, sessions, emotion calibration. A [face image sequence](../tests/unit/csharp/UFeel.Core.Tests/TestEnvironment.cs) replaces the camera. Runs in CI. |
+| C# adapter | `./build.sh test-csharp` | [tests/unit/csharp](../tests/unit/csharp) | `UFeel.Core` against the packaged library: version check, frame sources, sessions, emotions and people. A [face image sequence](../tests/unit/csharp/UFeel.Core.Tests/TestEnvironment.cs) replaces the camera. Runs in CI. |
 | Feature matrix | `./build.sh test-feature-matrix` | `package/matrix` | Builds, packages and runs the hardware-free tests for every feature combination. Runs nightly. |
 | Sanitizers | `./build.sh test-sanitizers` | `build/sanitizers` | The tests of `test` in a Debug build with AddressSanitizer, LeakSanitizer and UBSan. Leaks inside third-party libraries go in [lsan.supp](../tests/sanitizers/lsan.supp). Runs nightly. |
 | All | `./build.sh test` | | Every test except the `hardware` group. Runs in CI on Linux and Windows. |
@@ -34,8 +34,8 @@ Every other test must pass without devices or network. On Linux, the library, in
 ## Rules
 
 - Unit tests mirror the source tree: `Library/src/X/Y.cpp` is tested in `tests/unit/cpp/Library/X/TestY.cpp`, `Wrapper/src/X.cpp` in `tests/unit/cpp/Wrapper/src/TestX.cpp`, and `Adapters/cpp/UFeel/src/X/Y.cpp` in `tests/unit/cpp/Adapters/cpp/X/TestY.cpp`. C++ adapter tests inject [ProcessorBackendFake](../tests/unit/cpp/include/Wrapper/support/ProcessorBackendFake.hpp) with `ufeel::Processor::adopt`.
-- Integration and e2e C++ tests only build when all five features are enabled.
-- Assert on the known answer of a fixture instead of skipping: a face, a blank frame, a grayscale frame, a small face, a spoken sentence, silence.
+- Integration and e2e C++ tests only build when every feature is enabled.
+- Assert on the known answer of a fixture (a face, a blank frame, a spoken sentence, silence) instead of skipping.
 - Test resources and their licenses: [tests/resources/README.md](../tests/resources/README.md).
 - Add a regression test (usually unit or integration) for every bug the suite missed.
 
@@ -46,7 +46,7 @@ Every other test must pass without devices or network. On Linux, the library, in
 | Tab (key) | Contents |
 | --- | --- |
 | Devices (`1`) | Camera and resolution, microphone, speech language |
-| Emotions (`2`) | Scores, calibration, reset |
+| Emotions (`2`) | Scores, valence and arousal, calibration, reset |
 | Eye tracking (`3`) | Gaze, calibration, drift reset, head weight |
 | Speech (`4`) | Transcript, vocabulary (phrases the model cannot recognize are listed) |
 | Heart rate (`5`) | BPM, variability, watch pairing code |

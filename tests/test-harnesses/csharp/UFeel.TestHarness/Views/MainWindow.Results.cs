@@ -17,9 +17,12 @@ internal sealed partial class MainWindow
         if (!EyeTrackingCalibrationOverlay.IsVisible && !EmotionCalibrationBanner.IsVisible)
             StatusText.Text = snapshot.Message ?? idleStatus;
 
-        EmotionsText.Text = snapshot.Emotions.IsValid
-            ? $"Dominant: {UFeelText.DominantEmotion(snapshot.Emotions)}{Environment.NewLine}{UFeelText.Emotions(snapshot.Emotions)}"
-            : UFeelText.Emotions(snapshot.Emotions);
+        string emotions = UFeelText.Emotions(snapshot.Emotions);
+        if (snapshot.Emotions.IsValid)
+            emotions = $"Dominant: {UFeelText.DominantEmotion(snapshot.Emotions)}{Environment.NewLine}{emotions}";
+        if (snapshot.Emotions.Affect is not null)
+            emotions += Environment.NewLine + UFeelText.Affect(snapshot.Emotions);
+        EmotionsText.Text = emotions;
 
         UpdateFaceOutline(snapshot.Emotions.Face);
 
