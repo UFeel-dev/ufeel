@@ -1,4 +1,4 @@
-# Heart Rate
+# Heart rate
 
 > [<- Back to README](../README.md)
 

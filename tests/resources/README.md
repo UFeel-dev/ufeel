@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | **Description** | Color portrait photograph of Eileen Collins, an American NASA astronaut |
-| **Used for** | Face fixture of the emotion, eye tracking and `DataProcessor` tests. Greyscale, BGRA and small-face variants are derived from it in [Fixtures.hpp](../unit/cpp/include/Library/TestSupport/Fixtures.hpp) |
+| **Used for** | Face fixture of the emotion, eye tracking and `DataProcessor` tests. Grayscale, BGRA and small-face variants are derived from it in [Fixtures.hpp](../unit/cpp/include/Library/TestSupport/Fixtures.hpp) |
 | **Original source** | NASA Great Images database, image ID GPN-2000-001177 |
 | **Obtained via** | scikit-image, `skimage.data.astronaut()` |
 | **Modifications** | None. Exported to PNG with `skimage.io.imsave` |

@@ -7,7 +7,7 @@ UFeel tracks the body of one player in the camera frames and measures where each
 | File | Content |
 | --- | --- |
 | `pose_detector.tflite` | Body detector, 224x224 input |
-| `pose_landmarks_full.tflite` | 33 body landmarks in the image and in metres, with the visibility of each, and a presence score. 256x256 input |
+| `pose_landmarks_full.tflite` | 33 body landmarks in the image and in meters, with the visibility of each, and a presence score. 256x256 input |
 
 ## Pipeline
 

@@ -1,54 +1,31 @@
-# UFeel Library
+# UFeel
 
-[![Discord](https://dcbadge.limes.pink/api/server/https://discord.gg/TxYTDXMJkM)](https://discord.gg/TxYTDXMJkM) [![Discord](https://img.shields.io/discord/1461581735631523900.svg)](https://discord.gg/TxYTDXMJkM)
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
-![Unity](https://img.shields.io/badge/Unity-%23000000.svg?logo=unity&logoColor=white)
-![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)
-![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)
+[![Discord](https://img.shields.io/discord/1461581735631523900.svg)](https://discord.gg/TxYTDXMJkM)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-![C++](https://img.shields.io/badge/c++-%2300599C.svg?style=for-the-badge&logo=c%2B%2B&logoColor=white)
-![C#](https://img.shields.io/badge/c%23-%23239120.svg?style=for-the-badge&logo=csharp&logoColor=white)
-![Espressif](https://img.shields.io/badge/espressif-E7352C.svg?style=for-the-badge&logo=espressif&logoColor=white)
+UFeel lets a game read its player. From a webcam, a microphone and a heart-rate sensor, this native library gives:
 
-The **UFeel native library** provides emotion recognition with valence and arousal, eye tracking, hand and body tracking, face recognition, speech to text and heart rate sensing through a C ABI.
+| Reading | What you get |
+| --- | --- |
+| [Emotions](docs/emotions.md) | 7 emotions, valence and arousal, with a calibration for each player |
+| [Eye tracking](docs/eye-tracking.md) | Where the player looks on the screen, and blinks |
+| [Hand tracking](docs/hand-tracking.md) | A pointer, pinches, swipes and gestures for two hands |
+| [Body tracking](docs/body-tracking.md) | The position of the player and the direction of each arm |
+| [Face recognition](docs/face-recognition.md) | Who is playing, among the people who asked to be remembered |
+| [Speech to text](docs/speech-to-text.md) | What the player says, in French, English or German |
+| [Heart rate](docs/heart-rate.md) | Beats per minute and variability, from a strap, a watch or a sensor |
 
-It is meant for games and interactive software that react to the player. They read the results each frame through the C# or C++ adapter, or from any language with a C FFI. The [Unity package](https://github.com/UFeel-dev/ufeel-unity) and the [Godot addon](https://github.com/UFeel-dev/ufeel-godot) build on the C# adapter. The [Unity](https://github.com/UFeel-dev/ufeel-unity-game-hub) and [Godot](https://github.com/UFeel-dev/ufeel-godot-game-hub) game hubs are playable demos of every feature, and `./build.sh test-harness` shows the results live on the camera image.
+Everything runs on the player's computer, and nothing is sent. UFeel runs on Linux and Windows. macOS is [in progress](https://github.com/UFeel-dev/ufeel/pull/79). The readings are estimates, not medical data (see the [disclaimer](DISCLAIMER.md)).
 
-It does not:
+## Where to start
 
-- send camera, microphone or sensor data off the machine (every model runs locally)
-- run on macOS yet ([#79](https://github.com/UFeel-dev/ufeel/pull/79))
-- give medical-grade measurements (see the [Disclaimer](DISCLAIMER.md))
+- **In Unity**, install the [Unity package](https://github.com/UFeel-dev/ufeel-unity).
+- **In Godot**, install the [Godot addon](https://github.com/UFeel-dev/ufeel-godot).
+- **In C# or C++**, download the adapter archive of a [release](https://github.com/UFeel-dev/ufeel/releases), then follow [Use the package](#use-the-package).
+- **To see it work**, play the [Unity](https://github.com/UFeel-dev/ufeel-unity-game-hub) or [Godot](https://github.com/UFeel-dev/ufeel-godot-game-hub) game hub.
+- **To change the library**, build it as described below.
 
-## Requirements
-
-**Linux with Docker** (recommended): Linux x86-64, Git and Docker >= 20.0. The [Dockerfile](docker/linux/Dockerfile) holds every build tool.
-
-**Linux without Docker**:
-
-- Linux x86-64 with GLIBC >= 2.35 and libstdc++ providing GLIBCXX_3.4.30, such as Debian 13 or Ubuntu 24.04
-- Git
-- Clang >= 22.0, as the commands `clang-22` and `clang++-22`
-- CMake >= 3.24, Ninja >= 1.10, Meson >= 0.56, patchelf and pkg-config
-- NASM (optional, faster camera pictures)
-- ALSA and PulseAudio development libraries (`libasound2-dev`, `libpulse-dev`)
-- .NET SDK 10.0, for `./build.sh test-csharp` and the C# test harness
-- X11 and OpenGL development libraries, for the C++ test harness
-
-**Windows**, installed by `setup-windows.ps1` (see the [Windows quick start](#windows)):
-
-- Windows 10 or 11 x64
-- Visual Studio 2022 Build Tools with the MSVC v143 and Windows 11 SDK components
-- LLVM >= 22.0 (`clang-cl`)
-- CMake >= 3.24 and Ninja >= 1.10
-- Git for Windows (Git Bash)
-- .NET SDK 10.0
-
-**Running the package**: on Linux, glibc, libstdc++ and the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server), and BlueZ running for Bluetooth heart rate. On Windows, the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 2015-2022 (x64).
-
-**Development tools**: `./build.sh lint`, `format` and `include-fix` need clang-tidy 22, clang-format 22 and IWYU >= 0.26, all in the Docker image. [`Tools/test-ci-with-act.sh`](Tools/TOOLS.md) needs act >= 0.2.97.
-
-## Quick Start
+## Quick start
 
 ### Clone
 
@@ -147,16 +124,7 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
 
    Accept the administrator prompts. It takes 10 to 20 minutes the first time and can be run again at any time. It keeps the tools that are already installed in a recent enough version. If it ends by asking to restart Windows, restart before the next step.
 
-   | Tool | Version | Used for |
-   | --- | --- | --- |
-   | Git for Windows | latest | Git Bash, which runs `build.sh` |
-   | LLVM | 22.1.8 | `clang-cl`, the compiler, and `lld-link`, the linker |
-   | Visual Studio 2022 Build Tools | latest, with the C++ workload | the MSVC C++ standard library and the Windows SDK that `clang-cl` builds against |
-   | CMake | 3.31.6 | configures the library and its dependencies |
-   | Ninja | 1.13.2 | runs the build |
-   | .NET SDK | 10 | `./build.sh test-csharp` and the C# test harness |
-
-   The script also adds `C:\Program Files\LLVM\bin` and `C:\Program Files\CMake\bin` to your `PATH`, then checks that `clang-cl` builds a program. OpenCV, TensorFlow Lite, PortAudio, cpr and Vosk are not installed. `./build.sh` builds or downloads them into `.cache/deps` on the first build. Meson, which the Linux build uses for libdbus, is not needed on Windows.
+   The script installs the tools listed in [Requirements](#requirements), adds LLVM and CMake to your `PATH`, and checks that `clang-cl` builds a program.
 
 3. Open a new Git Bash from the Start menu, go to the `ufeel` folder, then build and try the library:
 
@@ -166,127 +134,106 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
    ./build.sh test-harness   # C# harness, or --adapter cpp for the C++ one
    ```
 
+## Requirements
+
+**Linux with Docker** (recommended): Linux x86-64, Git and Docker >= 20.0. The [Dockerfile](docker/linux/Dockerfile) holds every build tool.
+
+**Linux without Docker**:
+
+- Linux x86-64 with GLIBC >= 2.35 and libstdc++ providing GLIBCXX_3.4.30, such as Debian 13 or Ubuntu 24.04
+- Git
+- Clang >= 22.0, as the commands `clang-22` and `clang++-22`
+- CMake >= 3.24, Ninja >= 1.10, Meson >= 0.56, patchelf and pkg-config
+- NASM (optional, faster camera pictures)
+- ALSA and PulseAudio development libraries (`libasound2-dev`, `libpulse-dev`)
+- .NET SDK 10.0, for `./build.sh test-csharp` and the C# test harness
+- X11 and OpenGL development libraries, for the C++ test harness
+
+**Windows**, installed by `setup-windows.ps1` (see the [Windows quick start](#windows)):
+
+- Windows 10 or 11 x64
+- Visual Studio 2022 Build Tools with the MSVC v143 and Windows 11 SDK components
+- LLVM >= 22.0 (`clang-cl`)
+- CMake >= 3.24 and Ninja >= 1.10
+- Git for Windows (Git Bash)
+- .NET SDK 10.0
+
+**Running the package**: on Linux, glibc, libstdc++ and the ALSA and PulseAudio client libraries (`libasound.so.2`, `libpulse.so.0`, PipeWire provides the PulseAudio server), and BlueZ running for Bluetooth heart rate. On Windows, the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) 2015-2022 (x64).
+
+**Development tools**: `./build.sh lint`, `format` and `include-fix` need clang-tidy 22, clang-format 22 and IWYU >= 0.26, all in the Docker image. [`Tools/test-ci-with-act.sh`](Tools/TOOLS.md) needs act >= 0.2.97.
+
 ## Use the package
 
-`./build.sh all` installs the package in `package/release/linux` or `package/release/windows`, after the platform it runs on. Building on both from the same clone gives both folders side by side, like the release archives. Each folder is self-contained, so you can move or copy it into another project. Below, `path/to/package` is that folder.
+A package is one folder, which you can move or copy as a whole:
 
-It holds `include/ufeel.h` (the C API), `models/`, the licenses (`LICENSE`, `THIRD_PARTY_NOTICES.md`, `licenses/`), the debug info in `.debug/`, and the library:
+- `include/ufeel.h`, the C API
+- the library, `libufeel_wrapper.so` with `dependencies/` on Linux, or `ufeel_wrapper.dll` with its DLLs and `lib/ufeel_wrapper.lib` on Windows
+- `models/`
+- the licenses and, in `.debug/`, the debug info
 
-- Linux: `libufeel_wrapper.so`, which loads its libraries from `dependencies/` next to it
-- Windows: `ufeel_wrapper.dll` with the DLLs it loads next to it, and its import library `lib/ufeel_wrapper.lib`
+`./build.sh all` writes it to `package/release/linux` or `package/release/windows`. The [releases](https://github.com/UFeel-dev/ufeel/releases) hold the same folders.
 
-Keep these files together. Then, depending on your language:
+| Language | How |
+| --- | --- |
+| C# | Follow the [C# adapter](Adapters/csharp/UFeel.Core/README.md) |
+| C++ | Follow the [C++ adapter](Adapters/cpp/UFeel/README.md) |
+| C, or any language that calls C | Include `ufeel.h`, link the library, and give `ufeel_create()` the `models/` folder and a speech model from `models/SpeechToText/` |
 
-- **C**: include `include/ufeel.h`, link `libufeel_wrapper.so` or `lib/ufeel_wrapper.lib`, and pass the `models/` directory and a speech model from `models/SpeechToText/` to `ufeel_create()`.
-- **C++**: build with `./build.sh all --adapter cpp`, which installs the adapter in `package/release/adapters/cpp`: the sources in `UFeel/`, and the package of the platform in `linux/` or `windows/` with the adapter prebuilt in its `lib/`. The release archive `ufeel-v<VERSION>-adapter-cpp-x86_64.zip` holds the same folder with every platform. In your CMake project:
+`./build.sh all --adapter csharp` or `--adapter cpp` also writes the adapter to `package/release/adapters/`.
 
-  ```cmake
-  add_subdirectory(path/to/adapters/cpp/UFeel ufeel)
-  target_link_libraries(my_app PRIVATE ufeel::ufeel)
-  ```
-
-  On Windows, copy the package DLLs next to your executable. See the [C++ adapter](Adapters/cpp/UFeel/README.md).
-- **C#**: build with `./build.sh all --adapter csharp` (it needs the .NET SDK), which installs the adapter in `package/release/adapters/csharp`: the sources in `UFeel.Core/`, the compiled `lib/UFeel.Core.dll`, and the package of the platform in `linux/` or `windows/`. The release archive `ufeel-v<VERSION>-adapter-csharp-x86_64.zip` holds the same folder with every platform. Add the sources to your project (`<Compile Include="path/to/adapters/csharp/UFeel.Core/**/*.cs" />`) or reference the DLL, then `UFeelPackageLayout.FromRelease("path/to/adapters/csharp")` picks the package of the platform and loads its library. See the [C# adapter](Adapters/csharp/UFeel.Core/README.md), which also covers Unity.
-
-## Build and Test
-
-Linux and Windows:
+## Build and test
 
 ```bash
-./build.sh all                         # Configure, build, and package (Release)
-./build.sh test                        # Run all automated tests
-./build.sh test-unit                   # Run C++ unit tests
-./build.sh test-integration            # Run C++ integration tests
-./build.sh test-e2e                    # Run C++ end-to-end tests
-./build.sh test-feature-matrix         # Test every feature configuration
-./build.sh test-harness                # Build the interactive C# test harness
-./build.sh test-harness --adapter cpp  # Build the interactive C++ test harness
-./build.sh test-harness --video a.avi  # Play a video file instead of the camera
-./build.sh test-csharp                 # Run the C# adapter tests on a packaged build
-./build.sh coverage                    # Run native tests and generate coverage
+./build.sh all            # build and package
+./build.sh test           # every test that needs no device
+./build.sh test-csharp    # tests of the C# adapter, on the package
+./build.sh test-harness   # try every feature live, --adapter cpp for the C++ version
+./build.sh coverage       # coverage of the native tests
+./build.sh lint           # static analysis and formatting
 ```
 
-Linux only:
-
-```bash
-./build.sh test-sanitizers             # Run the tests with AddressSanitizer and UBSan
-```
-
-The complete command list is available with:
-
-```bash
-./build.sh --help
-```
+`./build.sh --help` lists every command, and [Testing](docs/testing.md) explains the test levels.
 
 ### Selecting features
 
-The default build includes every detection domain. To produce a smaller library and package, disable any domain at configure time:
+Every feature is built by default. Turn off the ones you do not need to get a smaller package:
 
 ```bash
-./build.sh configure \
-  -DUFEEL_ENABLE_EMOTIONS=OFF \
-  -DUFEEL_ENABLE_EYE_TRACKING=ON \
-  -DUFEEL_ENABLE_HAND_TRACKING=OFF \
-  -DUFEEL_ENABLE_BODY_TRACKING=OFF \
-  -DUFEEL_ENABLE_FACE_RECOGNITION=OFF \
-  -DUFEEL_ENABLE_SPEECH_TO_TEXT=OFF \
-  -DUFEEL_ENABLE_HEART_RATE=OFF
+./build.sh configure -DUFEEL_ENABLE_SPEECH_TO_TEXT=OFF -DUFEEL_ENABLE_HEART_RATE=OFF
 ./build.sh build
 ./build.sh package
 ```
 
-The available options are `UFEEL_ENABLE_EMOTIONS`, `UFEEL_ENABLE_EYE_TRACKING`, `UFEEL_ENABLE_HAND_TRACKING`, `UFEEL_ENABLE_BODY_TRACKING`, `UFEEL_ENABLE_FACE_RECOGNITION`, `UFEEL_ENABLE_SPEECH_TO_TEXT`, and `UFEEL_ENABLE_HEART_RATE`. All default to `ON`. The package contains only the models and native runtime dependencies of the selected domains. The C ABI remains available for disabled domains and returns `UFEEL_STATUS_UNSUPPORTED_FEATURE` when a disabled domain is requested.
+The options are:
 
-### Package size
+- `UFEEL_ENABLE_EMOTIONS`
+- `UFEEL_ENABLE_EYE_TRACKING`
+- `UFEEL_ENABLE_HAND_TRACKING`
+- `UFEEL_ENABLE_BODY_TRACKING`
+- `UFEEL_ENABLE_FACE_RECOGNITION`
+- `UFEEL_ENABLE_SPEECH_TO_TEXT`
+- `UFEEL_ENABLE_HEART_RATE`
 
-- `./build.sh all --speech-language fr` packages only the French speech model (repeatable, e.g. `en-us`). All languages are packaged by default.
-- On Linux, `libufeel_wrapper.so` ships without debug info. It is in `.debug/libufeel_wrapper.so.debug`, which gdb loads automatically. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` builds no debug info.
-- On Windows, the symbols of `ufeel_wrapper.dll` are in `.debug/ufeel_wrapper.pdb`. Copy it next to the DLL, or add `.debug` to the debugger symbol path. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` builds no PDB.
+The package then holds only the models and libraries of the features left. The C API keeps every function, and those of a missing feature report `UFEEL_STATUS_UNSUPPORTED_FEATURE`.
 
-## Project Structure
+`./build.sh all --speech-language fr` packages only the French speech model. Repeat the option for more languages, such as `en-us`.
 
-```text
-.
-├── build.sh
-├── setup-windows.ps1 # Installs the Windows build tools
-├── Tools/            # Development tools
-├── Library/          # C++ detectors
-├── Wrapper/          # C ABI (ufeel.h)
-├── Adapters/         # Language adapters (C#, C++)
-├── models/           # Model files and their licenses
-├── tests/            # Tests
-├── 3rdparty/         # Submodules, header-only libraries and licenses of downloaded binaries
-├── build/            # Configuration-specific generated build files
-├── cmake/            # CMake modules
-├── docker/           # Docker environment
-└── docs/             # Feature documentation
-```
+### Debug info
 
-## Documentation
+On Linux, gdb loads `.debug/libufeel_wrapper.so.debug` by itself. On Windows, copy `.debug/ufeel_wrapper.pdb` next to the DLL, or add `.debug` to the symbol path of the debugger. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` builds none.
 
-| Document | Description |
-| --- | --- |
-| [Contributing](CONTRIBUTING.md) | Contribution guidelines |
-| [Governance](GOVERNANCE.md) | Maintainers, decision rules, releases, long-term maintenance |
-| [Roadmap](ROADMAP.md) | Planned work and what is open to contributions |
-| [Contributors](CONTRIBUTORS.md) | Team and external contributors |
-| [Code of conduct](CODE_OF_CONDUCT.md) | Expected behavior |
-| [Disclaimer](DISCLAIMER.md) | Limitations and prohibited use |
-| [Architecture](docs/architecture.md) | Layers, feature flags, adapters, packaging |
-| [Changelog](CHANGELOG.md) | Changes per version |
-| [Docker](docker/linux/README.md) | Docker setup instructions |
-| [Emotions](docs/emotions.md) | Emotions, valence and arousal, per-player calibration and how to update the model |
-| [Eye tracking](docs/eye-tracking.md) | Eye-tracking pipeline, calibration, head-pose compensation, drift correction and accuracy |
-| [Hand tracking](docs/hand-tracking.md) | Hand-tracking pipeline, pointer, pinch, swipes, gestures and placement feedback |
-| [Body tracking](docs/body-tracking.md) | Body-tracking pipeline, arm angles, position and placement feedback |
-| [Face recognition](docs/face-recognition.md) | Remembering a person, calibrations per person, privacy and limits |
-| [Heart rate](docs/heart-rate.md) | Heart-rate sources: Bluetooth strap or watch, smartwatch app and sensor |
-| [Testing](docs/testing.md) | Test levels, layout and rules |
-| [Versioning](VERSIONING.md) | Semantic Versioning policy |
-| [Security](SECURITY.md) | Vulnerability reporting |
+## Go further
+
+- [Architecture](docs/architecture.md) shows the layers, and how to add a feature or an adapter.
+- [Testing](docs/testing.md) lists the test levels and rules.
+- [Docker](docker/linux/README.md) covers the options of the container.
+- [Tools](Tools/TOOLS.md) simulate a sensor and measure eye tracking and speech.
+- [Contributing](CONTRIBUTING.md) explains how to send a change, and the [roadmap](ROADMAP.md) lists what needs help.
+- [Governance](GOVERNANCE.md) says who decides, and [Contributors](CONTRIBUTORS.md) who helped.
+- [Versioning](VERSIONING.md) and the [changelog](CHANGELOG.md) cover the releases.
+- [Security](SECURITY.md) tells how to report a problem privately.
+- The [code of conduct](CODE_OF_CONDUCT.md) applies to everyone.
 
 ## License
 
-Apache 2.0 License - see [LICENSE](LICENSE).
-
-The emotion model is for non-commercial use only - see [LICENSE.emotion_model](models/Emotions/LICENSE.emotion_model).
+UFeel is under the [Apache 2.0 license](LICENSE). The emotion model is for non-commercial use only, under [its own license](models/Emotions/LICENSE.emotion_model). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the libraries it uses.

@@ -69,7 +69,7 @@ session.Dispose();
 | `FrameSource` | Camera, video file (played at its frame rate) or frames the host submits. |
 | `UFeelSession` | Background thread running the processor. Publishes `Latest` (immutable, lock-free) and runs commands through `ExecuteAsync`. |
 | `FeatureDemand` | Selects the features that run: pinned, or requested within the last 2 s. |
-| `FeatureScheduler` | Per-feature intervals, one image feature per frame. `Mode` set to `PerformanceMode.Light` runs the costly ones about half as often, for games that need the processor. |
+| `FeatureScheduler` | Per-feature intervals. Hand and body tracking run on every frame, and emotions, eye tracking and face recognition share it. `Mode` set to `PerformanceMode.Light` runs the costly ones about half as often, for games that need the processor. |
 | `EyeTrackingCalibration` | Guided eye-tracking calibration through an `IEyeTrackingCalibrationPresenter`. |
 | `EmotionCalibration` | Guided per-player emotion calibration through an `IEmotionCalibrationPresenter`. |
 | `EyeTrackingCalibrationProfileStore`, `EmotionCalibrationProfileStore` | Calibration profile files, shared by every host by default. |

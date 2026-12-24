@@ -7,7 +7,7 @@ UFeel tracks up to two hands in the camera frames and turns them into a screen p
 | File | Content |
 | --- | --- |
 | `palm_detection_full.tflite` | Palm detector, 192x192 input |
-| `hand_landmark_full.tflite` | 21 hand landmarks in the image and in metres, presence and handedness scores. 224x224 input |
+| `hand_landmark_full.tflite` | 21 hand landmarks in the image and in meters, presence and handedness scores. 224x224 input |
 | `gesture_embedder.tflite` | Gesture embedding from the landmarks and handedness |
 | `canned_gesture_classifier.tflite` | 8 gesture scores from the embedding |
 
@@ -39,4 +39,4 @@ The counters let a host that reads less often than the frames arrive miss no pin
 
 ## Adapters
 
-`DetectionType.HandTracking` / `DetectionType::HandTracking` runs on every camera frame, up to 100 per second, or up to 20 per second in `PerformanceMode` `Light`. Emotions and eye tracking share the frames, the more overdue one running.
+`DetectionType.HandTracking` / `DetectionType::HandTracking` runs on every camera frame, up to 100 per second, or up to 20 per second in `PerformanceMode` `Light`. Emotions, eye tracking and face recognition share the frames, the most overdue one running.

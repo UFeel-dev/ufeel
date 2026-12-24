@@ -1,8 +1,10 @@
 # Tools
 
-## Simulate HeartBeat
+> [<- Back to README](../README.md)
 
-- `simulate_heartbeat_server.py`: Runs a web server to simulate the heartbeat when you cannot use a working sensor. It answers every `GET` on `localhost:8000` with a random `{"bpm": N}` between 50 and 200.
+## Simulate a heart-rate sensor
+
+- `simulate_heartbeat_server.py`: Stands in for a heart-rate sensor. It answers every `GET` on `localhost:8000` with a random `{"bpm": N}`, around 75 and always between 40 and 180.
 
   ```bash
   python3 Tools/simulate_heartbeat_server.py
@@ -54,5 +56,5 @@
 
   - Runs the given jobs in order, `lint build` by default.
   - `lint` and `build` run as a pull request to `main`. act has no Windows runner, so `build` runs the Linux job only.
-  - `release` runs the Linux package job as a push to `release`: it checks `VERSION` and the changelog, builds, tests the moved package and leaves it as `linux.tar`, with the adapters as `adapters.tar`, in `ufeel-act/`. It never creates a tag or a release.
+  - `release` runs the Linux package job as a push to `release`. It checks `VERSION` and the changelog, builds, tests the moved package and leaves it as `linux.tar`, with the adapters as `adapters.tar`, in `ufeel-act/`. It never creates a tag or a release.
   - Afterwards it runs `./build.sh clean` and gives the copy back to your user.

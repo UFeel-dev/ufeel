@@ -12,7 +12,7 @@
 | Publish the Docker images to GHCR, so contributors pull them instead of building about 3 GB | Not started |
 | Publish the [Unity package](https://github.com/UFeel-dev/ufeel-unity) to OpenUPM and the [Godot addon](https://github.com/UFeel-dev/ufeel-godot) to the Godot Asset Library (both install from Git today) | Not started |
 
-## Open to Contributions
+## Open to contributions
 
 | Item | Where |
 | --- | --- |

@@ -26,6 +26,8 @@ docker build --target ci -t ufeeldocker:linux-ci docker/linux
 AUDIO_BACKEND=alsa ./docker/linux/run.sh                      # alsa, pulse, pipewire or none
 DISPLAY_MODE=wayland ./docker/linux/run.sh                    # wayland, x11 or headless
 DISPLAY_MODE=headless ./docker/linux/run.sh ./build.sh all    # headless build
-UFEEL_DOCKER_NETWORK=host ./docker/linux/run.sh               # host networking
+UFEEL_DOCKER_NETWORK=bridge ./docker/linux/run.sh             # own network, the host one by default
 UFEEL_DOCKER_GPUS=all ./docker/linux/run.sh                   # NVIDIA GPUs (needs the NVIDIA Container Toolkit)
+UFEEL_USB_DEVICES=1 ./docker/linux/run.sh                     # USB devices
+UFEEL_DOCKER_IMAGE=ufeeldocker:linux-ci ./docker/linux/run.sh # another image
 ```

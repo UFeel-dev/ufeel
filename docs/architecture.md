@@ -6,7 +6,7 @@ UFeel is a native library with a C ABI, consumed from C++, C# and game engines.
 
 ```mermaid
 flowchart TD
-    Host["Host app (C++ / C# / Unity)"]
+    Host["Host app (C++ / C# / Unity / Godot)"]
     Adapters["Adapters/ - language adapters<br/>(C# UFeel.Core, C++ UFeel)"]
     Wrapper["Wrapper/ - ufeel_wrapper<br/>(shared library)"]
     Library["Library/ - ufeel_detection_library<br/>(static library)"]
@@ -50,14 +50,14 @@ Each domain (emotions, eye tracking, hand tracking, body tracking, face recognit
 - The C ABI must keep every symbol and return `UFEEL_STATUS_UNSUPPORTED_FEATURE` for disabled domains.
 - The package only ships the models and runtime libraries of enabled domains.
 
-## Adding a feature
+## Add a feature
 
 1. Add the detector under `Library/include/<Domain>` and `Library/src/<Domain>`.
 2. Expose it through `DataProcessor`, then through `ufeel.h` and `Wrapper/src/`. If it reads a device, add the device to `DataProcessorDevices` with the real device as default, so tests can replace it.
 3. Add tests mirroring the source tree, see [Testing](testing.md).
 4. Document it in `docs/` and link it from the README table.
 
-## Adding an adapter
+## Add an adapter
 
 1. Create `Adapters/<name>/` with the sources and a `CMakeLists.txt` that installs them to `adapters/<name>` in the `adapters` component, with `EXCLUDE_FROM_ALL`, and builds them, so a broken adapter fails the build. Install what is built for a platform to `adapters/<name>/<platform>`. `build.sh` installs that component next to the platform packages and links the package of the platform into `adapters/<name>/<platform>`.
 2. It is packaged only on request, with `./build.sh all --adapter <name>` (`-DUFEEL_ADAPTERS=<name>;...`). Unknown names fail at configure time.

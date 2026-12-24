@@ -16,7 +16,7 @@ UFeel can remember the face of a person who asks for it, then recognize them in 
 3. [KnownPeople](../Library/src/FaceRecognition/KnownPeople.cpp) compares them with the remembered faces by cosine similarity. A match needs 0.50 or more, and 0.1 more than the next person.
 4. Three checks in a row decide who it is. The decision holds until another one is reached, or until nobody is in view for 1.5 s.
 
-Remembering a person averages 10 samples of the closest face, taken 150 ms apart. A face that is already remembered keeps its id and is refined.
+Remembering a person averages 10 samples of the closest face, taken 150 ms apart. That face must be at least 80 pixels wide. A face that is already remembered keeps its id and is refined.
 
 ## Effect on the other features
 
@@ -32,8 +32,8 @@ The [C++ adapter](../Adapters/cpp/UFeel/README.md) reads the results and stores 
 
 Faces are biometric data. Ask the person before remembering them, and offer a way to forget them.
 
-- No picture is saved. `~/.local/share/UFeel/people-v1.txt` holds an id and 128 numbers per person. Only the current user can read it (on Linux), and it is not encrypted.
-- The name and calibrations of a person are in `~/.local/share/UFeel/People/<id>/`. Forgetting the person removes them.
+- No picture is saved. `people-v1.txt`, in `~/.local/share/UFeel/` on Linux or `%LOCALAPPDATA%\UFeel` on Windows, holds an id and 128 numbers per person. Only the current user can read it (on Linux), and it is not encrypted.
+- The name and calibrations of a person are in `People/<id>/` next to it. Forgetting the person removes them.
 - The id of a forgotten person is not used again.
 
 ## Limits

@@ -1,5 +1,7 @@
 # Versioning
 
+> [<- Back to README](README.md)
+
 UFeel follows [Semantic Versioning 2.0.0](https://semver.org/).
 
 Versions use the format `MAJOR.MINOR.PATCH`.
@@ -19,7 +21,7 @@ Published version tags are annotated and must not be moved or reused.
 
 The current version is stored in the [`VERSION`](VERSION) file, without the `v` prefix.
 
-1. Set `VERSION` to the new version on `main`, for example `2.4.0` or `2.4.0-alpha.1`, and add its `## [<VERSION>]` section to the [changelog](CHANGELOG.md), with the release date after it.
+1. Set `VERSION` to the new version on `main`, for example `2.4.0` or `2.4.0-alpha.1`, and rename `Unreleased` in the [changelog](CHANGELOG.md) to `[<VERSION>]`, with the release date after it.
 2. Push that commit to the `release` branch.
 
 The [release workflow](.github/workflows/release.yml) then builds the Linux and Windows packages and the adapters, moves each package and tests it with the C# adapter tests, creates the annotated tag `v<VERSION>` on the pushed commit and publishes a GitHub release with:

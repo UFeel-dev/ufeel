@@ -26,7 +26,7 @@ Blinks come from the eye contour opening ([EyeBlinkTracker](../Library/src/EyeTr
 
 [EyeGazeDirection](../Library/src/EyeTracking/EyeGazeDirection.cpp) gives `gazeX`/`gazeY` and the direction flags. A flag starts at 0.6 and ends at 0.3.
 
-- **Without a calibration**: the gaze angle relative to a neutral pose, 1 at 0.12 rad (7°) sideways and 0.11 rad up or down. The neutral pose is the median of the recent samples. Samples far enough from it to raise a flag count 3 times less, so a look held to the side stays there for up to 30 s. The head weight adds the head rotation.
+- **Without a calibration**: the gaze angle relative to a neutral pose, 1 at 0.12 rad (7 degrees) sideways and 0.11 rad up or down. The neutral pose is the median of the recent samples. Samples far enough from it to raise a flag count 3 times less, so a look held to the side stays there for up to 30 s. The head weight adds the head rotation.
 - **With a calibration**: the calibrated position, from -1 to 1 across the screen. The head weight has no effect.
 
 ## Calibration
@@ -48,7 +48,7 @@ When the player confirms a target they look at, for example a menu item selected
 
 ## Accuracy
 
-Two recordings of one player, with and without glasses, 58 cm from a 29 cm wide laptop screen, replayed with `ufeel_gaze_eval`. Mean error after a 9 target calibration, in degrees (1° is about 1 cm on this screen):
+Two recordings of one player, with and without glasses, 58 cm from a 29 cm wide laptop screen, replayed with `ufeel_gaze_eval`. Mean error after a 9 target calibration, in degrees (1 degree is about 1 cm on this screen):
 
 | Player after calibration | With glasses | Without glasses |
 | --- | --- | --- |
@@ -56,10 +56,10 @@ Two recordings of one player, with and without glasses, 58 cm from a 29 cm wide 
 | Following a moving dot | 2.8 | 3.4 |
 | About half the distance | 2.2 | 5.0, 27% of frames lost |
 | Further away | 4.0, 23% of frames lost | 3.0 |
-| Head turned or tilted by about 30° | 8 to 14, up to 89% of frames lost | 6 to 14, up to 97% of frames lost |
+| Head turned or tilted by about 30 degrees | 8 to 14, up to 89% of frames lost | 6 to 14, up to 97% of frames lost |
 
-Version 2.3 rejects the same calibration in both recordings. Moving the head while calibrating does not improve these results.
+Moving the head while calibrating does not improve these results.
 
-Without a calibration, the direction flags are right in 90% and 72% of the frames, head straight. Version 2.3 reaches 71% and 82%.
+Without a calibration, the direction flags are right in 90% and 72% of the frames, head straight.
 
 The unit tests use [SimulatedFace](../tests/unit/cpp/include/Library/EyeTracking/TestSupport/SimulatedFace.hpp), a 3D head tuned on these recordings. It catches regressions and does not predict the accuracy on a player. Measure more players with the [gaze recorder](../Tools/TOOLS.md#gaze-evaluation).
