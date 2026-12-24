@@ -32,12 +32,22 @@
 
 ### Fixed
 
-- **Speech**: starts when a microphone is plugged in after speech was enabled, and works again after the microphone was lost.
+- **Speech**: starts when a microphone is plugged in after speech was enabled, and works again after the microphone was lost or the sound server restarted.
+- **Speech**: finds words of the vocabulary written with an accented capital, such as `Épée`.
 - **Eye tracking**: without a calibration, a look held to the side drifts back to the center later.
+- **Eye tracking**: a drift correction or a new head weight applies at once, even on a still picture.
+- **Calibrations**: profiles load whatever number format the host application uses.
+- **Heart rate**: a sensor value outside 20 to 250 bpm counts as no data.
+- **Heart rate**: a Bluetooth sensor connects again after the system bus of the computer restarted.
 - **Camera and video**: image sequences play at 30 pictures per second instead of 1.
+- **Camera and video**: a video whose path contains `%` opens.
 - **Models**: an incomplete eye, hand or body tracking model file is refused with a message instead of crashing the game.
+- **C API**: the emotion, eye tracking, speech and heart rate results tell when their feature is left out of the build, instead of being turned off or waiting for data.
 - **C# adapter**: removing a rule with an unset `RuleKey` no longer removes the first rule.
+- **C# adapter**: a rule that evaluates its own rule set throws an exception instead of crashing the game.
 - **C# adapter**: `SubmitFrame` on a disposed session is ignored instead of throwing.
+- **C# adapter**: disposing a session from one of its own events no longer freezes it.
+- **C# adapter**: a calibration that cannot be written is reported as not saved instead of throwing.
 - **C# adapter**: UFeel starts on a computer where the application data folder of the user does not exist yet.
 
 ### Internal
