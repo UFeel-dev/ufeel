@@ -909,7 +909,14 @@ auto DataProcessor::loadPeople(
 ) -> bool
 {
 #if UFEEL_ENABLE_FACE_RECOGNITION
-    return faceRecognitionDetector_->loadPeople(path);
+    if (!faceRecognitionDetector_->loadPeople(path))
+    {
+        return false;
+    }
+    faceRecognition_ = {};
+    followFace(std::nullopt);
+    followedAt_.reset();
+    return true;
 #else
     return false;
 #endif

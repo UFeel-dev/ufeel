@@ -685,6 +685,24 @@ TEST(
 }
 
 TEST(
+    DataProcessorTest, LoadingPeopleForgetsWhoWasRecognized
+)
+{
+    auto processor = createProcessor();
+    const cv::Mat astronaut = cv::imread(RESOURCES_DIR_PATH "/astronaut.png");
+    ASSERT_FALSE(astronaut.empty());
+    const auto path = std::filesystem::temp_directory_path() / "ufeel-data-processor-people.txt";
+    ASSERT_TRUE(processor.savePeople(path.string()));
+    ASSERT_EQ(processor.updateFaceRecognitionFromFrame(astronaut), DataProcessorStatus::Ok);
+    ASSERT_EQ(processor.getFaceRecognition().status, FaceRecognitionStatus::Unknown);
+
+    EXPECT_TRUE(processor.loadPeople(path.string()));
+    std::filesystem::remove(path);
+
+    EXPECT_EQ(processor.getFaceRecognition().status, FaceRecognitionStatus::FaceUnavailable);
+}
+
+TEST(
     DataProcessorTest, FollowingTheOnlyFaceChangesNoResult
 )
 {
