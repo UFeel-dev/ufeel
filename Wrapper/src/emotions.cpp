@@ -260,6 +260,12 @@ auto ufeel_get_emotions_result(
                 return UFEEL_STATUS_INVALID_PROCESSOR;
             }
 
+            if (!processor->processor->isSupported(Emotions))
+            {
+                result->status = UFEEL_EMOTIONS_STATUS_UNSUPPORTED_FEATURE;
+                return UFEEL_STATUS_NO_EMOTIONS;
+            }
+
             const auto& emotionResult = processor->processor->getEmotions();
 
             if (!fillEmotionsResult(emotionResult, *result, *processor->allocator))

@@ -272,6 +272,11 @@ auto ufeel_get_eye_tracking_result(
             }
 
             *result = {};
+            if (!processor->processor->isSupported(EyeTracking))
+            {
+                result->status = UFEEL_EYE_TRACKING_STATUS_UNSUPPORTED_FEATURE;
+                return UFEEL_STATUS_NO_EYE_TRACKING;
+            }
 
             const auto eyeTracking = processor->processor->getEyeTracking();
             copyResult(eyeTracking, *result);

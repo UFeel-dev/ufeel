@@ -118,6 +118,12 @@ auto ufeel_get_heart_rate_result(
             }
 
             *result = {};
+            if (!processor->processor->isSupported(HeartRate))
+            {
+                result->status = UFEEL_HEARTRATE_STATUS_UNSUPPORTED_FEATURE;
+                return UFEEL_STATUS_NO_HEARTRATE;
+            }
+
             const auto heartrate = processor->processor->getHeartRate();
 
             result->status = toUFeelHeartRateStatus(heartrate.status);
