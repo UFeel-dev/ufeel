@@ -849,3 +849,21 @@ TEST(
         EXPECT_EQ(processor.heartRate().status, adapter);
     }
 }
+
+TEST(
+    ProcessorTest, ReadsAGestureOfALaterVersionAsNone
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    Hand hand;
+    hand.id = 1;
+    hand.gesture = static_cast<HandGesture>(200);
+    hand.lastSwipe = static_cast<HandSwipe>(200);
+    backend->handTracking = {.status = HandTrackingStatus::Valid, .hands = {hand}};
+
+    const auto result = processor.handTracking();
+
+    ASSERT_EQ(result.hands.size(), 1U);
+    EXPECT_EQ(result.hands.front().gesture, ufeel::HandGesture::None);
+    EXPECT_EQ(result.hands.front().lastSwipe, ufeel::HandSwipe::None);
+}

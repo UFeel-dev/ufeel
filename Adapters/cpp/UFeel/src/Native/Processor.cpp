@@ -322,9 +322,9 @@ constexpr auto isKnown(
 }
 
 template <typename Enum>
-auto toKnown(
-    std::int32_t value, std::string_view operation, std::string_view field
-) -> Enum
+auto knownValue(
+    std::int32_t value
+) -> std::optional<Enum>
 {
     if (std::in_range<std::underlying_type_t<Enum>>(value))
     {
@@ -333,6 +333,26 @@ auto toKnown(
         {
             return candidate;
         }
+    }
+    return std::nullopt;
+}
+
+template <typename Enum>
+auto knownOr(
+    std::int32_t value, Enum fallback
+) -> Enum
+{
+    return knownValue<Enum>(value).value_or(fallback);
+}
+
+template <typename Enum>
+auto toKnown(
+    std::int32_t value, std::string_view operation, std::string_view field
+) -> Enum
+{
+    if (const auto known = knownValue<Enum>(value))
+    {
+        return *known;
     }
 
     throw malformed(
@@ -800,13 +820,13 @@ auto Processor::handTracking() -> HandTrackingResult
             .pointerY = source.pointerY,
             .velocityX = source.velocityX,
             .velocityY = source.velocityY,
-            .gesture = toKnown<HandGesture>(source.gesture, operation, "hand gesture"),
+            .gesture = knownOr(source.gesture, HandGesture::None),
             .gestureScore = source.gestureScore,
             .extendedFingers = static_cast<HandFingers>(source.extendedFingers & 0x1F),
             .pinchStrength = source.pinchStrength,
             .pinching = source.isPinching != 0,
             .pinchCount = source.pinchCount,
-            .lastSwipe = toKnown<HandSwipe>(source.lastSwipe, operation, "hand swipe"),
+            .lastSwipe = knownOr(source.lastSwipe, HandSwipe::None),
             .swipeCount = source.swipeCount,
             .feedback = static_cast<HandFeedback>(source.feedback & 0x3F),
             .trackedSeconds = source.trackedSeconds,
