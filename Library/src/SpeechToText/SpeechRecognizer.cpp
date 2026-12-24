@@ -3,6 +3,7 @@
 #include "SpeechToText/SpeechTypes.hpp"
 #include "Utils/Utf8Path.hpp"
 #include "nlohmann/json.hpp"
+#include "nlohmann/json_fwd.hpp"
 #include "vosk_api.h"
 
 #include <cctype>
@@ -15,10 +16,50 @@
 #include <utility>
 #include <vector>
 
+#ifndef _WIN32
+#include <locale.h> // NOLINT(modernize-deprecated-headers): uselocale is not in <clocale>
+#endif
+
 namespace
 {
 
 constexpr const char* kUnknownWord = "[unk]";
+
+// ! vosk writes its JSON with the decimal separator of the locale, and a comma breaks it
+class ClassicNumbers
+{
+public:
+
+    ClassicNumbers(const ClassicNumbers&) = delete;
+    ClassicNumbers(ClassicNumbers&&) = delete;
+    auto operator=(const ClassicNumbers&) -> ClassicNumbers& = delete;
+    auto operator=(ClassicNumbers&&) -> ClassicNumbers& = delete;
+
+#ifdef _WIN32
+    ClassicNumbers() = default;
+    ~ClassicNumbers() = default;
+#else
+    ClassicNumbers()
+        : previous_(::uselocale(classic()))
+    {
+    }
+
+    ~ClassicNumbers()
+    {
+        ::uselocale(previous_);
+    }
+
+private:
+
+    static auto classic() -> locale_t
+    {
+        static const locale_t locale = ::newlocale(LC_ALL_MASK, "C", nullptr);
+        return locale;
+    }
+
+    locale_t previous_;
+#endif
+};
 
 // * ASCII and the accented letters of Latin-1, which UTF-8 stores as 0xC3 and a second byte
 auto lowercase(
@@ -96,6 +137,7 @@ auto SpeechRecognizer::recognize(
     const int16_t* samples, std::size_t sampleCount
 ) -> RecognitionResult
 {
+    [[maybe_unused]] const ClassicNumbers numbers;
     const int bytes = static_cast<int>(sampleCount * sizeof(int16_t));
 
     const int accepted =
@@ -180,6 +222,7 @@ auto SpeechRecognizer::finalize() -> std::string
 
 auto SpeechRecognizer::flush() -> RecognitionResult
 {
+    [[maybe_unused]] const ClassicNumbers numbers;
     return takeUtterance(parseResult(vosk_recognizer_final_result(recognizer_), true));
 }
 

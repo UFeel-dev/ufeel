@@ -68,19 +68,44 @@ auto SpeechToTextDetector::microphonesChanged() -> bool
     return std::exchange(microphonesChanged_, false);
 }
 
-void SpeechToTextDetector::recoverCapture()
+void SpeechToTextDetector::recoverCapture(
+    Clock::time_point now
+)
 {
-    if (!audioSource_->microphonesChanged())
+    const bool changed = audioSource_->microphonesChanged();
+    microphonesChanged_ |= changed;
+    if (!enabled_)
+    {
+        recovering_ = false;
+        return;
+    }
+
+    if (running_ && audioSource_->isCapturing())
+    {
+        recovering_ = false;
+        if (changed && audioSource_->prefersAnotherMicrophone())
+        {
+            stop();
+            start();
+        }
+        return;
+    }
+
+    if (changed || (running_ && !recovering_))
+    {
+        recovering_ = true;
+        retryAt_ = now;
+        retryWait_ = kFirstRetry;
+    }
+    if (!recovering_ || now < retryAt_)
     {
         return;
     }
 
-    microphonesChanged_ = true;
-    if (enabled_ && (!running_ || !audioSource_->isCapturing()))
-    {
-        stop();
-        start();
-    }
+    stop();
+    start();
+    retryAt_ = now + retryWait_;
+    retryWait_ = std::min(retryWait_ * 2, kLastRetry);
 }
 
 auto SpeechToTextDetector::selectMicrophone(

@@ -54,6 +54,12 @@ public:
         return false;
     }
 
+    /** True when start() would now open another microphone than the open one. */
+    [[nodiscard]] virtual auto prefersAnotherMicrophone() const -> bool
+    {
+        return false;
+    }
+
     /** Applies from the next start(). An empty id selects the default microphone. */
     virtual auto selectMicrophone(
         const std::string& id

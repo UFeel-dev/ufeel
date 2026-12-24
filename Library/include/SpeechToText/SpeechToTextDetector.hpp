@@ -25,6 +25,8 @@ public:
 
     static constexpr std::chrono::milliseconds kDefaultTextLifetime{3000};
     static constexpr std::size_t kMaxQueuedUtterances = 32;
+    static constexpr std::chrono::seconds kFirstRetry{1};
+    static constexpr std::chrono::seconds kLastRetry{30};
 
     explicit SpeechToTextDetector(const std::string& modelPath);
     SpeechToTextDetector(const std::string& modelPath, std::unique_ptr<AudioSource> audioSource);
@@ -43,7 +45,7 @@ public:
     [[nodiscard]] auto microphones() -> std::vector<Microphone>;
     auto selectMicrophone(const std::string& id) -> bool;
     [[nodiscard]] auto microphonesChanged() -> bool;
-    void recoverCapture();
+    void recoverCapture(Clock::time_point now = Clock::now());
 
     /** False, keeping the previous vocabulary, when no phrase can be recognized. */
     [[nodiscard]] auto setVocabulary(const std::vector<std::string>& phrases) -> bool;
@@ -70,6 +72,9 @@ private:
     std::atomic<bool> running_{false};
     bool enabled_ = false;
     bool microphonesChanged_ = false;
+    bool recovering_ = false;
+    Clock::time_point retryAt_;
+    std::chrono::seconds retryWait_ = kFirstRetry;
 
     mutable std::mutex textMutex_;
     std::string currentText_;

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -100,7 +101,7 @@ void AudioCapture::rescan()
     initialize();
     devices_ = scanDevices();
 
-    if (devices_.fromSoundServer && !changed_ && watchChanges_)
+    if (!changed_ && watchChanges_)
     {
         changed_ = watchChanges_();
     }
@@ -169,9 +170,7 @@ auto AudioCapture::scanDevices() const -> Devices
 
     if (wasapi >= 0)
     {
-        Devices devices = hostApiDevices(wasapi);
-        devices.fromSoundServer = true;
-        return devices;
+        return hostApiDevices(wasapi);
     }
 #endif
 
@@ -194,7 +193,7 @@ auto AudioCapture::pulseDevices(
     const auto defaultSource =
         std::ranges::find(sources.sources, sources.defaultSource, &PulseSource::name);
 
-    Devices devices{.fromSoundServer = true};
+    Devices devices{.defaultId = sources.defaultSource};
 
     for (int i = 0; i < api->deviceCount; ++i)
     {
@@ -348,6 +347,25 @@ auto AudioCapture::microphonesChanged() -> bool
     return changed_ && changed_();
 }
 
+auto AudioCapture::prefersAnotherMicrophone() const -> bool
+{
+    if (stream_ == nullptr || openedId_.empty() || !readSources_)
+    {
+        return false;
+    }
+
+    const auto sources = readSources_();
+    if (!sources)
+    {
+        return false;
+    }
+
+    const bool selected = std::ranges::find(sources->sources, selectedId_, &PulseSource::name) !=
+                          sources->sources.end();
+    const std::string& wanted = selected ? selectedId_ : sources->defaultSource;
+    return !wanted.empty() && wanted != openedId_;
+}
+
 auto AudioCapture::selectMicrophone(
     const std::string& id
 ) -> bool
@@ -369,7 +387,9 @@ auto AudioCapture::selectMicrophone(
 
 auto AudioCapture::isCapturing() const -> bool
 {
-    return stream_ != nullptr && Pa_IsStreamActive(stream_) == 1;
+    // ! PortAudio keeps a stream active after its PulseAudio server or source is gone
+    return stream_ != nullptr && Pa_IsStreamActive(stream_) == 1 &&
+           std::chrono::steady_clock::now() - lastAudio_.load() < silentTimeout;
 }
 
 auto AudioCapture::sampleRate() const -> double
@@ -427,6 +447,7 @@ auto AudioCapture::openStream() -> bool
     }
 
     format_ = device->format;
+    openedId_ = device->microphone.id.empty() ? devices_.defaultId : device->microphone.id;
 
     return true;
 }
@@ -448,6 +469,8 @@ auto AudioCapture::start() -> bool
     readIndex_.store(0, std::memory_order_relaxed);
 
     pendingSize_ = 0;
+
+    lastAudio_.store(std::chrono::steady_clock::now());
 
     running_.store(true, std::memory_order_release);
 
@@ -630,5 +653,6 @@ auto AudioCapture::callback(
         return paContinue;
     }
 
+    capture->lastAudio_.store(std::chrono::steady_clock::now());
     return capture->push(static_cast<const int16_t*>(input), frameCount);
 }

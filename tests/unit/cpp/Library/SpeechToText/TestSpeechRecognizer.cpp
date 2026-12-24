@@ -4,6 +4,7 @@
 #include "vosk_api.h"
 
 #include <array>
+#include <clocale>
 #include <cstddef>
 #include <cstdint>
 #include <gtest/gtest.h>
@@ -11,6 +12,10 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#ifndef _WIN32
+#include <locale.h> // NOLINT(modernize-deprecated-headers): uselocale is not in <clocale>
+#endif
 
 namespace
 {
@@ -41,6 +46,7 @@ struct FakeVoskState
     std::string grammar;
     std::set<std::string> missingWords;
     bool wordsEnabled = false;
+    std::string decimalPoints;
 };
 
 auto fakeVoskState() -> FakeVoskState&
@@ -84,6 +90,7 @@ void VoskFake::reset()
     state.grammar.clear();
     state.missingWords.clear();
     state.wordsEnabled = false;
+    state.decimalPoints.clear();
 }
 
 void VoskFake::setRecognizerCreationSucceeds(
@@ -253,6 +260,8 @@ auto vosk_recognizer_result(
 ) -> const char*
 {
     (void)recognizer;
+    fakeVoskState().decimalPoints +=
+        std::localeconv()->decimal_point; // NOLINT(concurrency-mt-unsafe)
     if (fakeVoskState().resultIsNull)
     {
         return nullptr;
@@ -266,6 +275,8 @@ auto vosk_recognizer_partial_result(
 ) -> const char*
 {
     (void)recognizer;
+    fakeVoskState().decimalPoints +=
+        std::localeconv()->decimal_point; // NOLINT(concurrency-mt-unsafe)
     if (fakeVoskState().partialResultIsNull)
     {
         return nullptr;
@@ -279,6 +290,8 @@ auto vosk_recognizer_final_result(
 ) -> const char*
 {
     (void)recognizer;
+    fakeVoskState().decimalPoints +=
+        std::localeconv()->decimal_point; // NOLINT(concurrency-mt-unsafe)
     if (fakeVoskState().finalizedResultIsNull)
     {
         return nullptr;
@@ -767,6 +780,31 @@ TEST_F(
     EXPECT_EQ(partial.text, "allume le");
     EXPECT_TRUE(partial.words.empty());
 }
+
+#ifndef _WIN32
+TEST_F(
+    TestSpeechRecognizer, ReadsVoskWithDecimalPointsWhateverTheLocale
+)
+{
+    const locale_t french = ::newlocale(LC_ALL_MASK, "fr_FR.UTF-8", nullptr);
+    if (french == nullptr)
+    {
+        GTEST_SKIP() << "the French locale is not installed";
+    }
+    const locale_t previous = ::uselocale(french);
+    SpeechRecognizer recognizer("fake-model-path");
+
+    static_cast<void>(feed(recognizer, 0.1));
+    fakeVoskState().waveformResult = 1;
+    static_cast<void>(feed(recognizer, 0.1));
+    static_cast<void>(recognizer.finalize());
+
+    EXPECT_EQ(fakeVoskState().decimalPoints, "...");
+    EXPECT_STREQ(std::localeconv()->decimal_point, ","); // NOLINT(concurrency-mt-unsafe)
+    ::uselocale(previous);
+    ::freelocale(french);
+}
+#endif
 
 TEST_F(
     TestSpeechRecognizer, KnowsWordLowercasesAndChecksTheModel

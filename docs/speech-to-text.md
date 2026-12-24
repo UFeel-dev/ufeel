@@ -41,7 +41,7 @@ An utterance ends after 0.5 s of silence. `ufeel_set_speech_endpointer()` change
 
 ## Microphones
 
-`ufeel_get_microphones_result()` lists them with an id that stays the same across runs, and `ufeel_set_microphone()` selects one. Without a choice, UFeel follows the default microphone of the system. It starts again by itself when a microphone comes back or the sound server restarts.
+`ufeel_get_microphones_result()` lists them with an id that stays the same across runs, and `ufeel_set_microphone()` selects one. Without a choice, UFeel uses the default microphone of the system. It starts again by itself when the microphone comes back or the sound server restarts. On Linux, it also switches at once when the default microphone changes or the selected one is plugged in again. On Windows, this happens the next time the capture starts.
 
 ## Status
 
