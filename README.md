@@ -1,7 +1,15 @@
 # UFeel
 
-[![Discord](https://img.shields.io/discord/1461581735631523900.svg)](https://discord.gg/TxYTDXMJkM)
+[![Discord](https://dcbadge.limes.pink/api/server/https://discord.gg/TxYTDXMJkM)](https://discord.gg/TxYTDXMJkM) [![Discord](https://img.shields.io/discord/1461581735631523900.svg)](https://discord.gg/TxYTDXMJkM)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+![Unity](https://img.shields.io/badge/Unity-%23000000.svg?logo=unity&logoColor=white)
+![Godot](https://img.shields.io/badge/Godot-%23478CBF.svg?logo=godotengine&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)
+![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)
+
+![C++](https://img.shields.io/badge/c++-%2300599C.svg?style=for-the-badge&logo=c%2B%2B&logoColor=white)
+![C#](https://img.shields.io/badge/c%23-%23239120.svg?style=for-the-badge&logo=csharp&logoColor=white)
+![Espressif](https://img.shields.io/badge/espressif-E7352C.svg?style=for-the-badge&logo=espressif&logoColor=white)
 
 UFeel lets a game read its player. From a webcam, a microphone and a heart-rate sensor, this native library gives:
 
@@ -108,7 +116,7 @@ sudo bash llvm.sh 22
 
 ### Windows
 
-Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windows builds natively from Git Bash, with the same `build.sh` commands. There is no Docker image for Windows, the [Docker notes](docker/windows/README.md) explain why.
+Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windows builds natively from Git Bash, with the same `build.sh` commands. There is no Docker image for Windows, see the [Docker notes](docker/windows/README.md).
 
 1. Install Git from PowerShell:
 
@@ -124,7 +132,16 @@ Needs about 10 GB of free disk for the build tools and 5 GB for the build. Windo
 
    Accept the administrator prompts. It takes 10 to 20 minutes the first time and can be run again at any time. It keeps the tools that are already installed in a recent enough version. If it ends by asking to restart Windows, restart before the next step.
 
-   The script installs the tools listed in [Requirements](#requirements), adds LLVM and CMake to your `PATH`, and checks that `clang-cl` builds a program.
+   | Tool | Version | Used for |
+   | --- | --- | --- |
+   | Git for Windows | latest | Git Bash, which runs `build.sh` |
+   | LLVM | 22.1.8 | `clang-cl`, the compiler, and `lld-link`, the linker |
+   | Visual Studio 2022 Build Tools | latest, with the C++ workload | the MSVC C++ standard library and the Windows SDK that `clang-cl` builds against |
+   | CMake | 3.31.6 | configures the library and its dependencies |
+   | Ninja | 1.13.2 | runs the build |
+   | .NET SDK | 10 | `./build.sh test-csharp` and the C# test harness |
+
+   The script also adds `C:\Program Files\LLVM\bin` and `C:\Program Files\CMake\bin` to your `PATH`, then checks that `clang-cl` builds a program. OpenCV, TensorFlow Lite, PortAudio, cpr and Vosk are not installed, since `./build.sh` puts them in `.cache/deps` on the first build. Meson, which the Linux build uses for libdbus, is not needed on Windows.
 
 3. Open a new Git Bash from the Start menu, go to the `ufeel` folder, then build and try the library:
 
@@ -171,7 +188,7 @@ A package is one folder, which you can move or copy as a whole:
 - `models/`
 - the licenses and, in `.debug/`, the debug info
 
-`./build.sh all` writes it to `package/release/linux` or `package/release/windows`. The [releases](https://github.com/UFeel-dev/ufeel/releases) hold the same folders.
+`./build.sh all` writes it to `package/release/linux` or `package/release/windows`, after the platform it runs on. Building on both from the same clone gives both folders side by side. The [releases](https://github.com/UFeel-dev/ufeel/releases) hold the same folders.
 
 | Language | How |
 | --- | --- |
@@ -179,20 +196,34 @@ A package is one folder, which you can move or copy as a whole:
 | C++ | Follow the [C++ adapter](Adapters/cpp/UFeel/README.md) |
 | C, or any language that calls C | Include `ufeel.h`, link the library, and give `ufeel_create()` the `models/` folder and a speech model from `models/SpeechToText/` |
 
-`./build.sh all --adapter csharp` or `--adapter cpp` also writes the adapter to `package/release/adapters/`.
+`./build.sh all --adapter csharp` or `--adapter cpp` also writes the adapter to `package/release/adapters/`. In a release, it is in `ufeel-v<VERSION>-adapter-csharp-x86_64.zip` or `ufeel-v<VERSION>-adapter-cpp-x86_64.zip`, with the packages of both platforms.
 
 ## Build and test
 
+Linux and Windows:
+
 ```bash
-./build.sh all            # build and package
-./build.sh test           # every test that needs no device
-./build.sh test-csharp    # tests of the C# adapter, on the package
-./build.sh test-harness   # try every feature live, --adapter cpp for the C++ version
-./build.sh coverage       # coverage of the native tests
-./build.sh lint           # static analysis and formatting
+./build.sh all                         # Configure, build, and package (Release)
+./build.sh test                        # Every test that needs no device
+./build.sh test-unit                   # C++ unit tests
+./build.sh test-integration            # C++ integration tests
+./build.sh test-e2e                    # C++ end-to-end tests, with a real camera and microphone
+./build.sh test-csharp                 # C# adapter tests, on the package
+./build.sh test-feature-matrix         # Every feature configuration
+./build.sh test-harness                # Try every feature live, C# version
+./build.sh test-harness --adapter cpp  # Same, C++ version
+./build.sh test-harness --video a.avi  # Play a video instead of the camera
+./build.sh coverage                    # Coverage of the native tests
+./build.sh lint                        # Static analysis and formatting, --fix applies the fixes
 ```
 
-`./build.sh --help` lists every command, and [Testing](docs/testing.md) explains the test levels.
+Linux only:
+
+```bash
+./build.sh test-sanitizers             # Tests with AddressSanitizer and UBSan
+```
+
+The complete list is in `./build.sh --help`, and the test levels are described in [Testing](docs/testing.md).
 
 ### Selecting features
 
@@ -222,18 +253,52 @@ The package then holds only the models and libraries of the features left. The C
 
 On Linux, gdb loads `.debug/libufeel_wrapper.so.debug` by itself. On Windows, copy `.debug/ufeel_wrapper.pdb` next to the DLL, or add `.debug` to the symbol path of the debugger. `-DUFEEL_SPLIT_DEBUG_INFO=OFF` builds none.
 
-## Go further
+## Project structure
 
-- [Architecture](docs/architecture.md) shows the layers, and how to add a feature or an adapter.
-- [Testing](docs/testing.md) lists the test levels and rules.
-- [Docker](docker/linux/README.md) covers the options of the container.
-- [Tools](Tools/TOOLS.md) simulate a sensor and measure eye tracking and speech.
-- [Contributing](CONTRIBUTING.md) explains how to send a change, and the [roadmap](ROADMAP.md) lists what needs help.
-- [Governance](GOVERNANCE.md) says who decides, and [Contributors](CONTRIBUTORS.md) who helped.
-- [Versioning](VERSIONING.md) and the [changelog](CHANGELOG.md) cover the releases.
-- [Security](SECURITY.md) tells how to report a problem privately.
-- The [code of conduct](CODE_OF_CONDUCT.md) applies to everyone.
+```text
+.
+|-- build.sh
+|-- setup-windows.ps1 # Installs the Windows build tools
+|-- Library/          # Native sources
+|-- Wrapper/          # C API
+|-- Adapters/         # Language adapters (C#, C++)
+|-- models/           # Models of every feature
+|-- tests/            # Tests and test harnesses
+|-- docs/             # Feature documentation
+|-- Tools/            # Development tools
+|-- docker/           # Docker environment
+|-- cmake/            # Build and packaging scripts
+`-- 3rdparty/         # Submodules, header-only libraries and licenses of downloaded binaries
+```
+
+`build/`, `package/` and `.cache/` are created by the build.
+
+## Documentation
+
+| Document | Description |
+| --- | --- |
+| [Architecture](docs/architecture.md) | Layers, feature flags, adapters, packaging |
+| [Emotions](docs/emotions.md) | Pipeline, valence and arousal, calibration, model files |
+| [Eye tracking](docs/eye-tracking.md) | Pipeline, calibration, drift correction, accuracy |
+| [Hand tracking](docs/hand-tracking.md) | Pipeline, gestures, pointer |
+| [Body tracking](docs/body-tracking.md) | Pipeline, arm angles, position |
+| [Face recognition](docs/face-recognition.md) | Remembered players and their calibrations |
+| [Speech to text](docs/speech-to-text.md) | Languages, vocabulary, utterances |
+| [Heart rate](docs/heart-rate.md) | Bluetooth strap or watch, smartwatch app, sensor |
+| [C# adapter](Adapters/csharp/UFeel.Core/README.md), [C++ adapter](Adapters/cpp/UFeel/README.md) | Install and use |
+| [Testing](docs/testing.md) | Test levels, layout and rules |
+| [Tools](Tools/TOOLS.md) | Development tools |
+| [Docker](docker/linux/README.md) | Docker setup and options |
+| [Contributing](CONTRIBUTING.md) | Contribution guidelines |
+| [Roadmap](ROADMAP.md) | Planned work and what is open to contributions |
+| [Governance](GOVERNANCE.md) | Maintainers, decision rules, releases, long-term maintenance |
+| [Contributors](CONTRIBUTORS.md) | Team and external contributors |
+| [Code of conduct](CODE_OF_CONDUCT.md) | Expected behavior |
+| [Versioning](VERSIONING.md) | Version numbers and publishing a release |
+| [Changelog](CHANGELOG.md) | Changes per version |
+| [Security](SECURITY.md) | Vulnerability reporting |
+| [Disclaimer](DISCLAIMER.md) | Limitations and prohibited use |
 
 ## License
 
-UFeel is under the [Apache 2.0 license](LICENSE). The emotion model is for non-commercial use only, under [its own license](models/Emotions/LICENSE.emotion_model). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the libraries it uses.
+UFeel is under the [Apache 2.0 license](LICENSE). The emotion model is for non-commercial use only, under [its own license](models/Emotions/LICENSE.emotion_model). The licenses of the libraries it uses are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

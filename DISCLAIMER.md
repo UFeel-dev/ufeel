@@ -11,10 +11,16 @@ UFeel estimates emotions, gaze, gestures, speech, identity and stress from a cam
 - **Speech** depends on the microphone, background noise and accent.
 - **Heart rate** depends on the sensor, its contact with the skin and movement.
 
+UFeel does not guarantee correct detection, real-time performance, the same results on every device, or results free of bias.
+
+## Meant for
+
+Games, research, prototypes, experimental interaction, and other software where a wrong reading does no harm.
+
 ## Do not use it for
 
 - medical or psychological diagnosis, treatment or monitoring
-- vehicles, emergency response, or anything where an error could hurt someone
+- vehicles, emergency response, or anything where an error could hurt someone, cost a lot of money or have legal consequences
 - weapons or military systems
 - decisions about a person, such as hiring, grading, policing or credit
 

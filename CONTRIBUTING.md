@@ -20,7 +20,7 @@ You can propose changes to everything, but these areas need an issue first, and 
 - Follow the structure and style of the code around it.
 - Keep the public APIs compatible, and update the documentation when they grow.
 - Avoid new dependencies, and code that works on one platform only.
-- Add a test for every bug you fix and every feature you add. [Testing](docs/testing.md) tells where it goes.
+- Add a test for every bug you fix and every feature you add. Where it goes is in [Testing](docs/testing.md#rules).
 - A new top-level folder must be added to the `sparse-checkout` list of `lint.yml`.
 
 Run `pre-commit install` once. It formats the C++ files you commit with clang-format 22, and the C# ones.
@@ -42,10 +42,15 @@ CI refuses any lint warning or unformatted file. [`Tools/test-ci-with-act.sh`](T
 3. Update `Unreleased` in the [changelog](CHANGELOG.md) when users will notice the change.
 4. Open a pull request that says what changed, why, and what its limits are.
 
+Commits such as these are sent back:
+
+- `value`, which explains nothing
+- `feat: add bpm music + link the sensor server + update the python server`, which holds several changes
+
 ## Response times
 
-We aim to answer new issues and pull requests within 7 days, and to review a pull request that passes CI within 14 days. If we refuse one, we give the reason in writing. [Governance](GOVERNANCE.md) explains how decisions are made.
+We aim to answer new issues and pull requests within 7 days, and to review a pull request that passes CI within 14 days. If we refuse one, we give the reason in writing. The decision rules are in [Governance](GOVERNANCE.md).
 
 ## License
 
-Your contribution is licensed under [Apache 2.0](LICENSE), patent grant included, like the rest of the project. There is no agreement to sign. Only send code you have the right to share, and keep the existing copyright notices.
+Your contribution is licensed under [Apache 2.0](LICENSE), patent grant included, like the rest of the project. There is no agreement to sign. Only send code you have the right to share, without patent claims you cannot license, and keep the existing copyright notices. Code from proprietary generators is refused when its license forbids redistribution.
