@@ -36,7 +36,7 @@ This file lists the third-party components distributed with or linked by the lib
 | FP16 (in XNNPACK) | fetched by TFLite 2.15.0 | MIT | `licenses/FP16/LICENSE` |
 | NEON_2_SSE (in TFLite) | fetched by TFLite 2.15.0 | BSD-style (Intel) | `licenses/neon2sse/LICENSE` |
 | PortAudio | 19.8 dev, unreleased (master `e813847`) | MIT-style | `licenses/portaudio/LICENSE.txt` |
-| libdbus (built by `build-deps.sh`, static, Linux only) | 1.16.2 | AFL-2.1 OR GPL-2.0-or-later (AFL-2.1 used), plus TCL and the pycrypto notice for two files | `licenses/dbus/` |
+| libdbus (built by `build-deps.sh`, static, Linux only) | 1.16.6 | AFL-2.1 OR GPL-2.0-or-later (AFL-2.1 used), plus TCL and the pycrypto notice for two files | `licenses/dbus/` |
 
 ## Models
 
@@ -45,7 +45,7 @@ This file lists the third-party components distributed with or linked by the lib
 | vosk-model-small-de-0.15 | `models/SpeechToText/vosk-model-small-de-0.15/` | Apache-2.0 |
 | vosk-model-small-fr-0.22 | `models/SpeechToText/vosk-model-small-fr-0.22/` | Apache-2.0 |
 | vosk-model-small-en-us-0.15 | `models/SpeechToText/vosk-model-small-en-us-0.15/` | Apache-2.0 |
-| YuNet face detection (`face_detection_yunet_2023mar.onnx`) | `models/Emotions/` | Apache-2.0 |
+| YuNet face detection (`face_detection_yunet_2023mar.onnx`) | `models/Emotions/` | MIT (`models/Emotions/LICENSE.yunet`) |
 | MediaPipe face/iris models (`face_detection_short.tflite`, `face_landmark.tflite`, `iris_landmark.tflite`) | `models/EyeTracking/` | Apache-2.0 |
 | MediaPipe hand and gesture models (`palm_detection_full.tflite`, `hand_landmark_full.tflite`, `gesture_embedder.tflite`, `canned_gesture_classifier.tflite`) | `models/HandTracking/` | Apache-2.0 |
 | MediaPipe pose models (`pose_detector.tflite`, `pose_landmarks_full.tflite`) | `models/BodyTracking/` | Apache-2.0 |
