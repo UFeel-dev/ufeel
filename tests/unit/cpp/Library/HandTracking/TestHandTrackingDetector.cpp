@@ -380,3 +380,22 @@ TEST_F(
     EXPECT_TRUE(detector_.setPointerArea({.x = 0.0F, .y = 0.0F, .width = 1.0F, .height = 1.0F}));
     EXPECT_FLOAT_EQ(detector_.pointerArea().width, 1.0F);
 }
+
+TEST_F(
+    HandTrackingDetectorTest, StartsOverAfterAPause
+)
+{
+    scene_.hands = {hand({160.0F, 400.0F}, 1.0F)};
+    for (int i = 0; i < 30; ++i)
+    {
+        ASSERT_EQ(process().hands.front().id, 1);
+    }
+
+    scene_.hands = {hand({500.0F, 300.0F}, 0.0F)};
+    auto const result = process(std::chrono::minutes(10));
+
+    ASSERT_EQ(result.hands.size(), 1U);
+    EXPECT_NE(result.hands.front().id, 1);
+    EXPECT_EQ(result.hands.front().handedness, Handedness::Left);
+    EXPECT_LT(result.hands.front().trackedSeconds, 1.0F);
+}

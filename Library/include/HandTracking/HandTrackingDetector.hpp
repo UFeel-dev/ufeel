@@ -108,6 +108,7 @@ private:
     HandPointerArea pointerArea_;
     std::optional<Clock::time_point> lastDetection_;
     std::optional<Clock::time_point> seenAt_;
+    std::optional<Clock::time_point> processedAt_;
 };
 
 #endif // HANDTRACKING_HANDTRACKINGDETECTOR_HPP

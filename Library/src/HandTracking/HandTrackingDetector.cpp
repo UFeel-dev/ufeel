@@ -32,6 +32,7 @@ constexpr float DUPLICATE_OVERLAP = 0.5F;
 constexpr auto DETECTION_INTERVAL = std::chrono::milliseconds(100);
 constexpr auto LOST_GRACE = std::chrono::milliseconds(400);
 constexpr auto SEARCH_TIME = std::chrono::seconds(3);
+constexpr auto PAUSE = std::chrono::seconds(1);
 constexpr float REACH_PER_SECOND = 12.0F;
 constexpr float MINIMUM_HANDEDNESS_WEIGHT = 0.1F;
 
@@ -136,6 +137,13 @@ auto HandTrackingDetector::process(
     {
         return {.status = HandTrackingStatus::FrameUnavailable};
     }
+
+    if (processedAt_ && now - *processedAt_ > PAUSE)
+    {
+        hands_.clear();
+        lost_.clear();
+    }
+    processedAt_ = now;
 
     trackHands(frame, now);
     bool const isSearching =
