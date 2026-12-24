@@ -19,6 +19,7 @@ namespace
 {
 
 constexpr double kFallbackFramesPerSecond = 30.0;
+constexpr double kMinimumFramesPerSecond = 1.0;
 constexpr std::chrono::seconds kMaximumDelay{1};
 
 auto open(
@@ -67,7 +68,8 @@ VideoFileReader::VideoFileReader(
         static_cast<int>(capture_.get(cv::CAP_PROP_BACKEND)) == cv::CAP_IMAGES;
     double framesPerSecond = capture_.get(cv::CAP_PROP_FPS);
     // ! opencv reports 1 frame per second for every image sequence
-    if (isImageSequence || !std::isfinite(framesPerSecond) || framesPerSecond <= 0.0)
+    if (isImageSequence || !std::isfinite(framesPerSecond) ||
+        framesPerSecond < kMinimumFramesPerSecond)
     {
         framesPerSecond = kFallbackFramesPerSecond;
     }
