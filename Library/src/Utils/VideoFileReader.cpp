@@ -9,8 +9,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <thread>
 
 namespace
@@ -23,8 +25,11 @@ auto open(
     cv::VideoCapture& capture, const std::string& utf8Path
 ) -> bool
 {
-    const std::string path = narrowPath(pathFromUtf8(utf8Path));
-    if (utf8Path.contains('%') || cv::haveImageReader(path))
+    const auto file = pathFromUtf8(utf8Path);
+    const std::string path = narrowPath(file);
+    std::error_code error;
+    const bool isPattern = utf8Path.contains('%') && !std::filesystem::is_regular_file(file, error);
+    if (isPattern || cv::haveImageReader(path))
     {
         return capture.open(path, cv::CAP_IMAGES);
     }

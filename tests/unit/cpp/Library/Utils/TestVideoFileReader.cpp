@@ -3,6 +3,7 @@
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
 #include "opencv2/imgcodecs.hpp"
+#include "opencv2/videoio.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -92,4 +93,23 @@ TEST(
 
     EXPECT_TRUE(reader.grab());
     EXPECT_EQ(readPixel(reader), 255);
+}
+
+TEST(
+    VideoFileReaderTest, OpensAVideoWhosePathHoldsAPercentSign
+)
+{
+    const auto directory = std::filesystem::path(writeSequence()).parent_path() / "50%";
+    std::filesystem::create_directories(directory);
+    const auto path = (directory / "clip.avi").string();
+    cv::VideoWriter writer(
+        path, cv::CAP_OPENCV_MJPEG, cv::VideoWriter::fourcc('M', 'J', 'P', 'G'), 30.0, {16, 16}
+    );
+    ASSERT_TRUE(writer.isOpened());
+    writer.write(cv::Mat(16, 16, CV_8UC3, cv::Scalar::all(255)));
+    writer.release();
+
+    VideoFileReader reader(path, false);
+
+    EXPECT_GT(readPixel(reader), 200);
 }
