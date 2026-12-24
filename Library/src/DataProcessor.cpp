@@ -925,6 +925,7 @@ auto DataProcessor::updateSpeechToText() -> DataProcessorStatus
         return DataProcessorStatus::UnsupportedFeature;
     }
 
+    speechToTextDetector_->recoverCapture();
     const auto text = speechToTextDetector_->process();
     SpeechToTextStatus status = SpeechToTextStatus::Valid;
     if (!speechToTextEnabled_)

@@ -47,6 +47,7 @@ void SpeechToTextDetector::toggle(
     bool state
 )
 {
+    enabled_ = state;
     if (state)
     {
         start();
@@ -63,7 +64,23 @@ auto SpeechToTextDetector::microphones() -> std::vector<Microphone>
 
 auto SpeechToTextDetector::microphonesChanged() -> bool
 {
-    return audioSource_->microphonesChanged();
+    recoverCapture();
+    return std::exchange(microphonesChanged_, false);
+}
+
+void SpeechToTextDetector::recoverCapture()
+{
+    if (!audioSource_->microphonesChanged())
+    {
+        return;
+    }
+
+    microphonesChanged_ = true;
+    if (enabled_ && (!running_ || !audioSource_->isCapturing()))
+    {
+        stop();
+        start();
+    }
 }
 
 auto SpeechToTextDetector::selectMicrophone(

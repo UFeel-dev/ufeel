@@ -43,6 +43,7 @@ public:
     [[nodiscard]] auto microphones() -> std::vector<Microphone>;
     auto selectMicrophone(const std::string& id) -> bool;
     [[nodiscard]] auto microphonesChanged() -> bool;
+    void recoverCapture();
 
     /** False, keeping the previous vocabulary, when no phrase can be recognized. */
     [[nodiscard]] auto setVocabulary(const std::vector<std::string>& phrases) -> bool;
@@ -67,6 +68,8 @@ private:
 
     std::thread worker_;
     std::atomic<bool> running_{false};
+    bool enabled_ = false;
+    bool microphonesChanged_ = false;
 
     mutable std::mutex textMutex_;
     std::string currentText_;
@@ -92,16 +95,11 @@ private:
         Function function
     ) -> decltype(function())
     {
-        const bool restart = running_;
-
-        if (restart)
-        {
-            stop();
-        }
+        stop();
 
         auto result = function();
 
-        if (restart)
+        if (enabled_)
         {
             start();
         }

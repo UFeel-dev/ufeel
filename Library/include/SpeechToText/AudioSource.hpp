@@ -32,6 +32,11 @@ public:
 
     virtual auto read(std::vector<int16_t>& buffer) -> bool = 0;
 
+    [[nodiscard]] virtual auto isCapturing() const -> bool
+    {
+        return true;
+    }
+
     /** Mono samples per second delivered by read(), valid after a successful start(). */
     [[nodiscard]] virtual auto sampleRate() const -> double
     {

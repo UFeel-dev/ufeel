@@ -51,6 +51,7 @@ public:
 
     auto read(std::vector<int16_t>& buffer) -> bool override;
 
+    [[nodiscard]] auto isCapturing() const -> bool override;
     [[nodiscard]] auto sampleRate() const -> double override;
 
     /** Rescans the devices only while no stream is open. */

@@ -367,6 +367,11 @@ auto AudioCapture::selectMicrophone(
     return true;
 }
 
+auto AudioCapture::isCapturing() const -> bool
+{
+    return stream_ != nullptr && Pa_IsStreamActive(stream_) == 1;
+}
+
 auto AudioCapture::sampleRate() const -> double
 {
     return format_.sampleRate;
