@@ -59,6 +59,46 @@ public class UFeelSessionTests
     }
 
     [Fact]
+    public void AnObserverThatNeedsNoFramesLeavesTheCameraAlone()
+    {
+        CountingObserver observer = new();
+        using UFeelSession session = new(TestEnvironment.FaceVideoProcessor(), frameObserver: observer);
+        session.Start();
+
+        Assert.True(TestEnvironment.Eventually(() => observer.Frames > 0));
+
+        observer.NeedsFrames = false;
+        Assert.True(TestEnvironment.Eventually(observer.IsQuiet));
+
+        session.Demand.Pin(DetectionType.Emotions);
+        int frames = observer.Frames;
+        Assert.True(TestEnvironment.Eventually(() => observer.Frames > frames));
+    }
+
+    private sealed class CountingObserver : IFrameObserver
+    {
+        private volatile bool needsFrames = true;
+        private int frames;
+
+        public bool NeedsFrames
+        {
+            get => needsFrames;
+            set => needsFrames = value;
+        }
+
+        public int Frames => Volatile.Read(ref frames);
+
+        public bool IsQuiet()
+        {
+            int before = Frames;
+            Thread.Sleep(300);
+            return Frames == before;
+        }
+
+        public void OnFrameCaptured(UFeelProcessor processor) => Interlocked.Increment(ref frames);
+    }
+
+    [Fact]
     public void MissingCameraIsReportedWhileItIsReopened()
     {
         UFeelPackageLayout layout = TestEnvironment.Layout;

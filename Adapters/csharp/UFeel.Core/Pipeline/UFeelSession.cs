@@ -400,7 +400,7 @@ namespace UFeel
                 lastActive = active;
             }
 
-            bool needsFrames = active.Includes(DetectionTypes.Image) || frameObserver != null;
+            bool needsFrames = active.Includes(DetectionTypes.Image) || frameObserver is { NeedsFrames: true };
             if (!needsFrames)
                 capture.Reset();
 
