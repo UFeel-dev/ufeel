@@ -190,6 +190,7 @@ private:
     void recordEstimate(cv::Point2f estimate, Clock::time_point now);
     void resetTracking();
     void resetEstimates();
+    void forgetFrame();
 
     bool processEnable_ = true;
     bool calibrationActive_ = false;

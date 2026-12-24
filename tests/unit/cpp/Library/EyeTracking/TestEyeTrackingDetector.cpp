@@ -634,3 +634,41 @@ TEST(
     static_cast<void>(detector.process(makeTestFrame(2), start + std::chrono::seconds(1)));
     EXPECT_EQ(detector.calibrationProgress().samplesForCurrentTarget, 1U);
 }
+
+TEST(
+    EyeTrackingDetectorTest, ReadsTheSameFrameAgainAfterACalibrationChange
+)
+{
+    Simulation simulation;
+    ASSERT_TRUE(simulation.calibrate());
+    ASSERT_EQ(simulation.step(30).status, EyeTrackingStatus::Valid);
+    auto const sameFrame = [&simulation] -> EyeTrackingStatus {
+        return simulation.detector->process(makeTestFrame(simulation.frame), simulation.now).status;
+    };
+    ASSERT_EQ(sameFrame(), EyeTrackingStatus::Valid);
+
+    simulation.detector->beginCalibration();
+    EXPECT_EQ(sameFrame(), EyeTrackingStatus::Calibrating);
+
+    simulation.detector->cancelCalibration();
+    ASSERT_EQ(simulation.step(30).status, EyeTrackingStatus::Valid);
+    simulation.detector->clearCalibration();
+    EXPECT_EQ(sameFrame(), EyeTrackingStatus::NotCalibrated);
+}
+
+TEST(
+    EyeTrackingDetectorTest, AppliesADriftCorrectionToTheSameFrame
+)
+{
+    Simulation simulation;
+    ASSERT_TRUE(simulation.calibrate());
+    simulation.look({0.5, 0.5});
+    auto const before = simulation.step(60);
+    ASSERT_EQ(before.status, EyeTrackingStatus::Valid);
+
+    ASSERT_TRUE(simulation.detector->correctDrift(0.6F, 0.5F, simulation.now));
+    auto const after =
+        simulation.detector->process(makeTestFrame(simulation.frame), simulation.now);
+
+    EXPECT_NE(after.x, before.x);
+}

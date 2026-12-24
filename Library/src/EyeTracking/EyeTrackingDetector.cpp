@@ -300,6 +300,7 @@ void EyeTrackingDetector::setHeadWeight(
     if (std::isfinite(weight))
     {
         gazeDirection_.setHeadWeight(weight);
+        forgetFrame();
     }
 }
 
@@ -560,6 +561,7 @@ void EyeTrackingDetector::resetTracking()
 
 void EyeTrackingDetector::resetEstimates()
 {
+    forgetFrame();
     gazeFilter_.reset();
     heldResult_.reset();
     recentEstimates_.clear();
@@ -715,6 +717,7 @@ auto EyeTrackingDetector::correctDrift(
     };
     driftCorrection_.addSample({median(horizontal), median(vertical)}, {x, y}, now);
     gazeFilter_.reset();
+    forgetFrame();
     return true;
 }
 
@@ -722,6 +725,12 @@ void EyeTrackingDetector::resetDriftCorrection()
 {
     driftCorrection_.reset();
     gazeFilter_.reset();
+    forgetFrame();
+}
+
+void EyeTrackingDetector::forgetFrame()
+{
+    frameChecker_.setFrame(cv::Mat());
 }
 
 auto EyeTrackingDetector::observe(
