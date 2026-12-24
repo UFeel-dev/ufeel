@@ -4,7 +4,7 @@
 
 ## Simulate a heart-rate sensor
 
-- `simulate_heartbeat_server.py`: Stands in for a heart-rate sensor. It answers every `GET` on `localhost:8000` with a random `{"bpm": N}`, around 75 and always between 40 and 180.
+- `simulate_heartbeat_server.py`: a fake heart-rate sensor. It answers every `GET` on `localhost:8000` with a random `{"bpm": N}`, around 75 and always between 40 and 180.
 
   ```bash
   python3 Tools/simulate_heartbeat_server.py

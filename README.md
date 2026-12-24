@@ -11,7 +11,7 @@
 ![C#](https://img.shields.io/badge/c%23-%23239120.svg?style=for-the-badge&logo=csharp&logoColor=white)
 ![Espressif](https://img.shields.io/badge/espressif-E7352C.svg?style=for-the-badge&logo=espressif&logoColor=white)
 
-UFeel lets a game read its player. From a webcam, a microphone and a heart-rate sensor, this native library gives:
+UFeel is a native library for games. From a webcam, a microphone and a heart-rate sensor, it gives:
 
 | Reading | What you get |
 | --- | --- |
@@ -50,7 +50,7 @@ In a clone made without `--recurse-submodules`, fetch the submodules:
 git submodule update --init --recursive
 ```
 
-`./build.sh` builds the native dependencies itself, once, into `.cache/deps`. They are cpr and PortAudio from the submodules, OpenCV and TensorFlow Lite from their release archives and, on Linux, libdbus. It downloads the official Vosk binaries. Every dependency is pinned to an exact version and checked against its SHA-256. The first build needs network access and takes a few minutes on a recent 8-core machine, 15 to 25 minutes on 4 cores.
+`./build.sh` builds the native dependencies itself, once, into `.cache/deps`. They are cpr and PortAudio from the submodules, OpenCV and TensorFlow Lite from their release archives and, on Linux, libdbus. It downloads the official Vosk binaries. Every archive it downloads is pinned to an exact version and checked against its SHA-256. The first build needs network access and takes a few minutes on a recent 8-core machine, 15 to 25 minutes on 4 cores.
 
 ### Linux with Docker
 
@@ -92,7 +92,7 @@ Needs about 8 GB of free disk.
    ./build.sh test-harness
    ```
 
-The container runs as root, so clean `build/`, `package/` and `.cache/` with `./build.sh clean` from inside it. Display, audio and GPU options are in the [Docker documentation](docker/linux/README.md).
+The container runs as root, so remove `build/` and `package/` with `./build.sh clean`, and `.cache/` with `rm -rf .cache`, from inside it. Display, audio and GPU options are in the [Docker documentation](docker/linux/README.md).
 
 Outside the container, `./build.sh test-harness` and `./build.sh test-csharp` use the package built in Docker as is, without rebuilding it. The host then needs the .NET SDK 10.0, plus CMake, Ninja and Clang 22 for `--adapter cpp`, and the libraries to [run the package](#requirements). Rebuild the package in the container after changing the sources.
 

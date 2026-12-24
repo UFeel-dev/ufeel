@@ -15,31 +15,41 @@
 - **Face recognition**: remembers the people who ask for it and recognizes them later, so each one keeps their own calibrations (see [Face recognition](docs/face-recognition.md)).
 - **Emotions**: the valence and arousal of the face, from -1 to 1 (see [Emotions](docs/emotions.md#valence-and-arousal)).
 - **Eye tracking**: `ufeel_clear_eye_tracking_calibration()` returns to the uncalibrated gaze.
+- **Heart rate**: `UFEEL_HEARTRATE_STATUS_WRONG_PAIRING_CODE` when a watch sends another pairing code.
 - **Adapters**: a light performance mode leaves more of the processor to the game.
+- **C# adapter**: a frame observer can let the camera rest with `NeedsFrames`.
 - **Documentation**: a guide to [speech to text](docs/speech-to-text.md).
 
 ### Changed
 
 - **Eye tracking**: faster, and it follows every camera frame, so quick blinks are seen.
-- **Eye tracking**: the calibration succeeds more often, and the calibrated gaze is steadier and more accurate.
+- **Eye tracking**: the calibration succeeds more often, and the calibrated gaze is steadier and more accurate, also near the edges of the screen.
 - **Eye tracking**: after a calibration, `gazeX`/`gazeY` and the direction flags follow the position on the screen, so 1 is its edge.
 - **Emotions**: the emotion model is now for non-commercial use only, because of its training data (see [its license](models/Emotions/LICENSE.emotion_model)). It was listed as MIT.
 - **Emotions**: leave more of the processor to the game. OpenCV now uses at most 3 threads in the whole process.
 - **Camera and video**: pictures are decoded only when a feature or the host uses them.
+- **Heart rate**: the sources open when the heart rate is read for the first time.
+- **Heart rate**: a reading of the watch app is kept for 12 seconds, and another watch can take over after the same time.
 
 ### Fixed
 
 - **Speech**: starts when a microphone is plugged in after speech was enabled, and works again after the microphone was lost or the sound server restarted.
+- **Speech**: works when the host application uses a decimal comma.
 - **Speech**: finds words of the vocabulary written with an accented capital, such as `Épée`.
 - **Eye tracking**: without a calibration, a look held to the side drifts back to the center later.
 - **Eye tracking**: a drift correction or a new head weight applies at once, even on a still picture.
 - **Calibrations**: profiles load whatever number format the host application uses.
 - **Heart rate**: a sensor value outside 20 to 250 bpm counts as no data.
 - **Heart rate**: a Bluetooth sensor connects again after the system bus of the computer restarted.
+- **Heart rate**: a message from another program on the system bus can no longer crash the game or send a false reading.
+- **Heart rate**: the watch app works once UDP port 9999 is free, without restarting the game.
+- **Heart rate**: the dedicated sensor is read without the proxy of the computer, and its redirects are ignored.
 - **Camera and video**: image sequences play at normal speed.
 - **Camera and video**: a video whose path contains `%` opens.
+- **Camera and video**: a video with an impossible frame rate plays at the usual speed.
 - **Models**: an incomplete eye, hand or body tracking model file is refused with a message instead of crashing the game.
 - **C API**: the emotion, eye tracking, speech and heart rate results tell when their feature is left out of the build, instead of being turned off or waiting for data.
+- **Adapters**: reading speech or heart rate in a build without them gives a status instead of an exception.
 - **C# adapter**: removing a rule with an unset `RuleKey` no longer removes the first rule.
 - **C# adapter**: a rule that evaluates its own rule set throws an exception instead of crashing the game.
 - **C# adapter**: `SubmitFrame` on a disposed session is ignored instead of throwing.
@@ -49,6 +59,8 @@
 
 ### Internal
 
+- **Dependencies**: libdbus 1.16.6 and the official nlohmann/json 3.12.0 headers.
+- **License**: YuNet is listed as MIT.
 - **Docker**: the Linux image has NASM, so the package decodes camera pictures faster.
 - **Tools**: `ufeel_gaze_recorder` and `ufeel_gaze_eval` measure the eye tracking on recorded players (see [Tools](Tools/TOOLS.md#gaze-evaluation)).
 - **CI**: the C# adapter tests run without audio or a system bus, and report their coverage.
