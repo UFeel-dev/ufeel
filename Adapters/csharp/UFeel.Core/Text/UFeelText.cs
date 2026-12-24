@@ -288,7 +288,7 @@ namespace UFeel
 
             lines.Add(string.Format(
                 CultureInfo.InvariantCulture,
-                "Horizontal span: {0:F3}; vertical span: {1:F3}",
+                "Horizontal span: {0:F3}, vertical span: {1:F3}",
                 diagnostics.HorizontalSpan,
                 diagnostics.VerticalSpan));
 

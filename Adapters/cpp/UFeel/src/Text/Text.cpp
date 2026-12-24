@@ -519,7 +519,7 @@ auto eyeTrackingCalibrationFailure(
 
     lines.push_back(
         "Horizontal span: " + fixed(diagnostics.horizontalSpan, 3) +
-        "; vertical span: " + fixed(diagnostics.verticalSpan, 3)
+        ", vertical span: " + fixed(diagnostics.verticalSpan, 3)
     );
 
     if (diagnostics.crossValidationTargetsEvaluated > 0)

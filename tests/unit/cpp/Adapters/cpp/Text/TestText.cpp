@@ -318,7 +318,7 @@ TEST(
         "Targets with enough raw samples: 7\n"
         "Targets with enough retained samples: 6\n"
         "Retained samples per target: 3-12\n"
-        "Horizontal span: 0.500; vertical span: 0.250\n"
+        "Horizontal span: 0.500, vertical span: 0.250\n"
         "The mean-error threshold was exceeded."
     );
     EXPECT_EQ(
