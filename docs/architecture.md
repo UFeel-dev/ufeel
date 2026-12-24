@@ -60,7 +60,7 @@ Each domain (emotions, eye tracking, hand tracking, body tracking, face recognit
 ## Adding an adapter
 
 1. Create `Adapters/<name>/` with the sources and a `CMakeLists.txt` that installs them to `adapters/<name>` in the `adapters` component, with `EXCLUDE_FROM_ALL`, and builds them, so a broken adapter fails the build. Install what is built for a platform to `adapters/<name>/<platform>`. `build.sh` installs that component next to the platform packages and links the package of the platform into `adapters/<name>/<platform>`.
-2. It is packaged only on request: `./build.sh all --adapter <name>` (`-DUFEEL_ADAPTERS=<name>;...`). Unknown names fail at configure time.
+2. It is packaged only on request, with `./build.sh all --adapter <name>` (`-DUFEEL_ADAPTERS=<name>;...`). Unknown names fail at configure time.
 3. Add an interactive harness in `tests/test-harnesses/<name>`, run by `./build.sh test-harness --adapter <name>`.
 
 ## Output

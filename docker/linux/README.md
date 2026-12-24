@@ -13,7 +13,7 @@ docker build --pull -t ufeeldocker:linux docker/linux
 > [!NOTE]
 > If pulling the `ubuntu` base image fails, your DNS may be the cause. Try another DNS server, such as Cloudflare's `1.1.1.1`.
 
-The default target (`dev`) contains everything: build toolchain, .NET SDK, Xvfb/X11/Wayland libraries and X11/OpenGL headers for the test harnesses, coverage tools, clangd, lldb and include-what-you-use. The `ci` target only builds and lints the native library, with [ccache](https://ccache.dev) and [ctcache](https://github.com/matus-chochlik/ctcache):
+The default target (`dev`) contains the build toolchain, .NET SDK, Xvfb/X11/Wayland libraries and X11/OpenGL headers for the test harnesses, coverage tools, clangd, lldb and include-what-you-use. The `ci` target only builds and lints the native library, with [ccache](https://ccache.dev) and [ctcache](https://github.com/matus-chochlik/ctcache):
 
 ```bash
 docker build --target ci -t ufeeldocker:linux-ci docker/linux
