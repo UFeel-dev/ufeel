@@ -45,6 +45,7 @@ jobs:
             Wrapper
             cmake
             docker
+            Tools/gaze-eval
             Tools/speech-eval
             models/EyeTracking
             tests

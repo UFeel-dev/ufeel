@@ -28,6 +28,39 @@
 #include <vector>
 
 TEST(
+    SessionTest, PublishesTrackedHands
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    ufeel::Session session(std::move(processor));
+    session.demand().pin(ufeel::DetectionType::HandTracking);
+
+    session.start();
+
+    ASSERT_TRUE(eventually([&session] -> bool {
+        return session.latest()->handTracking.isValid();
+    }));
+    EXPECT_EQ(session.latest()->handTracking.hands.front().id, 1);
+    EXPECT_NE(session.latest()->handTrackingTiming.capturedAt, ufeel::Clock::time_point{});
+}
+
+TEST(
+    SessionTest, PublishesTheTrackedBody
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    ufeel::Session session(std::move(processor));
+    session.demand().pin(ufeel::DetectionType::BodyTracking);
+
+    session.start();
+
+    ASSERT_TRUE(eventually([&session] -> bool {
+        return session.latest()->bodyTracking.isValid();
+    }));
+    EXPECT_NE(session.latest()->bodyTrackingTiming.capturedAt, ufeel::Clock::time_point{});
+}
+
+TEST(
     SessionTest, PublishesPinnedFeatureResults
 )
 {
@@ -149,6 +182,10 @@ TEST(
 
     ASSERT_TRUE(eventually([&session] -> bool { return session.latest()->emotions.isValid(); }));
     EXPECT_EQ(session.latest()->heartRate.status, ufeel::HeartRateStatus::UnsupportedFeature);
+
+    session.setSpeechToTextEnabled(true).get();
+    session.setSpeechToTextEnabled(false).get();
+    EXPECT_EQ(session.latest()->speechToText.status, ufeel::SpeechToTextStatus::UnsupportedFeature);
 }
 
 TEST(

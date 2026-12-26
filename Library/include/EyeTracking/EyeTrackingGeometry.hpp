@@ -7,6 +7,26 @@
 #include <functional>
 #include <optional>
 
+class FaceView
+{
+public:
+
+    FaceView() = default;
+    FaceView(cv::Size frame, cv::Point2f lookAt);
+
+    [[nodiscard]] auto toView(cv::Point2f point) const -> cv::Point2d;
+    [[nodiscard]] auto toView(cv::Point3f point) const -> cv::Point3f;
+    [[nodiscard]] auto ray() const -> cv::Point2d;
+    [[nodiscard]] auto focalLength() const -> double;
+
+private:
+
+    cv::Point2d middle_;
+    cv::Point2d ray_;
+    cv::Matx33d rotation_ = cv::Matx33d::eye();
+    double focalLength_ = 1.0;
+};
+
 struct HeadPose
 {
     cv::Vec3d origin;
@@ -38,15 +58,13 @@ using FaceLandmarkLookup = std::function<cv::Point3f(int)>;
 
 [[nodiscard]] auto estimateHeadPose(const FaceLandmarkLookup& landmark) -> std::optional<HeadPose>;
 
-[[nodiscard]] auto measureEyeball(
-    const HeadPose& head,
-    cv::Point3f outerCorner,
-    cv::Point3f innerCorner,
-    cv::Point2f contourCorner1,
-    cv::Point2f contourCorner2
-) -> std::optional<Eyeball>;
+// ! do not use the iris model contour here, it follows the iris
+[[nodiscard]] auto
+measureEyeball(const HeadPose& head, cv::Point3f outerCorner, cv::Point3f innerCorner)
+    -> std::optional<Eyeball>;
 
-[[nodiscard]] auto estimateEyeGaze(const HeadPose& head, const Eyeball& eyeball, cv::Point2f iris)
+[[nodiscard]] auto
+estimateEyeGaze(const HeadPose& head, const Eyeball& eyeball, cv::Point2d iris, double focalLength)
     -> std::optional<EyeGaze>;
 
 [[nodiscard]] auto yawOf(const cv::Vec3d& direction) -> double;

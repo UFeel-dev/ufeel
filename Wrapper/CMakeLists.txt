@@ -5,6 +5,9 @@ add_library(ufeel_wrapper SHARED
     src/eye_tracking.cpp
     src/speech_to_text.cpp
     src/heart_rate.cpp
+    src/hand_tracking.cpp
+    src/body_tracking.cpp
+    src/face_recognition.cpp
 )
 
 target_compile_definitions(ufeel_wrapper
@@ -26,8 +29,8 @@ target_link_libraries(ufeel_wrapper
         ufeel_detection_library
 )
 
-if(UFEEL_ENABLE_EYE_TRACKING)
-    target_link_libraries(ufeel_wrapper PRIVATE ${EYE_TRACKING_LINK_LIBRARIES})
+if(TFLITE_LINK_LIBRARIES)
+    target_link_libraries(ufeel_wrapper PRIVATE ${TFLITE_LINK_LIBRARIES})
 endif()
 
 if(NOT UFEEL_ENABLE_SANITIZERS AND NOT WIN32)

@@ -169,6 +169,12 @@ public:
         return found != calls_.end() ? found->second : 0;
     }
 
+    [[nodiscard]] auto client() const -> std::string
+    {
+        const std::scoped_lock lock(mutex_);
+        return client_;
+    }
+
 private:
 
     struct Signal
@@ -296,6 +302,7 @@ private:
         const std::string path = dbus_message_get_path(call);
         const std::scoped_lock lock(mutex_);
         ++calls_[method];
+        client_ = dbus_message_get_sender(call);
         if (ignored_.contains(method))
         {
             return nullptr;
@@ -378,6 +385,7 @@ private:
     std::map<std::string, std::string> failures_;
     std::set<std::string> ignored_;
     std::map<std::string, int> calls_;
+    std::string client_;
     std::deque<Signal> signals_;
     std::jthread worker_;
 };

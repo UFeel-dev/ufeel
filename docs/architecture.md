@@ -6,12 +6,15 @@ UFeel is a native library with a C ABI, consumed from C++, C# and game engines.
 
 ```mermaid
 flowchart TD
-    Host["Host app (C++ / C# / Unity)"]
+    Host["Host app (C++ / C# / Unity / Godot)"]
     Adapters["Adapters/ - language adapters<br/>(C# UFeel.Core, C++ UFeel)"]
     Wrapper["Wrapper/ - ufeel_wrapper<br/>(shared library)"]
     Library["Library/ - ufeel_detection_library<br/>(static library)"]
     Emotions["ufeel_feature_emotions<br/>(OpenCV DNN)"]
     EyeTracking["ufeel_feature_eye_tracking<br/>(TFLite)"]
+    HandTracking["ufeel_feature_hand_tracking<br/>(TFLite)"]
+    BodyTracking["ufeel_feature_body_tracking<br/>(TFLite)"]
+    FaceRecognition["ufeel_feature_face_recognition<br/>(OpenCV)"]
     SpeechToText["ufeel_feature_speech_to_text<br/>(Vosk, PortAudio, PulseAudio)"]
     HeartRate["ufeel_feature_heart_rate<br/>(libcurl, libdbus or WinRT, UDP/HTTP/Bluetooth sources)"]
 
@@ -21,6 +24,9 @@ flowchart TD
     Wrapper -->|DataProcessor| Library
     Library --> Emotions
     Library --> EyeTracking
+    Library --> HandTracking
+    Library --> BodyTracking
+    Library --> FaceRecognition
     Library --> SpeechToText
     Library --> HeartRate
 ```
@@ -37,24 +43,24 @@ flowchart TD
 
 ## Feature flags
 
-Each domain (emotions, eye tracking, speech to text, heart rate) is toggled by a `UFEEL_ENABLE_*` CMake option, defined in [CMakeLists.txt](../CMakeLists.txt) and documented in the [README](../README.md#selecting-features). Rules:
+Each domain (emotions, eye tracking, hand tracking, body tracking, face recognition, speech to text, heart rate) is toggled by a `UFEEL_ENABLE_*` CMake option, defined in [CMakeLists.txt](../CMakeLists.txt) and documented in the [README](../README.md#selecting-features). Rules:
 
 - Guard domain code with `#if UFEEL_ENABLE_<DOMAIN>`.
 - Targets that include `DataProcessor.hpp` link `ufeel_detection_library` or `ufeel_feature_flags`.
 - The C ABI must keep every symbol and return `UFEEL_STATUS_UNSUPPORTED_FEATURE` for disabled domains.
 - The package only ships the models and runtime libraries of enabled domains.
 
-## Adding a feature
+## Add a feature
 
 1. Add the detector under `Library/include/<Domain>` and `Library/src/<Domain>`.
 2. Expose it through `DataProcessor`, then through `ufeel.h` and `Wrapper/src/`. If it reads a device, add the device to `DataProcessorDevices` with the real device as default, so tests can replace it.
 3. Add tests mirroring the source tree, see [Testing](testing.md).
 4. Document it in `docs/` and link it from the README table.
 
-## Adding an adapter
+## Add an adapter
 
 1. Create `Adapters/<name>/` with the sources and a `CMakeLists.txt` that installs them to `adapters/<name>` in the `adapters` component, with `EXCLUDE_FROM_ALL`, and builds them, so a broken adapter fails the build. Install what is built for a platform to `adapters/<name>/<platform>`. `build.sh` installs that component next to the platform packages and links the package of the platform into `adapters/<name>/<platform>`.
-2. It is packaged only on request: `./build.sh all --adapter <name>` (`-DUFEEL_ADAPTERS=<name>;...`). Unknown names fail at configure time.
+2. It is packaged only on request, with `./build.sh all --adapter <name>` (`-DUFEEL_ADAPTERS=<name>;...`). Unknown names fail at configure time.
 3. Add an interactive harness in `tests/test-harnesses/<name>`, run by `./build.sh test-harness --adapter <name>`.
 
 ## Output

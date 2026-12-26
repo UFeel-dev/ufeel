@@ -12,19 +12,17 @@ namespace UFeel
         public static readonly (float X, float Y)[] Targets =
         {
             (0.5F, 0.5F),
-            (0.1F, 0.1F),
-            (0.1F, 0.9F),
-            (0.9F, 0.1F),
-            (0.9F, 0.9F),
-            (0.1F, 0.5F),
-            (0.5F, 0.1F),
-            (0.9F, 0.5F),
-            (0.5F, 0.9F),
+            (0.05F, 0.05F),
+            (0.05F, 0.95F),
+            (0.95F, 0.05F),
+            (0.95F, 0.95F),
+            (0.05F, 0.5F),
+            (0.5F, 0.05F),
+            (0.95F, 0.5F),
+            (0.5F, 0.95F),
         };
 
-        private static readonly TimeSpan SteadyFaceDuration = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan ReadinessPoll = TimeSpan.FromMilliseconds(100);
-        private static readonly TimeSpan MaxTargetDuration = TimeSpan.FromSeconds(4);
         private static readonly TimeSpan ProgressPoll = TimeSpan.FromMilliseconds(200);
 
         private readonly UFeelSession session;
@@ -41,6 +39,10 @@ namespace UFeel
             this.presenter = presenter ?? throw new ArgumentNullException(nameof(presenter));
             this.profiles = profiles;
         }
+
+        internal TimeSpan SteadyFaceDuration { get; set; } = TimeSpan.FromSeconds(2);
+
+        internal TimeSpan MaxTargetDuration { get; set; } = TimeSpan.FromSeconds(4);
 
         public bool IsRunning => Volatile.Read(ref running) != 0;
 

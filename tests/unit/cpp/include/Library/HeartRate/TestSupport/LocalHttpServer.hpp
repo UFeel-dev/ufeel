@@ -5,6 +5,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -28,10 +29,11 @@ public:
     LocalHttpServer(LocalHttpServer&&) = delete;
     auto operator=(LocalHttpServer&&) -> LocalHttpServer& = delete;
     LocalHttpServer(
-        int statusCode, std::string body
+        int statusCode, std::string body, std::string headers = ""
     )
         : statusCode_(statusCode)
         , body_(std::move(body))
+        , headers_(std::move(headers))
     {
         socket_ = openTestSocket(SOCK_STREAM);
         if (socket_ == kNoTestSocket)
@@ -93,6 +95,18 @@ public:
         return socket_ != kNoTestSocket && port_ != 0;
     }
 
+    [[nodiscard]] auto waitForRequests(
+        int count
+    ) const -> bool
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (requestCount_ < count && std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return requestCount_ >= count;
+    }
+
     [[nodiscard]] auto url() const -> std::string
     {
         return "http://127.0.0.1:" + std::to_string(port_);
@@ -121,6 +135,7 @@ private:
                 continue;
             }
 
+            ++requestCount_;
             std::array<char, 4096> request{};
             static_cast<void>(
                 ::recv(client, request.data(), static_cast<TestBufferLength>(request.size()), 0)
@@ -130,10 +145,8 @@ private:
                                          " Test\r\n"
                                          "Content-Type: application/json\r\n"
                                          "Content-Length: " +
-                                         std::to_string(body_.size()) +
-                                         "\r\n"
-                                         "Connection: close\r\n\r\n" +
-                                         body_;
+                                         std::to_string(body_.size()) + "\r\n" + headers_ +
+                                         "Connection: close\r\n\r\n" + body_;
 
             std::size_t sent = 0;
             while (sent < response.size())
@@ -166,9 +179,11 @@ private:
 
     int statusCode_{};
     std::string body_;
+    std::string headers_;
     TestSocket socket_{kNoTestSocket};
     std::uint16_t port_{};
     std::atomic<bool> running_{true};
+    std::atomic<int> requestCount_{0};
     std::thread worker_;
 };
 

@@ -6,7 +6,7 @@
 
 [@augustin-grosnon](https://github.com/augustin-grosnon), [@NeonMagique](https://github.com/NeonMagique), [@Annita23](https://github.com/Annita23), [@milimarg](https://github.com/milimarg)
 
-## External Contributors
+## External contributors
 
 | Contributor | Contribution |
 | --- | --- |

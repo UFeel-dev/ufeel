@@ -6,6 +6,7 @@
 
 #include <array>
 #include <charconv>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <mutex>
@@ -39,8 +40,6 @@
 namespace
 {
 
-constexpr std::uint32_t kMinBpm = 20;
-constexpr std::uint32_t kMaxBpm = 250;
 constexpr int kPollTimeoutMs = 200;
 
 auto parseBpm(
@@ -49,7 +48,9 @@ auto parseBpm(
 {
     std::uint32_t bpm = 0;
     const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), bpm);
-    if (ec != std::errc{} || bpm < kMinBpm || bpm > kMaxBpm)
+    const std::string_view rest(ptr, static_cast<std::size_t>(text.data() + text.size() - ptr));
+    if (ec != std::errc{} || rest.find_first_not_of(" \r\n") != std::string_view::npos ||
+        bpm < MINIMUM_BPM || bpm > MAXIMUM_BPM)
     {
         return std::nullopt;
     }
@@ -111,6 +112,7 @@ auto pollSocket(
 WatchHeartRateSource::WatchHeartRateSource(
     std::uint16_t port
 )
+    : wantedPort_(port)
 {
 #ifdef _WIN32
     static const bool winsockStarted = startWinsock();
@@ -121,16 +123,27 @@ WatchHeartRateSource::WatchHeartRateSource(
     }
 #endif
 
-    socket_ = ::socket(AF_INET, SOCK_DGRAM, 0);
-    if (socket_ == kNoSocket)
+    if (!openPort(port))
     {
-        logMessage(LogLevel::Error, "Cannot create the heart-rate UDP socket");
-        return;
+        logMessage(LogLevel::Error, "Cannot open the heart-rate UDP port ", port, ", still trying");
+    }
+
+    worker_ = std::jthread([this](const std::stop_token& stop) -> void { run(stop); });
+}
+
+auto WatchHeartRateSource::openPort(
+    std::uint16_t port
+) -> bool
+{
+    const NativeSocket opened = ::socket(AF_INET, SOCK_DGRAM, 0);
+    if (opened == kNoSocket)
+    {
+        return false;
     }
 
     int const reuse = 1;
     ::setsockopt(
-        socket_, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&reuse), sizeof(reuse)
+        opened, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&reuse), sizeof(reuse)
     );
 
     sockaddr_in addr{};
@@ -138,21 +151,19 @@ WatchHeartRateSource::WatchHeartRateSource(
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
     addr.sin_port = htons(port);
 
-    if (::bind(socket_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0)
+    if (::bind(opened, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) < 0)
     {
-        logMessage(LogLevel::Error, "Cannot bind the heart-rate UDP port ", port);
-        closeSocket(socket_);
-        socket_ = kNoSocket;
-        return;
+        closeSocket(opened);
+        return false;
     }
 
     socklen_t addressLength = sizeof(addr);
-    if (::getsockname(socket_, reinterpret_cast<sockaddr*>(&addr), &addressLength) == 0)
+    if (::getsockname(opened, reinterpret_cast<sockaddr*>(&addr), &addressLength) == 0)
     {
         port_ = ntohs(addr.sin_port);
     }
-
-    worker_ = std::jthread([this](const std::stop_token& stop) -> void { run(stop); });
+    socket_ = opened;
+    return true;
 }
 
 WatchHeartRateSource::~WatchHeartRateSource()
@@ -171,7 +182,8 @@ WatchHeartRateSource::~WatchHeartRateSource()
 
 auto WatchHeartRateSource::read() const -> HeartRateResult
 {
-    return latest_.get();
+    const auto reading = latest_.get();
+    return reading.status == HeartRateStatus::Valid ? reading : refused_.get();
 }
 
 void WatchHeartRateSource::setPairingCode(
@@ -181,6 +193,8 @@ void WatchHeartRateSource::setPairingCode(
     const std::scoped_lock lock(pairingMutex_);
     pairingCode_ = code;
     pairedSender_.reset();
+    refusalLogged_ = false;
+    refused_.clear();
 }
 
 auto WatchHeartRateSource::port() const -> std::uint16_t
@@ -209,13 +223,23 @@ auto WatchHeartRateSource::accept(
     }
     if (separator == std::string_view::npos || code != pairingCode_)
     {
+        refused_.set({.bpm = 0, .status = HeartRateStatus::WrongPairingCode});
+        if (!refusalLogged_)
+        {
+            logMessage(
+                LogLevel::Warning,
+                "Heart-rate watch refused, it sends another pairing code: ",
+                describeAddress(sender)
+            );
+            refusalLogged_ = true;
+        }
         return std::nullopt;
     }
 
     const auto now = LatestReading::Clock::now();
     if (pairedSender_ != sender)
     {
-        if (pairedSender_ && now - pairedSenderSeen_ < kPairedSenderTimeout)
+        if (pairedSender_ && now - pairedSenderSeen_ < kSilence)
         {
             return std::nullopt;
         }
@@ -230,47 +254,57 @@ void WatchHeartRateSource::run(
     const std::stop_token& stop
 )
 {
-    std::array<char, 32> buffer{};
+    std::mutex mutex;
+    std::condition_variable_any stopped;
+    while (!stop.stop_requested() && socket_ == kNoSocket)
+    {
+        std::unique_lock lock(mutex);
+        stopped.wait_for(lock, stop, kPortRetry, [] -> bool { return false; });
+        if (!stop.stop_requested() && openPort(wantedPort_))
+        {
+            logMessage(LogLevel::Info, "Heart-rate UDP port open: ", wantedPort_);
+        }
+    }
 
     while (!stop.stop_requested())
     {
-        pollfd pfd{
-            .fd = socket_,
-            .events = POLLIN,
-            .revents = 0,
-        };
+        receive();
+    }
+}
 
-        if (pollSocket(pfd) <= 0)
-        {
-            continue;
-        }
+void WatchHeartRateSource::receive()
+{
+    pollfd descriptor{
+        .fd = socket_,
+        .events = POLLIN,
+        .revents = 0,
+    };
+    if (pollSocket(descriptor) <= 0)
+    {
+        return;
+    }
 
-        sockaddr_in sender{};
-        socklen_t senderLength = sizeof(sender);
-        auto const size = ::recvfrom(
-            socket_,
-            buffer.data(),
-            static_cast<BufferLength>(buffer.size()),
-            0,
-            reinterpret_cast<sockaddr*>(&sender),
-            &senderLength
-        );
-        if (size <= 0)
-        {
-            continue;
-        }
+    std::array<char, 32> buffer{};
+    sockaddr_in sender{};
+    socklen_t senderLength = sizeof(sender);
+    auto const size = ::recvfrom(
+        socket_,
+        buffer.data(),
+        static_cast<BufferLength>(buffer.size()),
+        0,
+        reinterpret_cast<sockaddr*>(&sender),
+        &senderLength
+    );
+    if (size <= 0)
+    {
+        return;
+    }
 
-        const auto bpm = accept(
-            std::string_view(buffer.data(), static_cast<std::size_t>(size)), sender.sin_addr.s_addr
-        );
-        if (!bpm)
-        {
-            continue;
-        }
-
-        latest_.set({
-            .bpm = *bpm,
-            .status = HeartRateStatus::Valid,
-        });
+    const auto bpm = accept(
+        std::string_view(buffer.data(), static_cast<std::size_t>(size)), sender.sin_addr.s_addr
+    );
+    if (bpm)
+    {
+        latest_.set({.bpm = *bpm, .status = HeartRateStatus::Valid});
     }
 }

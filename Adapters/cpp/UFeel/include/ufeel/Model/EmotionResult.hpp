@@ -47,6 +47,25 @@ struct FaceBox
     auto operator==(const FaceBox&) const -> bool = default;
 };
 
+enum class AffectSource : std::uint8_t
+{
+    None = UFEEL_AFFECT_SOURCE_NONE,
+    /** Derived from the emotion probabilities. */
+    Emotions = UFEEL_AFFECT_SOURCE_EMOTIONS,
+    /** Read from the face by the model. */
+    Model = UFEEL_AFFECT_SOURCE_MODEL,
+};
+
+/** Smoothed, -1..1, 0 is the neutral midpoint. */
+struct Affect
+{
+    float valence = 0.0F;
+    float arousal = 0.0F;
+    AffectSource source = AffectSource::None;
+
+    auto operator==(const Affect&) const -> bool = default;
+};
+
 struct EmotionResult
 {
     EmotionStatus status = EmotionStatus::FrameUnavailable;
@@ -55,6 +74,7 @@ struct EmotionResult
     /** Every class's probability for the processed frame. */
     std::map<std::string, float, std::less<>> probabilities;
     std::optional<FaceBox> face;
+    std::optional<Affect> affect;
 
     [[nodiscard]] auto isValid() const -> bool
     {

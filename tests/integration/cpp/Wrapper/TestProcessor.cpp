@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <span>
 #include <string>
+#include <vector>
 
 #ifndef UFEEL_TEST_MODEL_DIR
 #define UFEEL_TEST_MODEL_DIR ""
@@ -26,7 +27,9 @@ namespace
 {
 
 constexpr int32_t kAllFeatures = UFEEL_DETECTION_EMOTIONS | UFEEL_DETECTION_EYE_TRACKING |
-                                 UFEEL_DETECTION_SPEECH_TO_TEXT | UFEEL_DETECTION_HEART_RATE;
+                                 UFEEL_DETECTION_SPEECH_TO_TEXT | UFEEL_DETECTION_HEART_RATE |
+                                 UFEEL_DETECTION_HAND_TRACKING | UFEEL_DETECTION_BODY_TRACKING |
+                                 UFEEL_DETECTION_FACE_RECOGNITION;
 
 auto externalSource() -> UFeelFrameSource
 {
@@ -123,6 +126,8 @@ TEST(
         total += score.value;
     }
     EXPECT_NEAR(total, 1.0F, 0.01F);
+    EXPECT_EQ(result->affect.source, UFEEL_AFFECT_SOURCE_MODEL);
+    EXPECT_GT(result->affect.valence, 0.0F);
 
     ufeel_free_emotions_result(result);
     ufeel_destroy(processor);
@@ -273,10 +278,12 @@ struct LoadedImage
     UFeelFrame frame{};
 };
 
-auto loadAstronaut() -> LoadedImage
+auto loadImage(
+    const std::string& name
+) -> LoadedImage
 {
     LoadedImage loaded{
-        .image = cv::imread(std::string(RESOURCES_DIR_PATH) + "/astronaut.png", cv::IMREAD_COLOR)};
+        .image = cv::imread(std::string(RESOURCES_DIR_PATH) + "/" + name, cv::IMREAD_COLOR)};
     loaded.frame = {
         .data = loaded.image.data,
         .width = loaded.image.cols,
@@ -286,6 +293,11 @@ auto loadAstronaut() -> LoadedImage
         .dataSize = static_cast<uint64_t>(loaded.image.step * loaded.image.rows),
     };
     return loaded;
+}
+
+auto loadAstronaut() -> LoadedImage
+{
+    return loadImage("astronaut.png");
 }
 
 auto previewStatus() -> int32_t&
@@ -376,6 +388,74 @@ TEST(
     EXPECT_EQ(ufeel_set_heart_rate_pairing_code(processor, "1234"), UFEEL_STATUS_OK);
     EXPECT_EQ(ufeel_set_heart_rate_pairing_code(processor, "12:34"), UFEEL_STATUS_INVALID_ARGUMENT);
 
+    ufeel_destroy(processor);
+}
+
+TEST(
+    ProcessorApiTest, HandTrackingFindsTheFixtureHand
+)
+{
+    const auto source = externalSource();
+    UFeelProcessor* processor = ufeel_create(UFEEL_TEST_MODEL_DIR, nullptr, &source);
+    ASSERT_NE(processor, nullptr);
+    const auto hand = loadImage("hand.jpg");
+    const auto astronaut = loadAstronaut();
+    ASSERT_FALSE(hand.image.empty());
+
+    EXPECT_EQ(ufeel_set_hand_tracking_max_hands(processor, 1), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_update_hand_tracking_from_frame(processor, &hand.frame), UFEEL_STATUS_OK);
+    UFeelHandTrackingResult* result = ufeel_create_hand_tracking_result();
+    EXPECT_EQ(ufeel_get_hand_tracking_result(processor, result), UFEEL_STATUS_OK);
+    EXPECT_EQ(result->status, UFEEL_HAND_TRACKING_STATUS_VALID);
+    ASSERT_EQ(result->count, 1);
+    EXPECT_EQ(result->hands[0].handedness, UFEEL_HANDEDNESS_LEFT);
+    EXPECT_NEAR(result->hands[0].landmarks[0].x, 0.456F, 0.02F);
+
+    EXPECT_EQ(
+        ufeel_update_hand_tracking_from_frame(processor, &astronaut.frame),
+        UFEEL_STATUS_NO_HAND_TRACKING
+    );
+    EXPECT_EQ(ufeel_get_hand_tracking_result(processor, result), UFEEL_STATUS_NO_HAND_TRACKING);
+    EXPECT_EQ(result->status, UFEEL_HAND_TRACKING_STATUS_HAND_UNAVAILABLE);
+    EXPECT_EQ(result->count, 0);
+
+    ufeel_free_hand_tracking_result(result);
+    ufeel_destroy(processor);
+}
+
+TEST(
+    ProcessorApiTest, BodyTrackingFindsTheAstronaut
+)
+{
+    const auto source = externalSource();
+    UFeelProcessor* processor = ufeel_create(UFEEL_TEST_MODEL_DIR, nullptr, &source);
+    ASSERT_NE(processor, nullptr);
+    const auto astronaut = loadAstronaut();
+    std::vector<std::uint8_t> black(std::size_t{320} * 240 * 3);
+    const UFeelFrame blackFrame{
+        .data = black.data(),
+        .width = 320,
+        .height = 240,
+        .channels = 3,
+        .stride = 960,
+        .dataSize = black.size(),
+    };
+
+    EXPECT_EQ(ufeel_update_body_tracking_from_frame(processor, &astronaut.frame), UFEEL_STATUS_OK);
+    UFeelBodyTrackingResult* result = ufeel_create_body_tracking_result();
+    EXPECT_EQ(ufeel_get_body_tracking_result(processor, result), UFEEL_STATUS_OK);
+    EXPECT_EQ(result->status, UFEEL_BODY_TRACKING_STATUS_VALID);
+    EXPECT_NEAR(result->body.landmarks[0].x, 0.44F, 0.04F);
+    EXPECT_NEAR(result->body.positionX, 0.59F, 0.04F);
+
+    EXPECT_EQ(
+        ufeel_update_body_tracking_from_frame(processor, &blackFrame), UFEEL_STATUS_NO_BODY_TRACKING
+    );
+    EXPECT_EQ(ufeel_get_body_tracking_result(processor, result), UFEEL_STATUS_NO_BODY_TRACKING);
+    EXPECT_EQ(result->status, UFEEL_BODY_TRACKING_STATUS_BODY_UNAVAILABLE);
+    EXPECT_FLOAT_EQ(result->body.presence, 0.0F);
+
+    ufeel_free_body_tracking_result(result);
     ufeel_destroy(processor);
 }
 

@@ -33,6 +33,8 @@ auto toUFeelHeartRateStatus(
         return UFEEL_HEARTRATE_STATUS_VALID;
     case HeartRateStatus::NoData:
         return UFEEL_HEARTRATE_STATUS_NO_DATA;
+    case HeartRateStatus::WrongPairingCode:
+        return UFEEL_HEARTRATE_STATUS_WRONG_PAIRING_CODE;
     }
     return UFEEL_HEARTRATE_STATUS_INTERNAL_ERROR;
 }
@@ -118,6 +120,12 @@ auto ufeel_get_heart_rate_result(
             }
 
             *result = {};
+            if (!processor->processor->isSupported(HeartRate))
+            {
+                result->status = UFEEL_HEARTRATE_STATUS_UNSUPPORTED_FEATURE;
+                return UFEEL_STATUS_NO_HEARTRATE;
+            }
+
             const auto heartrate = processor->processor->getHeartRate();
 
             result->status = toUFeelHeartRateStatus(heartrate.status);

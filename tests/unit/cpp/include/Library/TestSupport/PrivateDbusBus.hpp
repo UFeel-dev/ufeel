@@ -58,10 +58,7 @@ public:
             << "</listen><auth>EXTERNAL</auth><policy context=\"default\">"
                "<allow user=\"*\"/><allow own=\"*\"/><allow send_destination=\"*\"/>"
                "<allow receive_sender=\"*\"/></policy></busconfig>";
-        daemon_ = std::make_unique<ChildProcess>(std::vector<std::string>{
-            daemon.string(), "--nofork", "--nopidfile", "--config-file=" + configuration.string()});
-        if (!daemon_->started() ||
-            !waitUntil([&socket] -> bool { return std::filesystem::exists(socket); }))
+        if (!start())
         {
             return;
         }
@@ -75,6 +72,25 @@ public:
     auto operator=(const PrivateDbusBus&) -> PrivateDbusBus& = delete;
     auto operator=(PrivateDbusBus&&) -> PrivateDbusBus& = delete;
     ~PrivateDbusBus() = default;
+
+    void stop()
+    {
+        daemon_.reset();
+        std::filesystem::remove(directory_.path() / "bus");
+    }
+
+    auto start() -> bool
+    {
+        const auto socket = directory_.path() / "bus";
+        daemon_ = std::make_unique<ChildProcess>(std::vector<std::string>{
+            findProgram("dbus-daemon").string(),
+            "--nofork",
+            "--nopidfile",
+            "--config-file=" + (directory_.path() / "bus.conf").string(),
+        });
+        return daemon_->started() &&
+               waitUntil([&socket] -> bool { return std::filesystem::exists(socket); });
+    }
 
     [[nodiscard]] auto address() const -> const std::string&
     {

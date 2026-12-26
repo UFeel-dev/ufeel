@@ -177,6 +177,11 @@ auto readString(
     DBusMessageIter& variant
 ) -> std::string
 {
+    if (dbus_message_iter_get_arg_type(&variant) != DBUS_TYPE_STRING)
+    {
+        return {};
+    }
+
     const char* text = nullptr;
     dbus_message_iter_get_basic(&variant, static_cast<void*>(&text));
     return text != nullptr ? text : "";
@@ -186,6 +191,11 @@ auto readBool(
     DBusMessageIter& variant
 ) -> bool
 {
+    if (dbus_message_iter_get_arg_type(&variant) != DBUS_TYPE_BOOLEAN)
+    {
+        return false;
+    }
+
     dbus_bool_t value = 0;
     dbus_message_iter_get_basic(&variant, &value);
     return value != 0;
@@ -310,6 +320,11 @@ auto findObjects(
     {
         return std::nullopt;
     }
+    if (dbus_message_has_signature(reply.get(), "a{oa{sa{sv}}}") == 0)
+    {
+        failure = "unexpected reply from BlueZ";
+        return std::nullopt;
+    }
 
     BluezObjects objects;
     std::vector<std::string> characteristics;
@@ -361,7 +376,8 @@ auto valueBytes(
     DBusMessageIter& variant
 ) -> std::vector<std::uint8_t>
 {
-    if (dbus_message_iter_get_arg_type(&variant) != DBUS_TYPE_ARRAY)
+    if (dbus_message_iter_get_arg_type(&variant) != DBUS_TYPE_ARRAY ||
+        dbus_message_iter_get_element_type(&variant) != DBUS_TYPE_BYTE)
     {
         return {};
     }
@@ -373,6 +389,18 @@ auto valueBytes(
     dbus_message_iter_get_fixed_array(&bytes, static_cast<void*>(&data), &count);
     return data != nullptr && count > 0 ? std::vector<std::uint8_t>(data, data + count)
                                         : std::vector<std::uint8_t>{};
+}
+
+// ! a match rule does not filter the signals another program sends straight to this connection
+auto isValueChange(
+    DBusMessage* message, const std::string& sender, const std::string& characteristic
+) -> bool
+{
+    const char* from = dbus_message_get_sender(message);
+    return dbus_message_is_signal(message, kProperties, "PropertiesChanged") != 0 &&
+           dbus_message_has_signature(message, "sa{sv}as") != 0 &&
+           dbus_message_has_path(message, characteristic.c_str()) != 0 && from != nullptr &&
+           sender == from;
 }
 
 void waitForAny(
@@ -426,7 +454,7 @@ void BleHeartRateSource::receive(
     const HeartRateMeasurement& measurement
 )
 {
-    if (measurement.bpm > 0)
+    if (measurement.bpm >= MINIMUM_BPM && measurement.bpm <= MAXIMUM_BPM)
     {
         latest_.set({.bpm = measurement.bpm, .status = HeartRateStatus::Valid});
     }
@@ -442,20 +470,30 @@ void BleHeartRateSource::run(
     const std::stop_token& stop
 )
 {
-    Error error;
-    const Connection bus(dbus_bus_get_private(DBUS_BUS_SYSTEM, error.get()));
-    if (!bus)
-    {
-        logMessage(LogLevel::Info, "Bluetooth heart rate unavailable: ", error.message());
-        return;
-    }
-    dbus_connection_set_exit_on_disconnect(bus.get(), 0);
-
+    Connection bus;
     std::string lastFailure;
     auto connectWait = std::chrono::steady_clock::duration(timings_.retryWait);
     while (!stop.stop_requested())
     {
         std::string failure;
+        if (!bus || dbus_connection_get_is_connected(bus.get()) == 0)
+        {
+            Error error;
+            bus.reset(dbus_bus_get_private(DBUS_BUS_SYSTEM, error.get()));
+            if (!bus)
+            {
+                failure = error.message();
+                if (failure != lastFailure)
+                {
+                    logMessage(LogLevel::Info, "Bluetooth heart rate unavailable: ", failure);
+                    lastFailure = failure;
+                }
+                waitForAny(stop, timings_.retryWait, timings_.poll);
+                continue;
+            }
+            dbus_connection_set_exit_on_disconnect(bus.get(), 0);
+        }
+
         const auto objects = findObjects(bus.get(), timings_, stop, failure);
         if (!objects || objects->adapter.empty())
         {
@@ -503,20 +541,24 @@ void BleHeartRateSource::run(
             const auto refreshed = findObjects(bus.get(), timings_, stop, failure);
             characteristic = refreshed ? refreshed->characteristic : std::string();
         }
-        if (characteristic.empty() || !call(
-                                          bus.get(),
-                                          timings_,
-                                          stop,
-                                          characteristic,
-                                          "org.bluez.GattCharacteristic1",
-                                          "StartNotify",
-                                          failure
-                                      ))
+        const Message started = characteristic.empty() ? Message()
+                                                       : call(
+                                                             bus.get(),
+                                                             timings_,
+                                                             stop,
+                                                             characteristic,
+                                                             "org.bluez.GattCharacteristic1",
+                                                             "StartNotify",
+                                                             failure
+                                                         );
+        const char* owner = started ? dbus_message_get_sender(started.get()) : nullptr;
+        if (owner == nullptr)
         {
             waitForAny(stop, timings_.retryWait, timings_.poll);
             continue;
         }
 
+        const std::string bluez = owner;
         logMessage(LogLevel::Info, "Bluetooth heart rate connected: ", device.name);
         lastFailure.clear();
         connectWait = timings_.retryWait;
@@ -527,12 +569,12 @@ void BleHeartRateSource::run(
 
         auto lastValue = std::chrono::steady_clock::now();
         while (!stop.stop_requested() &&
-               std::chrono::steady_clock::now() - lastValue < timings_.silenceLimit)
+               std::chrono::steady_clock::now() - lastValue < timings_.silenceLimit &&
+               dbus_connection_read_write(bus.get(), static_cast<int>(timings_.poll.count())) != 0)
         {
-            dbus_connection_read_write(bus.get(), static_cast<int>(timings_.poll.count()));
             while (const Message message{dbus_connection_pop_message(bus.get())})
             {
-                if (dbus_message_is_signal(message.get(), kProperties, "PropertiesChanged") == 0)
+                if (!isValueChange(message.get(), bluez, characteristic))
                 {
                     continue;
                 }

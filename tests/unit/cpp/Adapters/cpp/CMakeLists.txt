@@ -12,6 +12,7 @@ add_executable(
     Configuration/TestEmotionCalibrationProfileStore.cpp
     Configuration/TestEyeTrackingCalibrationProfileStore.cpp
     Configuration/TestPackageLayout.cpp
+    Configuration/TestPeopleStore.cpp
     Model/TestDetection.cpp
     Model/TestEmotionResult.cpp
     Model/TestFrameSource.cpp

@@ -4,9 +4,12 @@
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "cpr/api.h"
 #include "cpr/cprtypes.h"
+#include "cpr/proxies.h"
+#include "cpr/redirect.h"
 #include "cpr/response.h"
 #include "cpr/timeout.h"
 #include "nlohmann/json.hpp"
+#include "nlohmann/json_fwd.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -49,7 +52,12 @@ void SensorHeartRateSource::run(
 
 auto SensorHeartRateSource::poll() const -> HeartRateResult
 {
-    cpr::Response const r = cpr::Get(cpr::Url{url_}, cpr::Timeout{kRequestTimeout});
+    cpr::Response const r = cpr::Get(
+        cpr::Url{url_},
+        cpr::Timeout{kRequestTimeout},
+        cpr::Redirect{false},
+        cpr::Proxies{{"no_proxy", "*"}}
+    );
 
     HeartRateResult result = {.bpm = 0, .status = HeartRateStatus::Valid};
 
@@ -59,7 +67,15 @@ auto SensorHeartRateSource::poll() const -> HeartRateResult
         {
             nlohmann::json j = nlohmann::json::parse(r.text);
 
-            result.bpm = j.at("bpm").get<std::uint32_t>();
+            const auto bpm = j.at("bpm").get<double>();
+            if (bpm >= MINIMUM_BPM && bpm <= MAXIMUM_BPM)
+            {
+                result.bpm = static_cast<std::uint32_t>(bpm);
+            }
+            else
+            {
+                result.status = HeartRateStatus::NoData;
+            }
         }
         catch (const nlohmann::json::parse_error& e)
         {

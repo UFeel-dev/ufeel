@@ -1,104 +1,35 @@
 # Disclaimer
 
-> [← Back to README](README.md)
+> [<- Back to README](README.md)
 
-## Scope
+UFeel estimates emotions, gaze, gestures, speech, identity and stress from a camera, a microphone and a heart-rate sensor. These estimates can be wrong, and are less reliable for some people than for others.
 
-This project provides software tools and libraries for advanced input systems, including but not limited to:
+## What changes the result
 
-- Eye tracking
-- Emotion recognition
-- Voice and audio-based input
-- Heart rate processing
+- **Camera readings** depend on the light, the camera, the distance, glasses, a mask or hair over the face, and the person.
+- **Emotions** describe how a face looks, not what someone feels. People and cultures show emotions differently.
+- **Speech** depends on the microphone, background noise and accent.
+- **Heart rate** depends on the sensor, its contact with the skin and movement.
 
-This list is not exhaustive and may be updated in the future.
+UFeel does not guarantee correct detection, real-time performance, the same results on every device, or results free of bias.
 
-System performance depends on external hardware, software configuration, and environmental conditions.
+## Meant for
 
-## Hardware Dependency
+Games, research, prototypes, experimental interaction, and other software where a wrong reading does no harm.
 
-All input data is captured using third-party hardware. This includes, but is not limited to:
+## Do not use it for
 
-- Microphones
-- Cameras
-- Heart rate sensors
+- medical or psychological diagnosis, treatment or monitoring
+- vehicles, emergency response, or anything where an error could hurt someone, cost a lot of money or have legal consequences
+- weapons or military systems
+- decisions about a person, such as hiring, grading, policing or credit
 
-This list is not exhaustive.
+If you are not sure about your use, open an issue or write to [ufeel.dev@gmail.com](mailto:ufeel.dev@gmail.com).
 
-The project does not design, manufacture, calibrate, or control such hardware. Hardware quality, configuration, and environment directly affect system behavior.
+## If you ship UFeel in your product
 
-As a result:
+- Test it with your hardware and with varied people.
+- Keep a way to play without each sensor.
+- Tell your players what is read, ask before opening the camera and microphone, and follow the privacy laws that apply. Faces and heart rates are sensitive data.
 
-- Different devices may produce materially different results
-- Low-quality, misconfigured, or poorly calibrated hardware may reduce accuracy
-- Environmental factors may introduce noise, latency, distortion, or bias
-
-These effects are inherent to the hardware and environment and do not constitute software defects.
-
-## Examples of Hardware and Environmental Impact
-
-Non-exhaustive examples include:
-
-- Voice recognition accuracy affected by microphone quality, background noise, compression, and sampling rate
-- Eye tracking accuracy affected by camera resolution, frame rate, lighting, positioning, and user physiology
-- Emotion recognition affected by image quality, occlusions, lighting, facial visibility, and individual or cultural variation
-- Physiological signal processing affected by sensor precision, skin contact, motion artifacts, and calibration
-
-This list is not exhaustive.
-
-## No Guarantee of Accuracy or Fitness
-
-The project provides no guarantee of:
-
-- Detection correctness
-- Real-time performance
-- Consistency across devices
-- Freedom from bias or error
-- Suitability for medical, psychological, diagnostic, legal, or regulatory purposes
-
-All outputs must be treated as approximate signals and probabilistic estimates, not authoritative measurements.
-
-## Prohibited and High-Risk Use
-
-This project must not be used in:
-
-- Life-threatening or safety-critical systems
-- Military or weapons-related applications
-- Medical diagnosis, treatment, or monitoring
-- Emergency response systems
-- Systems where failure could cause physical harm, significant financial loss, or legal consequences
-
-This list is not exhaustive.
-
-If uncertain, contact the project maintainers before proceeding.
-
-## Responsibility of Integrators and Users
-
-Anyone integrating or deploying this project is responsible for:
-
-- Selecting appropriate hardware
-- Validating performance on target devices
-- Assessing risks associated with incorrect or degraded input
-- Implementing safeguards, fallbacks, and human oversight where appropriate
-- Informing end users about limitations and potential inaccuracies
-
-This project does not assume responsibility for consequences arising from improper deployment, misuse, or reliance on system outputs.
-
-## Intended Use
-
-The project is intended for:
-
-- Research
-- Prototyping
-- Experimental interaction systems
-- Non-critical software features
-
-This list is not exhaustive.
-
-If uncertain about your intended use, contact the project maintainers.
-
-## Acknowledgment of Limitations
-
-Variability in results is expected. Performance depends on hardware quality, environmental conditions, and implementation decisions made by integrators.
-
-By using this project, you acknowledge these limitations and accept responsibility for evaluating suitability within your specific context.
+The software comes without warranty, as the [license](LICENSE) says.

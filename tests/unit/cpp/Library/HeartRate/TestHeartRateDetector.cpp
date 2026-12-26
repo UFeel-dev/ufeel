@@ -120,6 +120,25 @@ TEST(
 }
 
 TEST(
+    HeartRateDetectorTest, ReportsAWatchWithTheWrongPairingCode
+)
+{
+    std::vector<std::unique_ptr<HeartRateSource>> sources;
+    for (const auto status :
+         {HeartRateStatus::RequestFailed,
+          HeartRateStatus::WrongPairingCode,
+          HeartRateStatus::NoData})
+    {
+        sources.push_back(
+            std::make_unique<HeartRateSourceFake>(HeartRateResult{.bpm = 0, .status = status})
+        );
+    }
+    const HeartRateSensorDetector detector(std::move(sources));
+
+    EXPECT_EQ(detector.process().status, HeartRateStatus::WrongPairingCode);
+}
+
+TEST(
     HeartRateDetectorTest, ReturnsNoDataWhenSourceTypeIsUnsupported
 )
 {

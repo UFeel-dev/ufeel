@@ -1,30 +1,20 @@
 #ifndef EYETRACKING_EYEGAZEDIRECTION_HPP
 #define EYETRACKING_EYEGAZEDIRECTION_HPP
 
+#include "EyeTracking/EyeTrackingFilter.hpp"
 #include "opencv2/core/types.hpp"
 
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <deque>
-#include <optional>
-#include <utility>
-#include <vector>
 
 struct EyeGazeSample
 {
-    double eyeX = 0.0;
-    double eyeY = 0.0;
+    double gazeX = 0.0;
+    double gazeY = 0.0;
     double headX = 0.0;
     double headY = 0.0;
-};
-
-struct EyeGazeRange
-{
-    double neutralX = 0.0;
-    double neutralY = 0.0;
-    double rangeX = 0.0;
-    double rangeY = 0.0;
 };
 
 struct EyeGazeDirectionOutput
@@ -41,26 +31,25 @@ public:
 
     using Clock = std::chrono::steady_clock;
 
-    static constexpr double DEFAULT_EYE_RANGE_X = 0.02;
-    static constexpr double DEFAULT_EYE_RANGE_Y = 0.016;
+    static constexpr double GAZE_RANGE_X = 0.12;
+    static constexpr double GAZE_RANGE_Y = 0.11;
     static constexpr double HEAD_RANGE_X = 0.26;
     static constexpr double HEAD_RANGE_Y = 0.18;
+    static constexpr double DIRECTION_NOISE = 0.15;
     static constexpr double DIRECTION_ENTER = 0.6;
     static constexpr double DIRECTION_EXIT = 0.3;
     static constexpr std::size_t NEUTRAL_WINDOW = 600;
+    static constexpr std::size_t NEUTRAL_LEARNING_SAMPLES = 60;
+    static constexpr std::size_t LOOKING_AWAY_INTERVAL = 3;
 
     auto update(const EyeGazeSample& sample, Clock::time_point now) -> EyeGazeDirectionOutput;
+    auto updateFromScreen(cv::Point2f position) -> EyeGazeDirectionOutput;
 
     void resetMotion();
+    void resetNeutral();
 
     void setHeadWeight(double weight);
     [[nodiscard]] auto headWeight() const -> double;
-
-    void applyRange(const std::optional<EyeGazeRange>& range);
-
-    [[nodiscard]] static auto
-    fitRange(const std::vector<std::pair<cv::Point2f, std::vector<EyeGazeSample>>>& targets)
-        -> std::optional<EyeGazeRange>;
 
 private:
 
@@ -68,14 +57,12 @@ private:
 
     void addNeutralSample(const std::array<double, CHANNEL_COUNT>& values);
     [[nodiscard]] auto neutral(std::size_t channel) const -> double;
+    auto directionTo(double x, double y) -> EyeGazeDirectionOutput;
 
     std::array<std::deque<double>, CHANNEL_COUNT> neutralHistory_;
     double headWeight_ = 0.0;
-    double eyeRangeX_ = DEFAULT_EYE_RANGE_X;
-    double eyeRangeY_ = DEFAULT_EYE_RANGE_Y;
-    std::optional<Clock::time_point> lastTime_;
-    double smoothedX_ = 0.0;
-    double smoothedY_ = 0.0;
+    std::size_t lookingAwaySamples_ = 0;
+    EyeTrackingFilter filter_{DIRECTION_NOISE};
     int horizontal_ = 0;
     int vertical_ = 0;
 };

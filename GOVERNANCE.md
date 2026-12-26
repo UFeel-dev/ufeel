@@ -11,11 +11,11 @@
 | [@Annita23](https://github.com/Annita23) | Documentation |
 | [@milimarg](https://github.com/milimarg) | Documentation, README |
 
-## Decision Rules
+## Decision rules
 
 - Every change reaches `main` through a pull request approved by a maintainer other than its author. A new push dismisses earlier approvals, and every review thread must be resolved.
 - The Build and Lint workflows must pass.
-- Changes to the [maintainer-controlled areas](CONTRIBUTING.md#open-and-maintainer-controlled-areas) and breaking API changes need an issue first.
+- Changes to the [areas kept by the maintainers](CONTRIBUTING.md#areas-kept-by-the-maintainers) and breaking API changes need an issue first.
 - A rejected contribution gets a written reason in its pull request or issue.
 
 ## Disagreements
@@ -34,13 +34,13 @@ A maintainer releases when `main` holds a change users need:
 
 The steps are in [Versioning](VERSIONING.md).
 
-## Long-Term Maintenance
+## Long-term maintenance
 
 The project started as an Epitech Innovative Project (EIP), a student project. Once the EIP ends, [@augustin-grosnon](https://github.com/augustin-grosnon) maintains it alone on a best-effort basis:
 
 - Security reports ([SECURITY.md](SECURITY.md)) are handled first.
 - Issues and pull requests are answered, possibly later than the [response times](CONTRIBUTING.md#response-times).
-- Dependabot keeps the GitHub Actions and NuGet dependencies up to date.
+- Dependabot proposes updates of the GitHub Actions and of the C# test harness. The native dependencies are updated by hand.
 - New features depend on contributions. The [roadmap](ROADMAP.md) lists those that are welcome.
 
 If maintenance stops, the README gets a final status (what works, known issues, open work) and the repository is archived. The Apache License 2.0 lets anyone fork it and continue.

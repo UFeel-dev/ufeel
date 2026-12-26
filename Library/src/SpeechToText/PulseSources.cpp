@@ -8,10 +8,12 @@
 #include <pulse/context.h>
 #include <pulse/def.h>
 #include <pulse/introspect.h>
+#include <pulse/mainloop-api.h>
 #include <pulse/mainloop.h>
 #include <pulse/operation.h>
 #include <pulse/subscribe.h>
 #include <pulse/thread-mainloop.h>
+#include <pulse/timeval.h>
 #include <string>
 #include <utility>
 
@@ -19,6 +21,7 @@ namespace
 {
 
 constexpr auto kTimeout = std::chrono::seconds(2);
+constexpr auto kReconnectWait = std::chrono::microseconds(std::chrono::seconds(1));
 
 struct MainloopDeleter
 {
@@ -177,48 +180,106 @@ PulseSourceMonitor::PulseSourceMonitor()
         return;
     }
 
+    connect();
+    pa_threaded_mainloop_start(mainloop_);
+}
+
+PulseSourceMonitor::~PulseSourceMonitor()
+{
+    if (mainloop_ == nullptr)
+    {
+        return;
+    }
+
+    pa_threaded_mainloop_stop(mainloop_);
+    if (retry_ != nullptr)
+    {
+        pa_threaded_mainloop_get_api(mainloop_)->time_free(retry_);
+    }
+    disconnect();
+    pa_threaded_mainloop_free(mainloop_);
+}
+
+void PulseSourceMonitor::connect()
+{
     context_ = pa_context_new(pa_threaded_mainloop_get_api(mainloop_), "UFeel");
 
     if (context_ == nullptr)
     {
+        connectLater();
         return;
     }
 
     pa_context_set_state_callback(
         context_,
-        [](pa_context* context, void* userData) -> void {
-            if (pa_context_get_state(context) == PA_CONTEXT_READY)
-            {
-                static_cast<PulseSourceMonitor*>(userData)->subscribe();
-            }
+        [](pa_context* /*context*/, void* userData) -> void {
+            static_cast<PulseSourceMonitor*>(userData)->onStateChanged();
         },
         this
     );
 
     if (pa_context_connect(context_, nullptr, PA_CONTEXT_NOAUTOSPAWN, nullptr) < 0)
     {
+        connectLater();
+    }
+}
+
+void PulseSourceMonitor::disconnect()
+{
+    if (context_ == nullptr)
+    {
         return;
     }
 
-    pa_threaded_mainloop_start(mainloop_);
+    pa_context_set_state_callback(context_, nullptr, nullptr);
+    pa_context_disconnect(context_);
+    pa_context_unref(context_);
+    context_ = nullptr;
 }
 
-PulseSourceMonitor::~PulseSourceMonitor()
+void PulseSourceMonitor::connectLater()
 {
-    if (mainloop_ != nullptr)
+    lost_ = true;
+    if (retry_ != nullptr)
     {
-        pa_threaded_mainloop_stop(mainloop_);
+        return;
     }
 
-    if (context_ != nullptr)
+    timeval time{};
+    pa_timeval_add(pa_gettimeofday(&time), kReconnectWait.count());
+
+    auto* api = pa_threaded_mainloop_get_api(mainloop_);
+    retry_ = api->time_new(
+        api,
+        &time,
+        [](pa_mainloop_api* loop, pa_time_event* event, const timeval* /*time*/, void* userData)
+            -> void {
+            auto* monitor = static_cast<PulseSourceMonitor*>(userData);
+            loop->time_free(event);
+            monitor->retry_ = nullptr;
+            monitor->disconnect();
+            monitor->connect();
+        },
+        this
+    );
+}
+
+void PulseSourceMonitor::onStateChanged()
+{
+    const pa_context_state_t state = pa_context_get_state(context_);
+    if (!PA_CONTEXT_IS_GOOD(state))
     {
-        pa_context_disconnect(context_);
-        pa_context_unref(context_);
+        connectLater();
+        return;
     }
 
-    if (mainloop_ != nullptr)
+    if (state == PA_CONTEXT_READY)
     {
-        pa_threaded_mainloop_free(mainloop_);
+        if (std::exchange(lost_, false))
+        {
+            changed_ = true;
+        }
+        subscribe();
     }
 }
 

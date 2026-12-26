@@ -34,6 +34,7 @@ public:
     static void setCallbackInputAvailable(bool available);
     static void setCallbackFrameCount(unsigned long frameCount);
     static void invokeCallbackOnStop(bool enabled);
+    static void loseStream();
 
     static auto initializeCount() -> int;
     static auto openedDevice() -> PaDeviceIndex;

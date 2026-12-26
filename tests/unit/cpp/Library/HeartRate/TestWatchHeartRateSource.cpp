@@ -123,6 +123,10 @@ TEST(
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
 
+    ASSERT_TRUE(sendHeartRatePacket(port, "72abc", 5));
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
+
     ASSERT_TRUE(sendHeartRatePacket(port, "19", 2));
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
@@ -135,7 +139,7 @@ TEST(
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
 
-    ASSERT_TRUE(sendHeartRatePacket(port, "72", 2));
+    ASSERT_TRUE(sendHeartRatePacket(port, "72\n", 3));
     EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 72).bpm, 72U);
 }
 
@@ -149,9 +153,11 @@ TEST(
     source.setPairingCode("4821");
 
     ASSERT_TRUE(sendHeartRatePacket(port, "72", 2));
-    ASSERT_TRUE(sendHeartRatePacket(port, "1111:73", 7));
-    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::WrongPairingCode).bpm, 0U);
+    source.setPairingCode("4821");
     EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
+    ASSERT_TRUE(sendHeartRatePacket(port, "1111:73", 7));
+    EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::WrongPairingCode).bpm, 0U);
 
     ASSERT_TRUE(sendHeartRatePacket(port, "4821:74", 7));
     EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 74).bpm, 74U);
@@ -214,6 +220,35 @@ TEST(
     EXPECT_EQ(source.read().bpm, 0U);
     EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
     closeTestSocket(reservedSocket);
+}
+
+TEST(
+    WatchHeartRateSourceTest, OpensThePortOnceItIsFree
+)
+{
+    const TestSocket reservedSocket = openTestSocket(SOCK_DGRAM);
+    ASSERT_NE(reservedSocket, kNoTestSocket);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_ANY);
+    TestSocketLength addressLength = sizeof(address);
+    ASSERT_EQ(::bind(reservedSocket, reinterpret_cast<sockaddr*>(&address), sizeof(address)), 0);
+    ASSERT_EQ(
+        ::getsockname(reservedSocket, reinterpret_cast<sockaddr*>(&address), &addressLength), 0
+    );
+    const WatchHeartRateSource source(ntohs(address.sin_port));
+    ASSERT_EQ(source.port(), 0U);
+
+    closeTestSocket(reservedSocket);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (source.port() == 0 && std::chrono::steady_clock::now() < deadline)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+
+    ASSERT_EQ(source.port(), ntohs(address.sin_port));
+    ASSERT_TRUE(sendHeartRatePacket(source.port(), "72", 2));
+    EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 72).bpm, 72U);
 }
 
 #ifndef _WIN32

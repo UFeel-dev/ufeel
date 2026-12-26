@@ -10,6 +10,13 @@
 #include <utility>
 #include <vector>
 
+auto EmotionTrackerSettings::smoothingWeight(
+    std::chrono::duration<double> elapsed
+) const -> double
+{
+    return smoothingSeconds > 0.0 ? 1.0 - std::exp(-elapsed.count() / smoothingSeconds) : 1.0;
+}
+
 EmotionTracker::EmotionTracker(
     std::vector<std::string> classes,
     const std::vector<float>& thresholds,
@@ -62,9 +69,7 @@ auto EmotionTracker::update(
     }
     else
     {
-        const double alpha = settings_.smoothingSeconds > 0.0
-                                 ? 1.0 - std::exp(-elapsed.count() / settings_.smoothingSeconds)
-                                 : 1.0;
+        const double alpha = settings_.smoothingWeight(elapsed);
         for (std::size_t index = 0; index < scores_.size(); ++index)
         {
             scores_.at(index) += alpha * (probabilities->at(index) - scores_.at(index));

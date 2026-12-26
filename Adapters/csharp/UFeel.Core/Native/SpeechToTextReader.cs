@@ -23,6 +23,9 @@ namespace UFeel.Native
             if (!Enum.IsDefined(typeof(SpeechToTextStatus), result.Status))
                 throw new InvalidOperationException($"Unknown native speech status ({result.Status}).");
 
+            if ((SpeechToTextStatus)result.Status == SpeechToTextStatus.UnsupportedFeature)
+                return new SpeechToTextResult(SpeechToTextStatus.UnsupportedFeature, string.Empty);
+
             if (result.Speech == IntPtr.Zero)
                 throw new InvalidOperationException("The native speech-to-text result has no string buffer.");
 

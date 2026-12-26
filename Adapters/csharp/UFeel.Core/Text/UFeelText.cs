@@ -34,6 +34,19 @@ namespace UFeel
                     .Select(pair => string.Format(CultureInfo.InvariantCulture, "{0}: {1:F3}", pair.Key, pair.Value)));
         }
 
+        public static string Affect(EmotionResult result)
+        {
+            if (result.Affect is not Affect affect)
+                return "Valence and arousal unavailable";
+
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "Valence: {0:F2}{2}Arousal: {1:F2}",
+                affect.Valence,
+                affect.Arousal,
+                Environment.NewLine);
+        }
+
         public static string DominantEmotion(EmotionResult result)
         {
             return result.Dominant is EmotionType dominant ? dominant.ToString() : "None";
@@ -135,8 +148,117 @@ namespace UFeel
                 HeartRateStatus.JsonParseOutOfRange => "JSON parse - out of range",
                 HeartRateStatus.RequestFailed => "Request failed",
                 HeartRateStatus.NoData => "No data",
+                HeartRateStatus.WrongPairingCode => "Wrong pairing code",
                 HeartRateStatus.UnsupportedFeature => "Heart rate is not built in",
                 _ => "Heart rate unavailable",
+            };
+        }
+
+        public static string HandTracking(HandTrackingResult result)
+        {
+            if (result is null)
+                throw new ArgumentNullException(nameof(result));
+
+            if (!result.IsValid)
+            {
+                return result.Status switch
+                {
+                    HandTrackingStatus.HandUnavailable => "No hand",
+                    HandTrackingStatus.FrameUnavailable => "Camera frame unavailable",
+                    HandTrackingStatus.UnsupportedFeature => "Hand tracking is not built in",
+                    _ => "Hand tracking unavailable",
+                };
+            }
+
+            return string.Join(
+                Environment.NewLine,
+                result.Hands.Select(hand => string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0} hand: {1}{2}, pointer ({3:F2}, {4:F2}){5}",
+                    hand.Handedness,
+                    hand.Gesture,
+                    hand.IsPinching ? ", pinching" : string.Empty,
+                    hand.PointerX,
+                    hand.PointerY,
+                    HandPlacement(hand.Feedback) is { Length: > 0 } advice ? $", {advice}" : string.Empty)));
+        }
+
+        /// <summary>Tells the player how to move the hand, empty when it is well placed.</summary>
+        public static string HandPlacement(HandFeedback feedback)
+        {
+            if ((feedback & HandFeedback.TooClose) != 0)
+                return "Move back";
+            if ((feedback & HandFeedback.TooFar) != 0)
+                return "Come closer";
+            if ((feedback & HandFeedback.LeftEdge) != 0)
+                return "Move right";
+            if ((feedback & HandFeedback.RightEdge) != 0)
+                return "Move left";
+            if ((feedback & HandFeedback.TopEdge) != 0)
+                return "Move down";
+            if ((feedback & HandFeedback.BottomEdge) != 0)
+                return "Raise your hand";
+
+            return string.Empty;
+        }
+
+        public static string BodyTracking(BodyTrackingResult result)
+        {
+            if (result is null)
+                throw new ArgumentNullException(nameof(result));
+
+            if (!result.IsValid || result.Body is not { } body)
+            {
+                return result.Status switch
+                {
+                    BodyTrackingStatus.BodyUnavailable => "No body",
+                    BodyTrackingStatus.FrameUnavailable => "Camera frame unavailable",
+                    BodyTrackingStatus.UnsupportedFeature => "Body tracking is not built in",
+                    _ => "Body tracking unavailable",
+                };
+            }
+
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "Left arm {0:F0} deg, right arm {1:F0} deg, lean {2:F0} deg{3}",
+                body.LeftArm.Angle,
+                body.RightArm.Angle,
+                body.Lean,
+                BodyPlacement(body.Feedback) is { Length: > 0 } advice ? $", {advice}" : string.Empty);
+        }
+
+        /// <summary>Tells the player how to move, empty when the body is well placed.</summary>
+        public static string BodyPlacement(BodyFeedback feedback)
+        {
+            if ((feedback & (BodyFeedback.TooClose | BodyFeedback.TopEdge | BodyFeedback.BottomEdge)) != 0)
+                return "Step back";
+            if ((feedback & BodyFeedback.TooFar) != 0)
+                return "Come closer";
+            if ((feedback & BodyFeedback.LeftEdge) != 0)
+                return "Move right";
+            if ((feedback & BodyFeedback.RightEdge) != 0)
+                return "Move left";
+
+            return string.Empty;
+        }
+
+        public static string FaceRecognition(FaceRecognitionResult result)
+        {
+            if (result is null)
+                throw new ArgumentNullException(nameof(result));
+
+            return result.Status switch
+            {
+                FaceRecognitionStatus.Valid => string.Format(
+                    CultureInfo.InvariantCulture, "Person {0}, similarity {1:F2}", result.PersonId, result.Similarity),
+                FaceRecognitionStatus.Remembering => string.Format(
+                    CultureInfo.InvariantCulture, "Remembering, {0:F0}%", result.RememberProgress * 100F),
+                FaceRecognitionStatus.Checking => "Checking the face",
+                FaceRecognitionStatus.Unknown => "Nobody remembered",
+                FaceRecognitionStatus.FaceUnavailable => "No face",
+                FaceRecognitionStatus.FrameUnavailable => "Camera frame unavailable",
+                FaceRecognitionStatus.UnsupportedFeature => "Face recognition is not built in",
+                _ => "Face recognition unavailable",
             };
         }
 
@@ -167,7 +289,7 @@ namespace UFeel
 
             lines.Add(string.Format(
                 CultureInfo.InvariantCulture,
-                "Horizontal span: {0:F3}; vertical span: {1:F3}",
+                "Horizontal span: {0:F3}, vertical span: {1:F3}",
                 diagnostics.HorizontalSpan,
                 diagnostics.VerticalSpan));
 

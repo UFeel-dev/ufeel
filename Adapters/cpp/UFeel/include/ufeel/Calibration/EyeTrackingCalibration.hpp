@@ -39,14 +39,14 @@ public:
     static constexpr std::array<EyeTrackingCalibrationTarget, 9> targets{
         {
             {.x = 0.5F, .y = 0.5F},
-            {.x = 0.1F, .y = 0.1F},
-            {.x = 0.1F, .y = 0.9F},
-            {.x = 0.9F, .y = 0.1F},
-            {.x = 0.9F, .y = 0.9F},
-            {.x = 0.1F, .y = 0.5F},
-            {.x = 0.5F, .y = 0.1F},
-            {.x = 0.9F, .y = 0.5F},
-            {.x = 0.5F, .y = 0.9F},
+            {.x = 0.05F, .y = 0.05F},
+            {.x = 0.05F, .y = 0.95F},
+            {.x = 0.95F, .y = 0.05F},
+            {.x = 0.95F, .y = 0.95F},
+            {.x = 0.05F, .y = 0.5F},
+            {.x = 0.5F, .y = 0.05F},
+            {.x = 0.95F, .y = 0.5F},
+            {.x = 0.5F, .y = 0.95F},
         },
     };
 

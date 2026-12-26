@@ -88,6 +88,15 @@ private:
     auto drawHeartRateTab(Vector2 position, float width, bool interactive) -> float;
     void applyPairingCode();
 
+    auto drawHandTrackingTab(Vector2 position, float width, bool interactive) -> float;
+    void setMaxHands(std::size_t count);
+    void drawHands(Rectangle frame) const;
+    void drawHandPointer() const;
+    [[nodiscard]] auto drawBodyTrackingTab(Vector2 position, float width) const -> float;
+    void drawBody(Rectangle frame) const;
+    auto drawFaceRecognitionTab(Vector2 position, float width, bool interactive) -> float;
+    void toggleFaceRecognition();
+
     template <typename Result, typename Handler>
     void poll(std::future<Result>& pending, Handler handle);
 
@@ -138,6 +147,12 @@ private:
     std::string requestedPairingCode_;
     std::string pairingStatus_ = "Every watch is accepted";
     std::future<void> pendingPairingCode_;
+
+    std::size_t maxHands_ = 2;
+    std::future<void> pendingMaxHands_;
+
+    bool recognizing_ = false;
+    std::future<void> pendingPeople_;
 
     std::size_t headWeight_ = 0;
     std::future<void> pendingHeadWeight_;

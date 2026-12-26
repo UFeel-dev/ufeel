@@ -38,6 +38,51 @@
     "name": "features",
     "size": 1280
   },
+  "affect": {
+    "name": "affect",
+    "shape": [
+      1,
+      2
+    ],
+    "order": [
+      "valence",
+      "arousal"
+    ],
+    "range": [
+      -1,
+      1
+    ],
+    "weights": {
+      "angry": [
+        -0.46,
+        0.82
+      ],
+      "disgusted": [
+        -0.4,
+        0.38
+      ],
+      "fearful": [
+        -0.19,
+        0.81
+      ],
+      "happy": [
+        0.79,
+        0.13
+      ],
+      "neutral": [
+        -0.1,
+        -0.05
+      ],
+      "sad": [
+        -0.54,
+        -0.32
+      ],
+      "surprised": [
+        0.1,
+        0.54
+      ]
+    }
+  },
   "face_crop": {
     "detector": "face_detection_yunet_2023mar.onnx",
     "detector_score": 0.8,
@@ -62,5 +107,5 @@
     "face_timeout_seconds": 1.0
   },
   "temperature": 0.7970147677667412,
-  "model_id": "6d586e12d9f5a5079e0722306271b34405a3b6b95ac83918553737341552f8d0"
+  "model_id": "c291adf71897b33bc933cda1f6faf37fe420ea9a98b9ddc05d97786886b6a990"
 }

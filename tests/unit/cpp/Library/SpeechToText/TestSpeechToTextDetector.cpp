@@ -1,5 +1,6 @@
 #include "Library/SpeechToText/TestSupport/WavAudioSource.hpp"
 #include "SpeechToText/AudioCapture.hpp"
+#include "SpeechToText/PulseSources.hpp"
 #include "SpeechToText/SpeechToTextDetector.hpp"
 #include "TestDoubles.hpp"
 #include "portaudio.h"
@@ -8,10 +9,13 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <gtest/gtest.h>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -44,6 +48,7 @@ struct FakePortAudioState
     bool callbackInputAvailable = true;
     unsigned long callbackFrameCount = 1600;
     bool invokeCallbackOnStop = false;
+    FakePaStream* stream = nullptr;
 
     int initializeCount = 0;
     PaDeviceIndex openedDevice = paNoDevice;
@@ -181,6 +186,11 @@ void PortAudioFake::invokeCallbackOnStop(
 )
 {
     fakePortAudioState().invokeCallbackOnStop = enabled;
+}
+
+void PortAudioFake::loseStream()
+{
+    fakePortAudioState().stream->active = false;
 }
 
 auto PortAudioFake::initializeCount() -> int
@@ -345,11 +355,12 @@ auto Pa_OpenStream(
     state.openedChannelCount = inputParameters->channelCount;
     state.openedSampleRate = sampleRate;
 
-    *stream = reinterpret_cast<PaStream*>(new FakePaStream{
+    state.stream = new FakePaStream{
         .callback = callback,
         .userData = userData,
         .channelCount = inputParameters->channelCount,
-    });
+    };
+    *stream = reinterpret_cast<PaStream*>(state.stream);
 
     return paNoError;
 }
@@ -464,7 +475,24 @@ protected:
         speech_to_text_test::PortAudioFake::reset();
     }
 
+    auto detectorOnSoundServer() -> std::unique_ptr<SpeechToTextDetector>
+    {
+        speech_to_text_test::PortAudioFake::setHostApiType(paPulseAudio);
+        return std::make_unique<SpeechToTextDetector>(
+            modelPath_,
+            std::make_unique<AudioCapture>(
+                [] -> std::optional<PulseSources> {
+                    return PulseSources{.sources = {{.name = "usb", .description = "USB"}}};
+                },
+                [this] -> std::function<bool()> {
+                    return [this] -> bool { return std::exchange(devicesChanged_, false); };
+                }
+            )
+        );
+    }
+
     const std::string modelPath_ = "fake-model";
+    bool devicesChanged_ = false;
 };
 
 TEST_F(
@@ -763,6 +791,246 @@ TEST_F(
 
     detector.toggle(false);
     EXPECT_EQ(detector.process(), "final sentence");
+}
+
+TEST_F(
+    TestSpeechToTextDetector, CaptureStartsOnceAMicrophoneIsPluggedIn
+)
+{
+    using speech_to_text_test::PortAudioFake;
+
+    PortAudioFake::setDevices({});
+    auto const detector = detectorOnSoundServer();
+    detector->toggle(true);
+    EXPECT_EQ(PortAudioFake::openedDevice(), paNoDevice);
+
+    PortAudioFake::setDevices({{.name = "usb"}});
+    devicesChanged_ = true;
+    EXPECT_TRUE(detector->microphonesChanged());
+    EXPECT_FALSE(detector->microphonesChanged());
+    EXPECT_EQ(PortAudioFake::openedDevice(), 0);
+
+    detector->toggle(false);
+    EXPECT_EQ(detector->process(), "final sentence");
+}
+
+TEST_F(
+    TestSpeechToTextDetector, ADisabledCaptureStaysStoppedWhenTheMicrophonesChange
+)
+{
+    using speech_to_text_test::PortAudioFake;
+
+    PortAudioFake::setDevices({});
+    auto const detector = detectorOnSoundServer();
+    detector->toggle(true);
+    detector->toggle(false);
+
+    PortAudioFake::setDevices({{.name = "usb"}});
+    devicesChanged_ = true;
+    EXPECT_TRUE(detector->microphonesChanged());
+
+    EXPECT_EQ(PortAudioFake::openedDevice(), paNoDevice);
+}
+
+TEST_F(
+    TestSpeechToTextDetector, ALostCaptureRestartsWhenTheMicrophonesChange
+)
+{
+    using speech_to_text_test::PortAudioFake;
+
+    PortAudioFake::setDevices({{.name = "usb"}});
+    auto const detector = detectorOnSoundServer();
+    detector->toggle(true);
+    int const initialized = PortAudioFake::initializeCount();
+
+    devicesChanged_ = true;
+    EXPECT_TRUE(detector->microphonesChanged());
+    EXPECT_EQ(PortAudioFake::initializeCount(), initialized);
+
+    PortAudioFake::loseStream();
+    devicesChanged_ = true;
+    EXPECT_TRUE(detector->microphonesChanged());
+    EXPECT_EQ(PortAudioFake::initializeCount(), initialized + 1);
+}
+
+TEST_F(
+    TestSpeechToTextDetector, ACaptureLostAfterTheChangeRestarts
+)
+{
+    using speech_to_text_test::PortAudioFake;
+
+    PortAudioFake::setDevices({{.name = "usb"}});
+    auto const detector = detectorOnSoundServer();
+    detector->toggle(true);
+    devicesChanged_ = true;
+    EXPECT_TRUE(detector->microphonesChanged());
+    int const initialized = PortAudioFake::initializeCount();
+
+    PortAudioFake::loseStream();
+    detector->recoverCapture();
+
+    EXPECT_EQ(PortAudioFake::initializeCount(), initialized + 1);
+}
+
+TEST_F(
+    TestSpeechToTextDetector, ACaptureThatDeliversNothingRestarts
+)
+{
+    using speech_to_text_test::PortAudioFake;
+
+    PortAudioFake::setDevices({{.name = "usb"}});
+    auto const detector = detectorOnSoundServer();
+    detector->toggle(true);
+    int const initialized = PortAudioFake::initializeCount();
+
+    std::this_thread::sleep_for(AudioCapture::silentTimeout + std::chrono::milliseconds(50));
+    detector->recoverCapture();
+
+    EXPECT_EQ(PortAudioFake::initializeCount(), initialized + 1);
+}
+
+TEST_F(
+    TestSpeechToTextDetector, RetriesLessAndLessOftenWithoutAMicrophone
+)
+{
+    using speech_to_text_test::PortAudioFake;
+
+    PortAudioFake::setDevices({});
+    auto const detector = detectorOnSoundServer();
+    detector->toggle(true);
+    auto now = SpeechToTextDetector::Clock::now();
+    int const initialized = PortAudioFake::initializeCount();
+    detector->recoverCapture(now);
+    EXPECT_EQ(PortAudioFake::initializeCount(), initialized);
+
+    devicesChanged_ = true;
+    detector->recoverCapture(now);
+    EXPECT_EQ(PortAudioFake::initializeCount(), initialized + 1);
+    for (int second = 1; second <= 10; ++second)
+    {
+        detector->recoverCapture(now + std::chrono::seconds(second));
+    }
+    EXPECT_EQ(PortAudioFake::initializeCount(), initialized + 4);
+
+    PortAudioFake::setDevices({{.name = "usb"}});
+    detector->recoverCapture(now + std::chrono::seconds(60));
+    EXPECT_EQ(PortAudioFake::openedDevice(), 0);
+}
+
+TEST_F(
+    TestSpeechToTextDetector, UsesTheSelectedMicrophoneAgainWhenItComesBack
+)
+{
+    using speech_to_text_test::PortAudioFake;
+
+    const PulseSources both{
+        .sources = {{.name = "mic"}, {.name = "headset"}}, .defaultSource = "mic"};
+    PulseSources sources = both;
+    PortAudioFake::setHostApiType(paPulseAudio);
+    PortAudioFake::setDevices({{.name = "Default Source"}, {.name = "mic"}, {.name = "headset"}});
+    SpeechToTextDetector detector(
+        modelPath_,
+        std::make_unique<AudioCapture>(
+            [&sources] -> std::optional<PulseSources> { return sources; },
+            [this] -> std::function<bool()> {
+                return [this] -> bool { return std::exchange(devicesChanged_, false); };
+            }
+        )
+    );
+    detector.toggle(true);
+    ASSERT_TRUE(detector.selectMicrophone("headset"));
+    ASSERT_EQ(PortAudioFake::openedDevice(), 2);
+
+    PortAudioFake::setDevices({{.name = "Default Source"}, {.name = "mic"}});
+    sources.sources.pop_back();
+    PortAudioFake::loseStream();
+    devicesChanged_ = true;
+    detector.recoverCapture();
+    EXPECT_EQ(PortAudioFake::openedDevice(), 0);
+
+    PortAudioFake::setDevices({{.name = "Default Source"}, {.name = "mic"}, {.name = "headset"}});
+    sources = both;
+    devicesChanged_ = true;
+    detector.recoverCapture();
+    EXPECT_EQ(PortAudioFake::openedDevice(), 2);
+}
+
+TEST_F(
+    TestSpeechToTextDetector, FollowsTheDefaultMicrophone
+)
+{
+    using speech_to_text_test::PortAudioFake;
+
+    PulseSources sources{.sources = {{.name = "mic"}, {.name = "headset"}}, .defaultSource = "mic"};
+    PortAudioFake::setHostApiType(paPulseAudio);
+    PortAudioFake::setDevices({{.name = "Default Source"}, {.name = "mic"}, {.name = "headset"}});
+    SpeechToTextDetector detector(
+        modelPath_,
+        std::make_unique<AudioCapture>(
+            [&sources] -> std::optional<PulseSources> { return sources; },
+            [this] -> std::function<bool()> {
+                return [this] -> bool { return std::exchange(devicesChanged_, false); };
+            }
+        )
+    );
+    detector.toggle(true);
+    int const initialized = PortAudioFake::initializeCount();
+
+    devicesChanged_ = true;
+    detector.recoverCapture();
+    EXPECT_EQ(PortAudioFake::initializeCount(), initialized);
+
+    sources.defaultSource = "headset";
+    devicesChanged_ = true;
+    detector.recoverCapture();
+    EXPECT_EQ(PortAudioFake::initializeCount(), initialized + 1);
+}
+
+TEST_F(
+    TestSpeechToTextDetector, StartsWhenTheSoundServerComesUpLater
+)
+{
+    using speech_to_text_test::PortAudioFake;
+
+    PortAudioFake::setDevices({});
+    bool up = false;
+    SpeechToTextDetector detector(
+        modelPath_,
+        std::make_unique<AudioCapture>(
+            [&up] -> std::optional<PulseSources> {
+                return up ? std::optional(PulseSources{.sources = {{.name = "usb"}}})
+                          : std::nullopt;
+            },
+            [this] -> std::function<bool()> {
+                return [this] -> bool { return std::exchange(devicesChanged_, false); };
+            }
+        )
+    );
+    detector.toggle(true);
+    EXPECT_EQ(PortAudioFake::openedDevice(), paNoDevice);
+
+    up = true;
+    PortAudioFake::setHostApiType(paPulseAudio);
+    PortAudioFake::setDevices({{.name = "usb"}});
+    devicesChanged_ = true;
+    detector.recoverCapture();
+
+    EXPECT_EQ(PortAudioFake::openedDevice(), 0);
+}
+
+TEST_F(
+    TestSpeechToTextDetector, ListingMicrophonesStartsACaptureThatHadNone
+)
+{
+    using speech_to_text_test::PortAudioFake;
+
+    PortAudioFake::setDevices({});
+    SpeechToTextDetector detector(modelPath_);
+    detector.toggle(true);
+
+    PortAudioFake::setDevices({{.name = "USB"}});
+    EXPECT_EQ(detector.microphones().size(), 1U);
+    EXPECT_EQ(PortAudioFake::openedDevice(), 0);
 }
 
 TEST_F(

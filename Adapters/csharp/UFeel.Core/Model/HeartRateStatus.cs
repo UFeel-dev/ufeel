@@ -11,5 +11,6 @@ namespace UFeel
         RequestFailed = 9,
         JsonParseError = 10,
         JsonParseOutOfRange = 11,
+        WrongPairingCode = 12,
     }
 }

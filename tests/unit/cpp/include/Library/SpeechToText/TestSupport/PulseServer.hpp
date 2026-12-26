@@ -18,10 +18,25 @@ public:
 
     PulseServer()
     {
+        if (start())
+        {
+            address_.emplace("PULSE_SERVER", "unix:" + (directory_.path() / "native").string());
+            ready_ = pactl({"info"});
+        }
+    }
+
+    void stop()
+    {
+        server_.reset();
+        std::filesystem::remove(directory_.path() / "native");
+    }
+
+    auto start() -> bool
+    {
         const auto server = findProgram("pulseaudio");
         if (server.empty() || directory_.path().empty())
         {
-            return;
+            return false;
         }
 
         const auto socket = directory_.path() / "native";
@@ -47,14 +62,8 @@ public:
                 {"XDG_RUNTIME_DIR", home},
             }
         );
-        if (!server_->started() ||
-            !waitUntil([&socket] -> bool { return std::filesystem::exists(socket); }))
-        {
-            return;
-        }
-
-        address_.emplace("PULSE_SERVER", "unix:" + socket.string());
-        ready_ = pactl({"info"});
+        return server_->started() &&
+               waitUntil([&socket] -> bool { return std::filesystem::exists(socket); });
     }
 
     [[nodiscard]] auto ready() const -> bool

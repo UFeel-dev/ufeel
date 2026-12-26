@@ -61,6 +61,14 @@ namespace UFeel.Interop
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeAffect
+    {
+        public int Source;
+        public float Valence;
+        public float Arousal;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct NativeEmotionsResult
     {
         public int Status;
@@ -70,6 +78,7 @@ namespace UFeel.Interop
         public IntPtr Scores;
         public int HasFace;
         public NativeRect Face;
+        public NativeAffect Affect;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -196,6 +205,152 @@ namespace UFeel.Interop
         public float StartMaxSeconds;
         public float EndSilenceSeconds;
         public float MaxSeconds;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativePoint3
+    {
+        public float X;
+        public float Y;
+        public float Z;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeHand
+    {
+        public const int LandmarkCount = 21;
+        public const int FingerCount = 5;
+
+        public int Id;
+        public int Handedness;
+        public float HandednessScore;
+        public float Presence;
+        public NativeRect Box;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = LandmarkCount)]
+        public NativePoint3[] Landmarks;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = LandmarkCount)]
+        public NativePoint3[] WorldLandmarks;
+
+        public float PointerX;
+        public float PointerY;
+        public float VelocityX;
+        public float VelocityY;
+        public int Gesture;
+        public float GestureScore;
+        public int ExtendedFingers;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = FingerCount)]
+        public float[] FingerCurl;
+
+        public float PinchStrength;
+        public int IsPinching;
+        public uint PinchCount;
+        public int LastSwipe;
+        public uint SwipeCount;
+        public int Feedback;
+        public float TrackedSeconds;
+
+        public static NativeHand Empty()
+        {
+            return new NativeHand
+            {
+                Landmarks = new NativePoint3[LandmarkCount],
+                WorldLandmarks = new NativePoint3[LandmarkCount],
+                FingerCurl = new float[FingerCount],
+            };
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeHandTrackingResult
+    {
+        public const int MaxHands = 2;
+
+        public int Status;
+        public int Count;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = MaxHands)]
+        public NativeHand[] Hands;
+
+        public static NativeHandTrackingResult Empty()
+        {
+            NativeHand[] hands = new NativeHand[MaxHands];
+            for (int i = 0; i < hands.Length; i++)
+                hands[i] = NativeHand.Empty();
+
+            return new NativeHandTrackingResult { Hands = hands };
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeBodyPoint
+    {
+        public float X;
+        public float Y;
+        public float Z;
+        public float Visibility;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeBodyArm
+    {
+        public float Angle;
+        public float Bend;
+        public float Visibility;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeBody
+    {
+        public const int LandmarkCount = 33;
+
+        public float Presence;
+        public NativeRect Box;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = LandmarkCount)]
+        public NativeBodyPoint[] Landmarks;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = LandmarkCount)]
+        public NativeBodyPoint[] WorldLandmarks;
+
+        public float PositionX;
+        public float PositionY;
+        public float Lean;
+        public NativeBodyArm LeftArm;
+        public NativeBodyArm RightArm;
+        public int Feedback;
+        public float TrackedSeconds;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeBodyTrackingResult
+    {
+        public int Status;
+        public NativeBody Body;
+
+        public static NativeBodyTrackingResult Empty()
+        {
+            return new NativeBodyTrackingResult
+            {
+                Body = new NativeBody
+                {
+                    Landmarks = new NativeBodyPoint[NativeBody.LandmarkCount],
+                    WorldLandmarks = new NativeBodyPoint[NativeBody.LandmarkCount],
+                },
+            };
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NativeFaceRecognitionResult
+    {
+        public int Status;
+        public uint PersonId;
+        public float Similarity;
+        public float RememberProgress;
+        public NativeRect Face;
     }
 
     [StructLayout(LayoutKind.Sequential)]

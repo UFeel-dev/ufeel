@@ -23,6 +23,7 @@ RUN apt-get update && \
         libasound2-dev \
         libpulse-dev \
         meson \
+        nasm \
         dbus \
         pulseaudio \
         && \
@@ -32,9 +33,11 @@ RUN apt-get update && \
 RUN rm /etc/alsa/conf.d/50-jack.conf
 
 ARG CMAKE_VERSION=3.31.6
+ARG CMAKE_SHA256=5a1133ff103c71eb5120e2cc3de922733e7d8a26a98ae716397e8676adb367bf
 
 RUN wget "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz" \
         -O /tmp/cmake.tar.gz && \
+    echo "${CMAKE_SHA256}  /tmp/cmake.tar.gz" | sha256sum --check --quiet && \
     tar -xzf /tmp/cmake.tar.gz -C /opt && \
     rm /tmp/cmake.tar.gz
 

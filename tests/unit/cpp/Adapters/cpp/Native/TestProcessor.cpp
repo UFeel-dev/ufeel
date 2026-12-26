@@ -1,21 +1,27 @@
 #include "Adapters/cpp/TestSupport/FakeProcessor.hpp"
+#include "BodyTracking/BodyTrackingResult.hpp"
 #include "DataProcessor.hpp"
 #include "Emotions/EmotionResult.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
+#include "FaceRecognition/FaceRecognitionResult.hpp"
+#include "HandTracking/HandTrackingResult.hpp"
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
 #include "opencv2/core/hal/interface.h"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/Flags.hpp"
 #include "ufeel/Model/Frame.hpp"
 #include "ufeel/Model/FrameSource.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
 #include "ufeel/Model/Status.hpp"
@@ -83,6 +89,153 @@ TEST(
     backend->heartRateStatus = DataProcessorStatus::InvalidArgument;
     EXPECT_EQ(
         errorStatus([&processor] -> void { processor.setHeartRatePairingCode("4:8"); }),
+        ufeel::Status::InvalidArgument
+    );
+}
+
+TEST(
+    ProcessorTest, ReadsTrackedHands
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    Hand hand;
+    hand.id = 3;
+    hand.handedness = Handedness::Left;
+    hand.landmarks.at(8) = {.x = 0.4F, .y = 0.3F, .z = -0.1F};
+    hand.gesture = HandGesture::Victory;
+    hand.extendedFingers = HandFingerIndex | HandFingerMiddle;
+    hand.fingerCurl = {0.9F, 0.1F, 0.1F, 0.8F, 0.8F};
+    hand.pinching = true;
+    hand.pinchCount = 2;
+    hand.lastSwipe = HandSwipe::Up;
+    hand.feedback = HandFeedbackTooFar;
+    backend->handTracking = {.status = HandTrackingStatus::Valid, .hands = {hand}};
+
+    const auto result = processor.handTracking();
+
+    ASSERT_TRUE(result.isValid());
+    ASSERT_EQ(result.hands.size(), 1U);
+    const auto& read = result.hands.front();
+    EXPECT_EQ(read.id, 3);
+    EXPECT_EQ(read.handedness, ufeel::Handedness::Left);
+    EXPECT_FLOAT_EQ(read.landmarks.at(8).z, -0.1F);
+    EXPECT_EQ(read.gesture, ufeel::HandGesture::Victory);
+    EXPECT_EQ(read.extendedFingers, ufeel::HandFingers::Index | ufeel::HandFingers::Middle);
+    EXPECT_FLOAT_EQ(read.fingerCurl.at(3), 0.8F);
+    EXPECT_TRUE(read.pinching);
+    EXPECT_EQ(read.pinchCount, 2U);
+    EXPECT_EQ(read.lastSwipe, ufeel::HandSwipe::Up);
+    EXPECT_EQ(read.feedback, ufeel::HandFeedback::TooFar);
+    EXPECT_TRUE(result.find(ufeel::Handedness::Left).has_value());
+    EXPECT_FALSE(result.find(ufeel::Handedness::Right).has_value());
+
+    backend->handTracking = {.status = HandTrackingStatus::HandUnavailable, .hands = {}};
+    EXPECT_EQ(processor.handTracking().status, ufeel::HandTrackingStatus::HandUnavailable);
+    backend->unsupportedFeatures = HandTracking;
+    EXPECT_EQ(processor.handTracking().status, ufeel::HandTrackingStatus::UnsupportedFeature);
+}
+
+TEST(
+    ProcessorTest, ReadsTheTrackedBody
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    Body body;
+    body.presence = 0.9F;
+    body.box.width = 0.3F;
+    body.landmarks.at(15) = {.x = 0.4F, .y = 0.3F, .z = -0.1F, .visibility = 0.8F};
+    body.positionX = 0.7F;
+    body.lean = 4.0F;
+    body.leftArm = {.angle = 90.0F, .bend = 5.0F, .visibility = 0.9F};
+    body.rightArm.angle = 180.0F;
+    body.feedback = BodyFeedbackLeftEdge;
+    backend->bodyTracking = {.status = BodyTrackingStatus::Valid, .body = body};
+
+    const auto result = processor.bodyTracking();
+
+    ASSERT_TRUE(result.isValid());
+    EXPECT_FLOAT_EQ(result.body.presence, 0.9F);
+    EXPECT_FLOAT_EQ(result.body.box.width, 0.3F);
+    EXPECT_FLOAT_EQ(result.body.landmarks.at(15).visibility, 0.8F);
+    EXPECT_FLOAT_EQ(result.body.positionX, 0.7F);
+    EXPECT_FLOAT_EQ(result.body.lean, 4.0F);
+    EXPECT_FLOAT_EQ(result.body.leftArm.angle, 90.0F);
+    EXPECT_FLOAT_EQ(result.body.leftArm.bend, 5.0F);
+    EXPECT_FLOAT_EQ(result.body.rightArm.angle, 180.0F);
+    EXPECT_EQ(result.body.feedback, ufeel::BodyFeedback::LeftEdge);
+
+    backend->bodyTracking = {.status = BodyTrackingStatus::BodyUnavailable, .body = {}};
+    EXPECT_EQ(processor.bodyTracking().status, ufeel::BodyTrackingStatus::BodyUnavailable);
+    backend->unsupportedFeatures = BodyTracking;
+    EXPECT_EQ(processor.bodyTracking().status, ufeel::BodyTrackingStatus::UnsupportedFeature);
+}
+
+TEST(
+    ProcessorTest, ReadsTheRecognizedPerson
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    backend->faceRecognition = {
+        .status = FaceRecognitionStatus::Valid,
+        .personId = 3,
+        .similarity = 0.8F,
+        .rememberProgress = 1.0F,
+        .face = {.x = 0.1F, .y = 0.2F, .width = 0.3F, .height = 0.4F},
+    };
+
+    const auto result = processor.faceRecognition();
+
+    ASSERT_TRUE(result.isValid());
+    EXPECT_EQ(result.personId, 3U);
+    EXPECT_FLOAT_EQ(result.similarity, 0.8F);
+    EXPECT_FLOAT_EQ(result.rememberProgress, 1.0F);
+    EXPECT_FLOAT_EQ(result.face.height, 0.4F);
+
+    backend->faceRecognition = {.status = FaceRecognitionStatus::Unknown};
+    EXPECT_EQ(processor.faceRecognition().status, ufeel::FaceRecognitionStatus::Unknown);
+    backend->unsupportedFeatures = FaceRecognition;
+    EXPECT_EQ(processor.faceRecognition().status, ufeel::FaceRecognitionStatus::UnsupportedFeature);
+    EXPECT_TRUE(processor.people().empty());
+}
+
+TEST(
+    ProcessorTest, RemembersAndForgetsPeople
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    processor.beginRememberingFace();
+    EXPECT_TRUE(backend->rememberingFace);
+    processor.cancelRememberingFace();
+    EXPECT_FALSE(backend->rememberingFace);
+
+    EXPECT_EQ(processor.people(), (std::vector<std::uint32_t>{1, 3}));
+    EXPECT_FALSE(processor.forgetPerson(2));
+    EXPECT_TRUE(processor.forgetPerson(1));
+    EXPECT_EQ(processor.people(), std::vector<std::uint32_t>{3});
+    processor.forgetEveryone();
+    EXPECT_TRUE(processor.people().empty());
+
+    EXPECT_TRUE(processor.savePeople("people.txt"));
+    EXPECT_TRUE(processor.loadPeople("people.txt"));
+    backend->peopleFileWorks = false;
+    EXPECT_FALSE(processor.savePeople("people.txt"));
+    EXPECT_FALSE(processor.loadPeople("people.txt"));
+}
+
+TEST(
+    ProcessorTest, ForwardsHandTrackingSettings
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+
+    processor.setHandTrackingMaxHands(1);
+    processor.setHandTrackingPointerArea({.x = 0.1F, .y = 0.2F, .width = 0.6F, .height = 0.5F});
+
+    EXPECT_EQ(backend->handTrackingMaxHands, 1);
+    EXPECT_FLOAT_EQ(backend->handTrackingPointerArea.width, 0.6F);
+    EXPECT_EQ(
+        errorStatus([&processor] -> void { processor.setHandTrackingMaxHands(3); }),
         ufeel::Status::InvalidArgument
     );
 }
@@ -428,6 +581,7 @@ TEST(
     processor.setEyeTrackingCalibrationTarget(0.1F, 0.9F);
     EXPECT_TRUE(processor.finishEyeTrackingCalibration());
     processor.cancelEyeTrackingCalibration();
+    processor.clearEyeTrackingCalibration();
 
     backend->eyeTrackingCalibrationFinished = false;
     EXPECT_FALSE(processor.finishEyeTrackingCalibration());
@@ -575,6 +729,24 @@ TEST(
 }
 
 TEST(
+    ProcessorTest, ReadsTheAffectAndItsSource
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    EXPECT_FALSE(processor.emotions().affect.has_value());
+
+    backend->emotions.affect =
+        Affect{.valence = -0.2F, .arousal = 0.8F, .source = AffectSource::Emotions};
+    EXPECT_EQ(
+        processor.emotions().affect,
+        (ufeel::Affect{.valence = -0.2F, .arousal = 0.8F, .source = ufeel::AffectSource::Emotions})
+    );
+
+    backend->emotions.affect->source = AffectSource::Model;
+    EXPECT_EQ(processor.emotions().affect.value().source, ufeel::AffectSource::Model);
+}
+
+TEST(
     ProcessorTest, ReportsTheSupportedFeatures
 )
 {
@@ -583,7 +755,8 @@ TEST(
     EXPECT_EQ(
         processor.supportedFeatures(),
         ufeel::DetectionType::Emotions | ufeel::DetectionType::EyeTracking |
-            ufeel::DetectionType::HeartRate
+            ufeel::DetectionType::HeartRate | ufeel::DetectionType::HandTracking |
+            ufeel::DetectionType::BodyTracking | ufeel::DetectionType::FaceRecognition
     );
 }
 
@@ -657,6 +830,18 @@ TEST(
 }
 
 TEST(
+    ProcessorTest, ReadsSpeechAndHeartRateThatAreNotBuilt
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    backend->unsupportedFeatures = Speech | HeartRate;
+
+    EXPECT_EQ(processor.speechToText().status, ufeel::SpeechToTextStatus::UnsupportedFeature);
+    EXPECT_TRUE(processor.speechToText().text.empty());
+    EXPECT_EQ(processor.heartRate().status, ufeel::HeartRateStatus::UnsupportedFeature);
+}
+
+TEST(
     ProcessorTest, MapsEveryLibraryHeartRateStatus
 )
 {
@@ -667,6 +852,7 @@ TEST(
         {::HeartRateStatus::RequestFailed, ufeel::HeartRateStatus::RequestFailed},
         {::HeartRateStatus::Valid, ufeel::HeartRateStatus::Valid},
         {::HeartRateStatus::NoData, ufeel::HeartRateStatus::NoData},
+        {::HeartRateStatus::WrongPairingCode, ufeel::HeartRateStatus::WrongPairingCode},
         {static_cast<::HeartRateStatus>(200), ufeel::HeartRateStatus::InternalError},
     };
 
@@ -675,4 +861,22 @@ TEST(
         backend->heartRate.status = library;
         EXPECT_EQ(processor.heartRate().status, adapter);
     }
+}
+
+TEST(
+    ProcessorTest, ReadsAGestureOfALaterVersionAsNone
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    Hand hand;
+    hand.id = 1;
+    hand.gesture = static_cast<HandGesture>(200);
+    hand.lastSwipe = static_cast<HandSwipe>(200);
+    backend->handTracking = {.status = HandTrackingStatus::Valid, .hands = {hand}};
+
+    const auto result = processor.handTracking();
+
+    ASSERT_EQ(result.hands.size(), 1U);
+    EXPECT_EQ(result.hands.front().gesture, ufeel::HandGesture::None);
+    EXPECT_EQ(result.hands.front().lastSwipe, ufeel::HandSwipe::None);
 }

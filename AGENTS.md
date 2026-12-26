@@ -1,21 +1,21 @@
 # AGENTS.md
 
-UFeel: native C++ library (emotion recognition, eye tracking, speech to text, heart rate) with a C ABI. See the [README](README.md).
+UFeel is a native C++ library with a C ABI. It covers emotion recognition, eye tracking, hand and body tracking, face recognition, speech to text and heart rate. See the [README](README.md).
 
 ## Setup and build
 
-- Environment and requirements: [README](README.md#quick-start), [Docker](docker/linux/README.md) (recommended), [Windows build](README.md#windows)
-- Third-party libraries (submodules, `build-deps.sh`): [README](README.md#requirements)
+- Environment and requirements: [README](README.md#requirements), [Docker](docker/linux/README.md) (recommended), [Windows build](README.md#windows)
+- Third-party libraries (submodules, `build-deps.sh`): [README](README.md#clone), [notices](THIRD_PARTY_NOTICES.md)
 - Commands: `./build.sh --help`, [README](README.md#build-and-test)
 - Feature flags (`UFEEL_ENABLE_*`): [README](README.md#selecting-features), [Architecture](docs/architecture.md#feature-flags)
-- Clang tooling setup: [README](README.md#quick-start)
+- Clang tooling setup: [README](README.md#linux-with-docker)
 
 ## Codebase
 
 - Layers, layout, adding a feature: [Architecture](docs/architecture.md)
 - Public C API: [Wrapper/include/ufeel.h](Wrapper/include/ufeel.h)
-- Language adapters (C#, C++): [Adapters/](Adapters), [architecture](docs/architecture.md#adding-an-adapter)
-- Heart rate sources: [docs/heart-rate.md](docs/heart-rate.md)
+- Language adapters (C#, C++): [Adapters/](Adapters), [architecture](docs/architecture.md#add-an-adapter)
+- Features: [emotions](docs/emotions.md), [eye tracking](docs/eye-tracking.md), [hand tracking](docs/hand-tracking.md), [body tracking](docs/body-tracking.md), [face recognition](docs/face-recognition.md), [speech to text](docs/speech-to-text.md), [heart rate](docs/heart-rate.md)
 - Dev tools: [Tools/TOOLS.md](Tools/TOOLS.md)
 
 ## Quality

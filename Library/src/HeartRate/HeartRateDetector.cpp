@@ -71,6 +71,7 @@ auto HeartRateSensorDetector::process() const -> HeartRateResult
         return sources_.front()->read();
     }
 
+    HeartRateResult best{.bpm = 0, .status = HeartRateStatus::NoData};
     for (const auto& source : sources_)
     {
         HeartRateResult const result = source->read();
@@ -79,10 +80,11 @@ auto HeartRateSensorDetector::process() const -> HeartRateResult
         {
             return result;
         }
+        if (result.status == HeartRateStatus::WrongPairingCode)
+        {
+            best = result;
+        }
     }
 
-    return {
-        .bpm = 0,
-        .status = HeartRateStatus::NoData,
-    };
+    return best;
 }

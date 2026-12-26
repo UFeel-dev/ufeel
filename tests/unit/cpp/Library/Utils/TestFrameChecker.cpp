@@ -34,6 +34,23 @@ TEST(
 }
 
 TEST(
+    FrameCheckerTest, DetectsAChangeAnywhereInARow
+)
+{
+    cv::Mat frame(2, 45, CV_8UC1, cv::Scalar(7));
+    FrameChecker<int> checker;
+    checker.setFrame(frame);
+
+    for (int column = 0; column < frame.cols; ++column)
+    {
+        frame.at<unsigned char>(1, column) = 8;
+        EXPECT_FALSE(checker.isFrameIdentical(frame)) << column;
+        frame.at<unsigned char>(1, column) = 7;
+    }
+    EXPECT_TRUE(checker.isFrameIdentical(frame));
+}
+
+TEST(
     FrameCheckerTest, DetectsPixelSizeAndTypeChanges
 )
 {

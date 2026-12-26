@@ -262,6 +262,12 @@ auto ufeel_get_speech_to_text_result(
             {
                 return UFEEL_STATUS_INVALID_PROCESSOR;
             }
+            if (!processor->processor->isSupported(Speech))
+            {
+                result->status = UFEEL_SPEECH_STATUS_UNSUPPORTED_FEATURE;
+                return UFEEL_STATUS_NO_SPEECH;
+            }
+
             const auto& speech = processor->processor->getSpeechToText();
             result->status = toUFeelSpeechStatus(speech.status);
             result->speech = processor->allocator->duplicateString(speech.text);

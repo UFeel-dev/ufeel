@@ -25,12 +25,20 @@ void removeNoise(
     face.kappaY = 0.0;
 }
 
+auto viewOf(
+    const SimulatedFace& face
+) -> FaceView
+{
+    auto const betweenEyes = (face.getFaceLandmarkAt(33) + face.getFaceLandmarkAt(263)) * 0.5F;
+    return {cv::Size(SimulatedFace::FRAME_WIDTH, SimulatedFace::FRAME_HEIGHT), betweenEyes};
+}
+
 auto headOf(
     const SimulatedFace& face
 ) -> std::optional<HeadPose>
 {
-    return estimateHeadPose([&face](int index) -> cv::Point3f {
-        return face.getFaceLandmark3DAt(index);
+    return estimateHeadPose([&face, view = viewOf(face)](int index) -> cv::Point3f {
+        return view.toView(face.getFaceLandmark3DAt(index));
     });
 }
 
@@ -38,19 +46,17 @@ auto gazeOf(
     const SimulatedFace& face, const HeadPose& head
 ) -> std::optional<EyeGaze>
 {
-    auto const contour = face.getAllEyeLandmarks(true, false);
+    auto const view = viewOf(face);
     auto const eyeball = measureEyeball(
-        head,
-        face.getFaceLandmark3DAt(263),
-        face.getFaceLandmark3DAt(362),
-        contour.at(0),
-        contour.at(8)
+        head, view.toView(face.getFaceLandmark3DAt(263)), view.toView(face.getFaceLandmark3DAt(362))
     );
     if (!eyeball)
     {
         return std::nullopt;
     }
-    return estimateEyeGaze(head, *eyeball, face.getAllEyeLandmarks(true, true).at(0));
+    return estimateEyeGaze(
+        head, *eyeball, view.toView(face.getAllEyeLandmarks(true, true).at(0)), view.focalLength()
+    );
 }
 
 } // namespace
@@ -71,6 +77,45 @@ TEST(
     }
     EXPECT_NEAR(pitchOf(directionOf(0.0, 1.0e-6)), 1.0e-6, 1.0e-12);
     EXPECT_NEAR(pitchOf(directionOf(0.0, -1.0e-6)), -1.0e-6, 1.0e-12);
+}
+
+TEST(
+    EyeTrackingGeometryTest, CentersTheViewOnTheFace
+)
+{
+    const cv::Size frame(640, 480);
+    const cv::Point2f lookAt(500.0F, 100.0F);
+    const FaceView view(frame, lookAt);
+
+    EXPECT_NEAR(cv::norm(view.toView(lookAt)), 0.0, 1.0e-3);
+    EXPECT_NEAR(view.ray().x, 180.0 / view.focalLength(), 1.0e-9);
+    EXPECT_NEAR(view.ray().y, -140.0 / view.focalLength(), 1.0e-9);
+
+    const FaceView centered(frame, {320.0F, 240.0F});
+    auto const near = centered.toView(cv::Point3f(420.0F, 240.0F, -100.0F));
+    auto const far = centered.toView(cv::Point3f(420.0F, 240.0F, 100.0F));
+    EXPECT_LT(near.x, 100.0F);
+    EXPECT_GT(far.x, 100.0F);
+}
+
+TEST(
+    EyeTrackingGeometryTest, MeasuresTheSameHeadAnywhereInTheFrame
+)
+{
+    SimulatedFace face;
+    removeNoise(face);
+    face.pose.position = {0.0, 0.0, 600.0};
+    face.runInference();
+    auto const centered = headOf(face);
+    ASSERT_TRUE(centered.has_value());
+
+    double const angle = 20.0 * DEGREE;
+    face.pose.position = {600.0 * std::sin(angle), 0.0, 600.0 * std::cos(angle)};
+    face.pose.yaw = angle;
+    face.runInference();
+    auto const aside = headOf(face);
+    ASSERT_TRUE(aside.has_value());
+    EXPECT_NEAR(aside.value().yaw, centered.value().yaw, 3.0 * DEGREE);
 }
 
 TEST(
@@ -192,34 +237,31 @@ TEST(
     face.runInference();
     auto const head = headOf(face);
     ASSERT_TRUE(head.has_value());
-    auto const contour = face.getAllEyeLandmarks(true, false);
+    auto const view = viewOf(face);
     auto const eyeball = measureEyeball(
         head.value(),
-        face.getFaceLandmark3DAt(263),
-        face.getFaceLandmark3DAt(362),
-        contour.at(0),
-        contour.at(8)
+        view.toView(face.getFaceLandmark3DAt(263)),
+        view.toView(face.getFaceLandmark3DAt(362))
     );
     ASSERT_TRUE(eyeball.has_value());
     auto const center = head.value().toImage(eyeball.value().center);
 
     auto const gaze = estimateEyeGaze(
-        head.value(),
-        eyeball.value(),
-        {static_cast<float>(center(0) + 500.0), static_cast<float>(center(1))}
+        head.value(), eyeball.value(), {center(0) + 40.0, center(1)}, view.focalLength()
     );
     ASSERT_TRUE(gaze.has_value());
     EXPECT_NEAR(cv::norm(gaze.value().direction), 1.0, 1.0e-9);
     EXPECT_GT(gaze.value().inHeadAngle, 1.2);
 
     EXPECT_FALSE(estimateEyeGaze(
-        head.value(), eyeball.value(), {std::numeric_limits<float>::quiet_NaN(), 0.0F}
+        head.value(),
+        eyeball.value(),
+        {std::numeric_limits<double>::quiet_NaN(), 0.0},
+        view.focalLength()
     ));
     EXPECT_FALSE(measureEyeball(
         head.value(),
-        face.getFaceLandmark3DAt(263),
-        face.getFaceLandmark3DAt(263),
-        contour.at(0),
-        contour.at(8)
+        view.toView(face.getFaceLandmark3DAt(263)),
+        view.toView(face.getFaceLandmark3DAt(263))
     ));
 }

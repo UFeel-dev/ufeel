@@ -1,5 +1,6 @@
 #include "EyeTracking/EyeTrackingDetector.hpp"
 
+#include "EyeTracking/EyeAnatomy.hpp"
 #include "EyeTracking/EyeGazeDirection.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingGeometry.hpp"
@@ -8,7 +9,6 @@
 #include "Utils/FrameFormat.hpp"
 #include "Utils/Log.hpp"
 #include "opencv2/core/mat.hpp"
-#include "opencv2/core/matx.hpp"
 #include "opencv2/core/types.hpp"
 
 #include <algorithm>
@@ -29,6 +29,7 @@ namespace
 {
 
 constexpr auto CALIBRATION_SETTLE_TIME = std::chrono::milliseconds(1000);
+constexpr auto PLAYER_ABSENCE = std::chrono::seconds(2);
 constexpr auto DRIFT_ESTIMATE_WINDOW = std::chrono::milliseconds(500);
 constexpr std::size_t MINIMUM_DRIFT_ESTIMATES = 3;
 constexpr double MAXIMUM_EYE_ASPECT_RATIO = 0.65;
@@ -44,10 +45,10 @@ constexpr std::size_t UPPER_LID_CENTER_LAST = 14;
 constexpr float GAZE_MINIMUM_OPENNESS = 0.8F;
 constexpr float MINIMUM_PREDICTION = -0.25F;
 constexpr float MAXIMUM_PREDICTION = 1.25F;
-constexpr double MINIMUM_EYE_VISIBILITY = 0.2;
+// ! the depth of the face model is noisy, which the measured pitch depends on most
+constexpr double HEAD_PITCH_WEIGHT = 0.5;
 constexpr double COMFORTABLE_EYE_ANGLE = 0.5;
 constexpr double EXTREME_EYE_ANGLE_RANGE = 0.4;
-constexpr double FOCAL_LENGTH_RATIO = 0.8;
 
 struct EyeCorners
 {
@@ -84,6 +85,13 @@ public:
     void resetTracking() override
     {
         landmarker_.resetTracking();
+    }
+
+    void follow(
+        const std::optional<cv::Rect2f>& face
+    ) override
+    {
+        landmarker_.follow(face);
     }
 
     [[nodiscard]] auto getFaceRoi() const -> cv::Rect override
@@ -125,12 +133,12 @@ private:
     my::IrisLandmark landmarker_;
 };
 
-[[nodiscard]] auto contourOffset(
+[[nodiscard]] auto verticalOffset(
     cv::Point2f corner1,
     cv::Point2f corner2,
     const std::vector<cv::Point2f>& contour,
     cv::Point2f point
-) -> std::optional<cv::Point2d>
+) -> std::optional<double>
 {
     cv::Point2d const axis(
         static_cast<double>(corner2.x - corner1.x), static_cast<double>(corner2.y - corner1.y)
@@ -143,18 +151,13 @@ private:
     {
         return std::nullopt;
     }
-    cv::Point2d const along = axis * (1.0 / axisLength);
-    cv::Point2d const across(-along.y, along.x);
+    cv::Point2d const across = cv::Point2d(-axis.y, axis.x) * (1.0 / axisLength);
     cv::Point2d const offset(
         static_cast<double>(point.x) - ((contourCorner1.x + contourCorner2.x) * 0.5),
         static_cast<double>(point.y) - ((contourCorner1.y + contourCorner2.y) * 0.5)
     );
-    cv::Point2d const result(offset.dot(along) / width, offset.dot(across) / width);
-    if (!std::isfinite(result.x) || !std::isfinite(result.y))
-    {
-        return std::nullopt;
-    }
-    return result;
+    double const result = offset.dot(across) / width;
+    return std::isfinite(result) ? std::optional(result) : std::nullopt;
 }
 
 [[nodiscard]] auto upperLidCenter(
@@ -221,23 +224,38 @@ private:
     return (firstHeight + secondHeight) / (2.0 * width);
 }
 
-[[nodiscard]] auto qualityOf(
-    double eyeAngle,
-    double leftEar,
-    double rightEar,
-    double imageEyeSpan,
-    double minimumFrameDimension
+[[nodiscard]] auto angleQualityOf(
+    double eyeAngle
+) -> float
+{
+    return static_cast<float>(std::clamp(
+        1.0 - (std::max(eyeAngle - COMFORTABLE_EYE_ANGLE, 0.0) / EXTREME_EYE_ANGLE_RANGE), 0.35, 1.0
+    ));
+}
+
+[[nodiscard]] auto featuresOf(
+    const FaceObservation& face, const BinocularGaze& gaze
+) -> EyeTrackingFeatures
+{
+    return {
+        .eyeX = gaze.yaw - face.head.yaw,
+        .eyeY = gaze.eyePitch,
+        .headX = face.head.yaw,
+        .headY = HEAD_PITCH_WEIGHT * face.head.pitch,
+        .rayX = face.view.ray().x,
+        .rayY = face.view.ray().y,
+        .scale = face.relativeScale,
+    };
+}
+
+[[nodiscard]] auto detailQualityOf(
+    double leftEar, double rightEar, double imageEyeSpan, double minimumFrameDimension
 ) -> float
 {
     double const scaleQuality =
         std::clamp(imageEyeSpan / (minimumFrameDimension * 0.10), 0.35, 1.0);
-    double const angleQuality = std::clamp(
-        1.0 - (std::max(eyeAngle - COMFORTABLE_EYE_ANGLE, 0.0) / EXTREME_EYE_ANGLE_RANGE), 0.35, 1.0
-    );
     double const opennessQuality = std::clamp(std::min(leftEar, rightEar) / 0.25, 0.45, 1.0);
-    return static_cast<float>(
-        (0.45 * scaleQuality) + (0.35 * angleQuality) + (0.20 * opennessQuality)
-    );
+    return static_cast<float>((0.45 * scaleQuality) + (0.20 * opennessQuality));
 }
 
 } // namespace
@@ -282,6 +300,7 @@ void EyeTrackingDetector::setHeadWeight(
     if (std::isfinite(weight))
     {
         gazeDirection_.setHeadWeight(weight);
+        forgetFrame();
     }
 }
 
@@ -327,8 +346,9 @@ auto EyeTrackingDetector::preview(
 auto EyeTrackingDetector::trackingState() const -> TrackingState
 {
     return {
-        .calibrationTargets = calibrationTargets_,
-        .calibrationGazeSamples = calibrationGazeSamples_,
+        .calibrationPoints = calibrationPoints_,
+        .anatomyTracker = anatomyTracker_,
+        .lastFaceTime = lastFaceTime_,
         .gazeFilter = gazeFilter_,
         .recentEstimates = recentEstimates_,
         .blinkTracker = blinkTracker_,
@@ -342,8 +362,9 @@ void EyeTrackingDetector::restoreTrackingState(
     TrackingState state
 )
 {
-    calibrationTargets_ = std::move(state.calibrationTargets);
-    calibrationGazeSamples_ = std::move(state.calibrationGazeSamples);
+    calibrationPoints_ = std::move(state.calibrationPoints);
+    anatomyTracker_ = state.anatomyTracker;
+    lastFaceTime_ = state.lastFaceTime;
     gazeFilter_ = state.gazeFilter;
     recentEstimates_ = std::move(state.recentEstimates);
     blinkTracker_ = state.blinkTracker;
@@ -368,18 +389,15 @@ auto EyeTrackingDetector::processFrame(
         return result;
     }
 
-    EyeObservation observation;
-    EyeTrackingStatus featureStatus = EyeTrackingStatus::FaceUnavailable;
-    float featureQuality = 0.0F;
-    auto const features = extractFeatures(frame, observation, featureStatus, featureQuality);
-
+    auto const observation = observe(frame);
     if (!observation.aspectRatios)
     {
         resetTracking();
-        result.status = featureStatus;
+        result.status = observation.status;
         result.blinkCount = blinkTracker_.state().blinkCount;
         return result;
     }
+    forgetPlayerAfterAbsence(now);
 
     auto const blink = blinkTracker_.update(
         observation.aspectRatios->first, observation.aspectRatios->second, now
@@ -401,66 +419,81 @@ auto EyeTrackingDetector::processFrame(
         return result;
     }
 
-    if (observation.gaze)
-    {
-        auto const gaze = gazeDirection_.update(*observation.gaze, now);
-        result.gazeX = gaze.x;
-        result.gazeY = gaze.y;
-        result.directions = directionFlags(gaze.horizontal, gaze.vertical);
-    }
-    else
-    {
-        gazeDirection_.resetMotion();
-    }
     applyEyes(result);
-
     auto const hold = [this, &result]() -> EyeTrackingResult {
         heldResult_ = result;
         return result;
     };
-
-    if (!features)
-    {
+    auto const lose = [this, &hold, &result](EyeTrackingStatus status) -> EyeTrackingResult {
         gazeFilter_.reset();
-        result.status = featureStatus;
+        gazeDirection_.resetMotion();
+        result.status = status;
         return hold();
-    }
+    };
+    auto const point = [&result](const EyeGazeDirectionOutput& gaze) -> void {
+        result.gazeX = gaze.x;
+        result.gazeY = gaze.y;
+        result.directions = directionFlags(gaze.horizontal, gaze.vertical);
+    };
 
-    if (calibrationActive_)
+    if (!observation.face)
     {
-        if (calibrationTargetIndex_ && *calibrationTargetIndex_ < calibrationTargets_.size())
+        return lose(observation.status);
+    }
+    auto const& face = *observation.face;
+    bool const calibrated = calibrationModel_.isValid() && !calibrationActive_;
+    auto const& measuredAnatomy = anatomyTracker_.update(face);
+    auto const& anatomy = calibrated ? calibrationModel_.anatomy() : measuredAnatomy;
+    auto const gaze = estimateBinocularGaze(face, anatomy);
+    if (!gaze)
+    {
+        return lose(EyeTrackingStatus::LowQuality);
+    }
+    float const quality = observation.detailQuality + (0.35F * angleQualityOf(gaze->inHeadAngle));
+
+    if (!calibrated)
+    {
+        point(gazeDirection_.update(
+            {
+                .gazeX = HORIZONTAL_GAZE_SIGN * gaze->yaw,
+                .gazeY = gaze->eyePitch,
+                .headX = HORIZONTAL_GAZE_SIGN * face.head.yaw,
+                .headY = face.head.pitch,
+            },
+            now
+        ));
+        if (!calibrationActive_)
         {
-            auto& samples = calibrationTargets_.at(*calibrationTargetIndex_).samples;
+            result.status = EyeTrackingStatus::NotCalibrated;
+            return hold();
+        }
+        if (calibrationTargetIndex_ && *calibrationTargetIndex_ < calibrationPoints_.size())
+        {
+            auto& observations = calibrationPoints_.at(*calibrationTargetIndex_).observations;
             if (calibrationTargetSetAt_ &&
                 now - *calibrationTargetSetAt_ >= CALIBRATION_SETTLE_TIME &&
-                samples.size() < GAZE_MAXIMUM_SAMPLES_PER_TARGET)
+                observations.size() < GAZE_MAXIMUM_SAMPLES_PER_TARGET)
             {
-                samples.push_back(*features);
-                if (observation.gaze)
-                {
-                    calibrationGazeSamples_.at(*calibrationTargetIndex_)
-                        .push_back(*observation.gaze);
-                }
+                observations.push_back(face);
             }
         }
         result.status = EyeTrackingStatus::Calibrating;
-        result.confidence = featureQuality;
-        return hold();
-    }
-    if (!calibrationModel_.isValid())
-    {
-        result.status = EyeTrackingStatus::NotCalibrated;
+        result.confidence = quality;
         return hold();
     }
 
-    auto const prediction = calibrationModel_.predict(*features);
+    auto const prediction = calibrationModel_.predict(featuresOf(face, *gaze));
     if (!prediction)
     {
-        result.status = EyeTrackingStatus::LowQuality;
-        return hold();
+        return lose(EyeTrackingStatus::LowQuality);
     }
     recordEstimate(*prediction, now);
     auto const corrected = driftCorrection_.apply(*prediction);
+    cv::Point2f const recorded(
+        std::clamp(corrected.x, 0.0F, 1.0F), std::clamp(corrected.y, 0.0F, 1.0F)
+    );
+    auto const filtered = gazeFilter_.update(recorded, quality, now);
+    point(gazeDirection_.updateFromScreen(filtered));
     if (corrected.x < MINIMUM_PREDICTION || corrected.x > MAXIMUM_PREDICTION ||
         corrected.y < MINIMUM_PREDICTION || corrected.y > MAXIMUM_PREDICTION)
     {
@@ -468,19 +501,25 @@ auto EyeTrackingDetector::processFrame(
         return hold();
     }
 
-    cv::Point2f const rawEyeTracking(
-        std::clamp(corrected.x, 0.0F, 1.0F), std::clamp(corrected.y, 0.0F, 1.0F)
-    );
-    cv::Point2f const estimatedEyeTracking =
-        gazeFilter_.update(rawEyeTracking, featureQuality, now);
-
-    result.recordedX = rawEyeTracking.x;
-    result.recordedY = rawEyeTracking.y;
-    result.x = estimatedEyeTracking.x;
-    result.y = estimatedEyeTracking.y;
-    result.confidence = featureQuality * calibrationModel_.confidence();
+    result.recordedX = recorded.x;
+    result.recordedY = recorded.y;
+    result.x = filtered.x;
+    result.y = filtered.y;
+    result.confidence = quality * calibrationModel_.confidence();
     result.status = EyeTrackingStatus::Valid;
     return hold();
+}
+
+void EyeTrackingDetector::forgetPlayerAfterAbsence(
+    Clock::time_point now
+)
+{
+    if (lastFaceTime_ && now - *lastFaceTime_ >= PLAYER_ABSENCE)
+    {
+        anatomyTracker_.reset();
+        gazeDirection_.resetNeutral();
+    }
+    lastFaceTime_ = now;
 }
 
 auto EyeTrackingDetector::statusWithoutPosition() const -> EyeTrackingStatus
@@ -504,6 +543,13 @@ void EyeTrackingDetector::recordEstimate(
     }
 }
 
+void EyeTrackingDetector::follow(
+    const std::optional<cv::Rect2f>& face
+)
+{
+    landmarkProvider_->follow(face);
+}
+
 void EyeTrackingDetector::resetTracking()
 {
     gazeFilter_.reset();
@@ -515,6 +561,7 @@ void EyeTrackingDetector::resetTracking()
 
 void EyeTrackingDetector::resetEstimates()
 {
+    forgetFrame();
     gazeFilter_.reset();
     heldResult_.reset();
     recentEstimates_.clear();
@@ -522,8 +569,7 @@ void EyeTrackingDetector::resetEstimates()
 
 void EyeTrackingDetector::beginCalibration()
 {
-    calibrationTargets_.clear();
-    calibrationGazeSamples_.clear();
+    calibrationPoints_.clear();
     calibrationTargetIndex_.reset();
     calibrationTargetSetAt_.reset();
     resetEstimates();
@@ -544,24 +590,23 @@ auto EyeTrackingDetector::setCalibrationTarget(
     cv::Point2f const newTarget(x, y);
     auto const previousTargetIndex = calibrationTargetIndex_;
     auto target = std::ranges::find_if(
-        calibrationTargets_, [&newTarget](EyeTrackingCalibrationTarget const& item) -> bool {
+        calibrationPoints_, [&newTarget](const CalibrationPoint& item) -> bool {
             return cv::norm(item.target - newTarget) < 1.0e-4;
         }
     );
     std::size_t targetIndex = 0;
-    if (target == calibrationTargets_.end())
+    if (target == calibrationPoints_.end())
     {
-        if (calibrationTargets_.size() >= GAZE_MAXIMUM_CALIBRATION_TARGETS)
+        if (calibrationPoints_.size() >= GAZE_MAXIMUM_CALIBRATION_TARGETS)
         {
             return false;
         }
-        calibrationTargets_.push_back({.target = newTarget, .samples = {}});
-        calibrationGazeSamples_.emplace_back();
-        targetIndex = calibrationTargets_.size() - 1;
+        calibrationPoints_.push_back({.target = newTarget, .observations = {}});
+        targetIndex = calibrationPoints_.size() - 1;
     }
     else
     {
-        targetIndex = static_cast<std::size_t>(std::distance(calibrationTargets_.begin(), target));
+        targetIndex = static_cast<std::size_t>(std::distance(calibrationPoints_.begin(), target));
     }
     calibrationTargetIndex_ = targetIndex;
     if (!previousTargetIndex || *previousTargetIndex != targetIndex)
@@ -585,30 +630,41 @@ auto EyeTrackingDetector::finishCalibration() -> bool
     calibrationTargetIndex_.reset();
     calibrationTargetSetAt_.reset();
 
-    auto fittedModel =
-        EyeTrackingCalibrationModel::fit(calibrationTargets_, &lastCalibrationDiagnostics_);
-
-    std::vector<std::pair<cv::Point2f, std::vector<EyeGazeSample>>> gazeTargets;
-    gazeTargets.reserve(calibrationTargets_.size());
-    for (std::size_t index = 0; index < calibrationTargets_.size(); ++index)
+    std::vector<FaceObservation> observations;
+    for (auto const& point : calibrationPoints_)
     {
-        gazeTargets.emplace_back(
-            calibrationTargets_.at(index).target, std::move(calibrationGazeSamples_.at(index))
+        observations.insert(
+            observations.end(), point.observations.begin(), point.observations.end()
         );
     }
-    calibrationTargets_.clear();
-    calibrationGazeSamples_.clear();
+    auto const anatomy = measureEyeAnatomy(observations).value_or(EyeAnatomy{});
+
+    std::vector<EyeTrackingCalibrationTarget> targets;
+    targets.reserve(calibrationPoints_.size());
+    for (auto const& point : calibrationPoints_)
+    {
+        EyeTrackingCalibrationTarget target{.target = point.target, .samples = {}};
+        for (auto const& observation : point.observations)
+        {
+            if (auto const gaze = estimateBinocularGaze(observation, anatomy))
+            {
+                target.samples.push_back(featuresOf(observation, *gaze));
+            }
+        }
+        targets.push_back(std::move(target));
+    }
+    calibrationPoints_.clear();
     resetEstimates();
 
+    auto fittedModel = EyeTrackingCalibrationModel::fit(targets, &lastCalibrationDiagnostics_);
     if (!fittedModel)
     {
         return false;
     }
 
-    fittedModel->setGazeRange(EyeGazeDirection::fitRange(gazeTargets));
+    fittedModel->setAnatomy(anatomy);
     calibrationModel_ = *fittedModel;
     driftCorrection_.reset();
-    gazeDirection_.applyRange(calibrationModel_.gazeRange());
     return true;
 }
 
@@ -617,10 +673,16 @@ void EyeTrackingDetector::cancelCalibration()
     calibrationActive_ = false;
     calibrationTargetIndex_.reset();
     calibrationTargetSetAt_.reset();
-    calibrationTargets_.clear();
-    calibrationGazeSamples_.clear();
+    calibrationPoints_.clear();
     resetEstimates();
     lastCalibrationDiagnostics_ = {};
+}
+
+void EyeTrackingDetector::clearCalibration()
+{
+    cancelCalibration();
+    calibrationModel_ = {};
+    driftCorrection_.reset();
 }
 
 auto EyeTrackingDetector::correctDrift(
@@ -655,6 +717,7 @@ auto EyeTrackingDetector::correctDrift(
     };
     driftCorrection_.addSample({median(horizontal), median(vertical)}, {x, y}, now);
     gazeFilter_.reset();
+    forgetFrame();
     return true;
 }
 
@@ -662,41 +725,42 @@ void EyeTrackingDetector::resetDriftCorrection()
 {
     driftCorrection_.reset();
     gazeFilter_.reset();
+    forgetFrame();
 }
 
-auto EyeTrackingDetector::extractFeatures(
-    const cv::Mat& frame, EyeObservation& observation, EyeTrackingStatus& status, float& quality
-) -> std::optional<EyeTrackingFeatures>
+void EyeTrackingDetector::forgetFrame()
 {
-    status = EyeTrackingStatus::FaceUnavailable;
-    quality = 0.0F;
+    frameChecker_.setFrame(cv::Mat());
+}
+
+auto EyeTrackingDetector::observe(
+    const cv::Mat& frame
+) -> FrameObservation
+{
+    FrameObservation observation;
     landmarkProvider_->loadImageToInput(toBgr(frame));
     landmarkProvider_->runInference();
     if (landmarkProvider_->getFaceRoi().empty())
     {
-        return std::nullopt;
+        return observation;
     }
 
     auto const leftIris = landmarkProvider_->getAllEyeLandmarks(true, true);
     auto const rightIris = landmarkProvider_->getAllEyeLandmarks(false, true);
     auto const leftContour = landmarkProvider_->getAllEyeLandmarks(true, false);
     auto const rightContour = landmarkProvider_->getAllEyeLandmarks(false, false);
-    status = EyeTrackingStatus::LowQuality;
+    observation.status = EyeTrackingStatus::LowQuality;
     if (leftIris.size() != IRIS_LANDMARK_COUNT || rightIris.size() != IRIS_LANDMARK_COUNT ||
         leftContour.size() != EYE_CONTOUR_LANDMARK_COUNT ||
         rightContour.size() != EYE_CONTOUR_LANDMARK_COUNT ||
         landmarkProvider_->getEyeRoi(true).empty() || landmarkProvider_->getEyeRoi(false).empty())
     {
-        return std::nullopt;
+        return observation;
     }
 
     auto const landmark2d = [this](int index) -> cv::Point2f {
         return landmarkProvider_->getFaceLandmarkAt(index);
     };
-    auto const landmark3d = [this](int index) -> cv::Point3f {
-        return landmarkProvider_->getFaceLandmark3DAt(index);
-    };
-
     double const leftEar = eyeAspectRatio(
         landmark2d(362),
         landmark2d(263),
@@ -718,151 +782,90 @@ auto EyeTrackingDetector::extractFeatures(
     };
     if (!plausibleEar(leftEar) || !plausibleEar(rightEar))
     {
-        return std::nullopt;
+        return observation;
     }
     double const leftOpening = contourAspectRatio(leftContour);
     double const rightOpening = contourAspectRatio(rightContour);
     if (!plausibleEar(leftOpening) || !plausibleEar(rightOpening))
     {
-        return std::nullopt;
+        return observation;
     }
     observation.aspectRatios = std::pair{leftOpening, rightOpening};
 
+    cv::Point2f const betweenEyes = (landmark2d(LEFT_EYE.outer) + landmark2d(LEFT_EYE.inner) +
+                                     landmark2d(RIGHT_EYE.outer) + landmark2d(RIGHT_EYE.inner)) *
+                                    0.25F;
+    FaceView const view(frame.size(), betweenEyes);
+    auto const landmark3d = [this, &view](int index) -> cv::Point3f {
+        return view.toView(landmarkProvider_->getFaceLandmark3DAt(index));
+    };
     auto const head = estimateHeadPose(landmark3d);
     if (!head)
     {
-        return std::nullopt;
+        return observation;
     }
 
     double const imageEyeSpan = cv::norm(landmark2d(LEFT_EYE.outer) - landmark2d(RIGHT_EYE.outer));
-    auto const visibilityOf = [&landmark2d](EyeCorners corners, double width) -> double {
-        return cv::norm(landmark2d(corners.outer) - landmark2d(corners.inner)) / width;
-    };
-    double const focalLength =
-        FOCAL_LENGTH_RATIO * static_cast<double>(std::max(frame.cols, frame.rows));
     auto const minimumFrameDimension = static_cast<double>(std::min(frame.cols, frame.rows));
     if (!std::isfinite(imageEyeSpan) || imageEyeSpan < minimumFrameDimension * 0.025 ||
         cv::norm(landmark3d(LEFT_EYE.outer) - landmark3d(RIGHT_EYE.outer)) < 2.0)
     {
-        return std::nullopt;
+        return observation;
     }
 
-    auto const leftIrisOffset = contourOffset(
-        landmark2d(LEFT_EYE.inner), landmark2d(LEFT_EYE.outer), leftContour, leftIris.at(0)
-    );
-    auto const rightIrisOffset = contourOffset(
-        landmark2d(RIGHT_EYE.outer), landmark2d(RIGHT_EYE.inner), rightContour, rightIris.at(0)
-    );
-    auto const leftLidOffset = contourOffset(
-        landmark2d(LEFT_EYE.inner),
-        landmark2d(LEFT_EYE.outer),
-        leftContour,
-        upperLidCenter(leftContour)
-    );
-    auto const rightLidOffset = contourOffset(
-        landmark2d(RIGHT_EYE.outer),
-        landmark2d(RIGHT_EYE.inner),
-        rightContour,
-        upperLidCenter(rightContour)
-    );
-    if (leftIrisOffset && rightIrisOffset && leftLidOffset && rightLidOffset)
+    FaceObservation face{
+        .view = view,
+        .head = *head,
+        .eyes = {},
+        .relativeScale = head->scale / static_cast<double>(frame.cols),
+    };
+    for (std::size_t eye = 0; eye < EYE_COUNT; ++eye)
     {
-        observation.gaze = EyeGazeSample{
-            .eyeX = HORIZONTAL_GAZE_SIGN * (leftIrisOffset->x + rightIrisOffset->x) * 0.5,
-            .eyeY = (leftLidOffset->y + rightLidOffset->y) * 0.5,
-            .headX = HORIZONTAL_GAZE_SIGN * head->yaw,
-            .headY = head->pitch,
+        bool const leftEye = eye == 0;
+        auto const corners = leftEye ? LEFT_EYE : RIGHT_EYE;
+        auto const& contour = leftEye ? leftContour : rightContour;
+        auto const iris = (leftEye ? leftIris : rightIris).at(0);
+        auto const outer = landmark3d(corners.outer);
+        auto const inner = landmark3d(corners.inner);
+        auto const eyeball = measureEyeball(*head, outer, inner);
+        auto const first = landmark2d(leftEye ? corners.inner : corners.outer);
+        auto const second = landmark2d(leftEye ? corners.outer : corners.inner);
+        auto const lidOffset = verticalOffset(first, second, contour, upperLidCenter(contour));
+        auto const irisOffset = verticalOffset(first, second, contour, iris);
+        if (!eyeball || !lidOffset || !irisOffset)
+        {
+            return observation;
+        }
+        face.eyes.at(eye) = {
+            .eyeball = *eyeball,
+            .iris = view.toView(iris),
+            .lidOffset = *lidOffset,
+            .irisOffset = *irisOffset,
+            .visibility = cv::norm(second - first) / cv::norm(outer - inner),
         };
     }
-
-    struct EyeInput
-    {
-        EyeCorners corners;
-        cv::Point2f iris;
-        const std::vector<cv::Point2f>* contour;
-    };
-    cv::Vec3d direction;
-    cv::Vec3d eyeballs;
-    double eyeAngle = 0.0;
-    double totalWeight = 0.0;
-    std::size_t eyeCount = 0;
-    for (auto const& eye : {
-             EyeInput{.corners = LEFT_EYE, .iris = leftIris.at(0), .contour = &leftContour},
-             EyeInput{.corners = RIGHT_EYE, .iris = rightIris.at(0), .contour = &rightContour},
-         })
-    {
-        auto const outer = landmark3d(eye.corners.outer);
-        auto const inner = landmark3d(eye.corners.inner);
-        auto const eyeball = measureEyeball(
-            *head,
-            outer,
-            inner,
-            eye.contour->at(CONTOUR_CORNER_1),
-            eye.contour->at(CONTOUR_CORNER_2)
-        );
-        if (!eyeball)
-        {
-            continue;
-        }
-        eyeballs += head->toImage(eyeball->center);
-        ++eyeCount;
-        auto const gaze = estimateEyeGaze(*head, *eyeball, eye.iris);
-        double const visibility = visibilityOf(eye.corners, cv::norm(cv::Vec3f(outer - inner)));
-        if (!gaze || !std::isfinite(visibility) || visibility < MINIMUM_EYE_VISIBILITY)
-        {
-            continue;
-        }
-        direction += gaze->direction * visibility;
-        eyeAngle += gaze->inHeadAngle * visibility;
-        totalWeight += visibility;
-    }
-    double const directionLength = cv::norm(direction);
-    if (totalWeight <= 0.0 || eyeCount == 0 || !std::isfinite(directionLength) ||
-        directionLength <= 0.0)
-    {
-        return std::nullopt;
-    }
-    direction *= 1.0 / directionLength;
-    eyeballs *= 1.0 / static_cast<double>(eyeCount);
-
-    EyeTrackingFeatures const features{
-        .eyeX = yawOf(direction) - head->yaw,
-        .eyeY = pitchOf(direction) - head->pitch,
-        .headX = head->yaw,
-        .headY = head->pitch,
-        .rayX = (eyeballs(0) - (frame.cols / 2.0)) / focalLength,
-        .rayY = (eyeballs(1) - (frame.rows / 2.0)) / focalLength,
-        .scale = head->scale / static_cast<double>(frame.cols),
-    };
-    if (!std::isfinite(features.eyeX) || !std::isfinite(features.eyeY) ||
-        !std::isfinite(features.rayX) || !std::isfinite(features.rayY) ||
-        !std::isfinite(features.scale))
-    {
-        return std::nullopt;
-    }
-
-    quality =
-        qualityOf(eyeAngle / totalWeight, leftEar, rightEar, imageEyeSpan, minimumFrameDimension);
-    status = EyeTrackingStatus::Valid;
-    return features;
+    observation.face = face;
+    observation.detailQuality =
+        detailQualityOf(leftEar, rightEar, imageEyeSpan, minimumFrameDimension);
+    return observation;
 }
 
 auto EyeTrackingDetector::calibrationProgress() const -> EyeTrackingCalibrationProgress
 {
     EyeTrackingCalibrationProgress progress;
-    progress.targetCount = static_cast<std::uint32_t>(calibrationTargets_.size());
+    progress.targetCount = static_cast<std::uint32_t>(calibrationPoints_.size());
     progress.requiredSamplesPerTarget = static_cast<std::uint32_t>(GAZE_MINIMUM_SAMPLES_PER_TARGET);
-    for (auto const& target : calibrationTargets_)
+    for (auto const& target : calibrationPoints_)
     {
-        if (target.samples.size() >= GAZE_MINIMUM_SAMPLES_PER_TARGET)
+        if (target.observations.size() >= GAZE_MINIMUM_SAMPLES_PER_TARGET)
         {
             ++progress.targetsWithEnoughSamples;
         }
     }
-    if (calibrationTargetIndex_ && *calibrationTargetIndex_ < calibrationTargets_.size())
+    if (calibrationTargetIndex_ && *calibrationTargetIndex_ < calibrationPoints_.size())
     {
         progress.samplesForCurrentTarget = static_cast<std::uint32_t>(
-            calibrationTargets_.at(*calibrationTargetIndex_).samples.size()
+            calibrationPoints_.at(*calibrationTargetIndex_).observations.size()
         );
     }
     return progress;
@@ -893,13 +896,11 @@ auto EyeTrackingDetector::loadCalibrationProfile(
 
     calibrationModel_ = loadedModel;
     calibrationActive_ = false;
-    calibrationTargets_.clear();
-    calibrationGazeSamples_.clear();
+    calibrationPoints_.clear();
     calibrationTargetIndex_.reset();
     calibrationTargetSetAt_.reset();
     resetEstimates();
     driftCorrection_.reset();
-    gazeDirection_.applyRange(calibrationModel_.gazeRange());
     lastCalibrationDiagnostics_ = {};
 
     return true;

@@ -13,8 +13,6 @@
 namespace
 {
 
-using namespace std::chrono_literals;
-
 auto findSource(
     const PulseSources& sources, const std::string& name
 ) -> std::optional<PulseSource>
@@ -93,11 +91,11 @@ TEST_F(
         );
         return changed();
     }));
-    std::this_thread::sleep_for(100ms);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
     static_cast<void>(changed());
 
     ASSERT_TRUE(PulseServer::pactl({"set-source-volume", "mic", "50%"}));
-    std::this_thread::sleep_for(200ms);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
     EXPECT_FALSE(changed());
 
     ASSERT_TRUE(PulseServer::pactl({"set-default-source", "second"}));
@@ -117,6 +115,26 @@ TEST_F(
 {
     PulseSourceMonitor monitor;
 
-    std::this_thread::sleep_for(50ms);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
     EXPECT_FALSE(monitor.takeChanged());
+}
+
+TEST_F(
+    PulseSourcesTest, ReportsAChangeWhenTheServerComesBack
+)
+{
+    PulseSourceMonitor monitor;
+    ASSERT_TRUE(waitUntil([&monitor] -> bool {
+        static_cast<void>(
+            PulseServer::pactl({"load-module", "module-null-source", "source_name=added"})
+        );
+        return monitor.takeChanged();
+    }));
+
+    server_.stop();
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    static_cast<void>(monitor.takeChanged());
+    ASSERT_TRUE(server_.start());
+
+    EXPECT_TRUE(waitUntil([&monitor] -> bool { return monitor.takeChanged(); }));
 }

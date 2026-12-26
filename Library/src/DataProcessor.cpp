@@ -1,5 +1,9 @@
 #include "DataProcessor.hpp"
 
+#if UFEEL_ENABLE_BODY_TRACKING
+#include "BodyTracking/BodyTrackingDetector.hpp"
+#endif
+#include "BodyTracking/BodyTrackingResult.hpp"
 #include "Emotions/EmotionCalibrationModel.hpp"
 #include "Emotions/EmotionDetector.hpp"
 #include "Emotions/EmotionResult.hpp"
@@ -10,13 +14,22 @@
 #include "Utils/CameraReader.hpp"
 #include "Utils/FrameSource.hpp"
 #include "Utils/Utf8Path.hpp"
-#if UFEEL_ENABLE_EMOTIONS || UFEEL_ENABLE_EYE_TRACKING
+#if UFEEL_ENABLE_EMOTIONS || UFEEL_ENABLE_EYE_TRACKING || UFEEL_ENABLE_HAND_TRACKING ||            \
+    UFEEL_ENABLE_BODY_TRACKING || UFEEL_ENABLE_FACE_RECOGNITION
 #include "Utils/VideoFileReader.hpp"
 #endif
 #if UFEEL_ENABLE_EYE_TRACKING
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
 #include "EyeTracking/EyeTrackingDetector.hpp"
 #endif
+#if UFEEL_ENABLE_HAND_TRACKING
+#include "HandTracking/HandTrackingDetector.hpp"
+#endif
+#if UFEEL_ENABLE_FACE_RECOGNITION
+#include "FaceRecognition/FaceRecognitionDetector.hpp"
+#endif
+#include "FaceRecognition/FaceRecognitionResult.hpp"
+#include "HandTracking/HandTrackingResult.hpp"
 #if UFEEL_ENABLE_HEART_RATE
 #include "HeartRate/HeartRateDetector.hpp"
 #include "HeartRate/HeartRateSource.hpp"
@@ -29,6 +42,7 @@
 #include <functional>
 #include <memory>
 #include <opencv2/core/mat.hpp>
+#include <opencv2/core/types.hpp>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -38,9 +52,13 @@
 namespace
 {
 
+constexpr auto kFollowedFaceLife = std::chrono::seconds(2);
+
 constexpr auto kValidDetectionMask =
     static_cast<std::uint32_t>(Emotions) | static_cast<std::uint32_t>(EyeTracking) |
-    static_cast<std::uint32_t>(Speech) | static_cast<std::uint32_t>(HeartRate);
+    static_cast<std::uint32_t>(Speech) | static_cast<std::uint32_t>(HeartRate) |
+    static_cast<std::uint32_t>(HandTracking) | static_cast<std::uint32_t>(BodyTracking) |
+    static_cast<std::uint32_t>(FaceRecognition);
 
 constexpr auto kSupportedDetectionMask = 0U
 #if UFEEL_ENABLE_EMOTIONS
@@ -55,6 +73,15 @@ constexpr auto kSupportedDetectionMask = 0U
 #if UFEEL_ENABLE_HEART_RATE
                                          | static_cast<std::uint32_t>(HeartRate)
 #endif
+#if UFEEL_ENABLE_HAND_TRACKING
+                                         | static_cast<std::uint32_t>(HandTracking)
+#endif
+#if UFEEL_ENABLE_BODY_TRACKING
+                                         | static_cast<std::uint32_t>(BodyTracking)
+#endif
+#if UFEEL_ENABLE_FACE_RECOGNITION
+                                         | static_cast<std::uint32_t>(FaceRecognition)
+#endif
     ;
 
 constexpr auto kVideoDetectionMask = 0U
@@ -63,6 +90,15 @@ constexpr auto kVideoDetectionMask = 0U
 #endif
 #if UFEEL_ENABLE_EYE_TRACKING
                                      | static_cast<std::uint32_t>(EyeTracking)
+#endif
+#if UFEEL_ENABLE_HAND_TRACKING
+                                     | static_cast<std::uint32_t>(HandTracking)
+#endif
+#if UFEEL_ENABLE_BODY_TRACKING
+                                     | static_cast<std::uint32_t>(BodyTracking)
+#endif
+#if UFEEL_ENABLE_FACE_RECOGNITION
+                                     | static_cast<std::uint32_t>(FaceRecognition)
 #endif
     ;
 
@@ -142,6 +178,15 @@ DataProcessor::DataProcessor(
 #if UFEEL_ENABLE_EYE_TRACKING
     eyeTrackingDetector_ = std::make_unique<EyeTrackingDetector>(modelDirectory);
 #endif
+#if UFEEL_ENABLE_HAND_TRACKING
+    handTrackingDetector_ = std::make_unique<HandTrackingDetector>(modelDirectory);
+#endif
+#if UFEEL_ENABLE_BODY_TRACKING
+    bodyTrackingDetector_ = std::make_unique<BodyTrackingDetector>(modelDirectory);
+#endif
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    faceRecognitionDetector_ = std::make_unique<FaceRecognitionDetector>(modelDirectory);
+#endif
 #if UFEEL_ENABLE_SPEECH_TO_TEXT
     if (!speechModelPath.empty())
     {
@@ -159,16 +204,13 @@ DataProcessor::DataProcessor(
     static_cast<void>(speechModelPath);
 #endif
 #if UFEEL_ENABLE_HEART_RATE
-    heartRateSensorDetector_ =
-        devices.heartRateSources.empty()
-            ? std::make_unique<HeartRateSensorDetector>()
-            : std::make_unique<HeartRateSensorDetector>(std::move(devices.heartRateSources));
+    heartRateSources_ = std::move(devices.heartRateSources);
 #endif
 
     if (devices.frameReader)
     {
-        frameReader_ = [reader = std::move(devices.frameReader)](cv::Mat& frame) -> FrameRead {
-            return toFrameRead(reader(frame));
+        grabFrame_ = [this, reader = std::move(devices.frameReader)] -> FrameRead {
+            return toFrameRead(reader(frame_) && !frame_.empty());
         };
         return;
     }
@@ -181,24 +223,25 @@ DataProcessor::DataProcessor(
         camera_ = std::make_unique<CameraReader>(
             CameraSettings{.index = source.cameraIndex}, std::move(devices.camera)
         );
-        frameReader_ = [this](cv::Mat& frame) -> FrameRead { return camera_->read(frame); };
+        grabFrame_ = [this] -> FrameRead { return camera_->grab(); };
+        decodeFrame_ = [this](cv::Mat& frame) -> bool { return camera_->retrieve(frame); };
         break;
     case FrameSourceKind::VideoFile: {
-#if UFEEL_ENABLE_EMOTIONS || UFEEL_ENABLE_EYE_TRACKING
+#if UFEEL_ENABLE_EMOTIONS || UFEEL_ENABLE_EYE_TRACKING || UFEEL_ENABLE_HAND_TRACKING ||            \
+    UFEEL_ENABLE_BODY_TRACKING || UFEEL_ENABLE_FACE_RECOGNITION
         auto reader = std::make_shared<VideoFileReader>(source.videoPath, source.loop);
-        frameReader_ = [reader](cv::Mat& frame) -> FrameRead {
-            return toFrameRead(reader->read(frame));
-        };
+        grabFrame_ = [reader] -> FrameRead { return toFrameRead(reader->grab()); };
+        decodeFrame_ = [reader](cv::Mat& frame) -> bool { return reader->retrieve(frame); };
         break;
 #else
         throw std::invalid_argument(
-            "Video file sources need emotions or eye tracking, which this build does not include"
+            "Video file sources need a camera feature, which this build does not include"
         );
 #endif
     }
     case FrameSourceKind::External:
         externalFrames_ = true;
-        frameReader_ = [](cv::Mat&) -> FrameRead { return FrameRead::NoFrame; };
+        grabFrame_ = [] -> FrameRead { return FrameRead::NoFrame; };
         break;
     }
 }
@@ -246,34 +289,63 @@ auto DataProcessor::selectCamera(
     }
 
     camera_->select(std::move(settings));
-    frame_.release();
+    releaseFrame();
     return DataProcessorStatus::Ok;
 }
 
 auto DataProcessor::updateFrame() -> DataProcessorStatus
 {
+    stopFollowingLostFace();
     if (externalFrames_)
     {
         return DataProcessorStatus::FrameUnavailable;
     }
 
-    cv::Mat capturedFrame;
-    const auto read = frameReader_(capturedFrame);
-    if (read != FrameRead::Frame || capturedFrame.empty())
+    releaseFrame();
+    const auto read = grabFrame_();
+    if (read != FrameRead::Frame)
     {
-        frame_.release();
+        releaseFrame();
         return read == FrameRead::CameraUnavailable ? DataProcessorStatus::CameraUnavailable
                                                     : DataProcessorStatus::FrameUnavailable;
     }
 
-    frame_ = std::move(capturedFrame);
+    isFrameEncoded_ = static_cast<bool>(decodeFrame_);
     return DataProcessorStatus::Ok;
+}
+
+auto DataProcessor::captureFrame() -> DataProcessorStatus
+{
+    const auto status = updateFrame();
+    return status == DataProcessorStatus::Ok && currentFrame().empty()
+               ? DataProcessorStatus::FrameUnavailable
+               : status;
+}
+
+auto DataProcessor::currentFrame() const -> const cv::Mat&
+{
+    if (isFrameEncoded_)
+    {
+        isFrameEncoded_ = false;
+        if (!decodeFrame_(frame_))
+        {
+            frame_.release();
+        }
+    }
+    return frame_;
+}
+
+void DataProcessor::releaseFrame()
+{
+    frame_.release();
+    isFrameEncoded_ = false;
 }
 
 auto DataProcessor::setFrame(
     const cv::Mat& frame
 ) -> DataProcessorStatus
 {
+    stopFollowingLostFace();
     if (frame.empty())
     {
         return DataProcessorStatus::InvalidFrame;
@@ -286,6 +358,7 @@ auto DataProcessor::setFrame(
     }
 
     frame_ = std::move(ownedFrame);
+    isFrameEncoded_ = false;
     return DataProcessorStatus::Ok;
 }
 
@@ -310,7 +383,7 @@ auto DataProcessor::supportedDetections() const -> uint32_t
 
 auto DataProcessor::getFrame() const -> cv::Mat
 {
-    return frame_;
+    return currentFrame();
 }
 
 auto DataProcessor::validateDetectionType(
@@ -344,12 +417,37 @@ void DataProcessor::markFrameUnavailable(
         eyeTracking_ = {.status = EyeTrackingStatus::FrameUnavailable};
     }
 #endif
+#if UFEEL_ENABLE_HAND_TRACKING
+    if (hasDetection(detectionType, HandTracking))
+    {
+        handTracking_ = {.status = HandTrackingStatus::FrameUnavailable};
+    }
+#endif
+#if UFEEL_ENABLE_BODY_TRACKING
+    if (hasDetection(detectionType, BodyTracking))
+    {
+        bodyTracking_ = {.status = BodyTrackingStatus::FrameUnavailable};
+    }
+#endif
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    if (hasDetection(detectionType, FaceRecognition))
+    {
+        faceRecognition_ = {.status = FaceRecognitionStatus::FrameUnavailable};
+    }
+#endif
 }
 
 void DataProcessor::processCurrentFrame(
     uint32_t detectionType
 )
 {
+    stopFollowingLostFace();
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    if (hasDetection(detectionType, FaceRecognition))
+    {
+        recognizeFace();
+    }
+#endif
 #if UFEEL_ENABLE_EMOTIONS
     if (hasDetection(detectionType, Emotions))
     {
@@ -360,6 +458,18 @@ void DataProcessor::processCurrentFrame(
     if (hasDetection(detectionType, EyeTracking))
     {
         eyeTracking_ = eyeTrackingDetector_->process(frame_);
+    }
+#endif
+#if UFEEL_ENABLE_HAND_TRACKING
+    if (hasDetection(detectionType, HandTracking))
+    {
+        handTracking_ = handTrackingDetector_->process(frame_);
+    }
+#endif
+#if UFEEL_ENABLE_BODY_TRACKING
+    if (hasDetection(detectionType, BodyTracking))
+    {
+        bodyTracking_ = bodyTrackingDetector_->process(frame_);
     }
 #endif
     if (hasDetection(detectionType, Speech))
@@ -404,7 +514,7 @@ auto DataProcessor::updateFromCurrentFrame(
         return status;
     }
 
-    if (needsVideoFrame(detectionType) && frame_.empty())
+    if (needsVideoFrame(detectionType) && currentFrame().empty())
     {
         markFrameUnavailable(detectionType);
         return DataProcessorStatus::FrameUnavailable;
@@ -425,7 +535,7 @@ auto DataProcessor::update(
 
     if (needsVideoFrame(detectionType))
     {
-        const auto frameStatus = updateFrame();
+        const auto frameStatus = captureFrame();
         if (frameStatus != DataProcessorStatus::Ok)
         {
             markFrameUnavailable(detectionType);
@@ -442,7 +552,7 @@ auto DataProcessor::updateEmotions() -> DataProcessorStatus
 #if !UFEEL_ENABLE_EMOTIONS
     return DataProcessorStatus::UnsupportedFeature;
 #else
-    const auto frameStatus = updateFrame();
+    const auto frameStatus = captureFrame();
     if (frameStatus != DataProcessorStatus::Ok)
     {
         emotions_ = {.status = EmotionStatus::FrameUnavailable};
@@ -501,7 +611,7 @@ auto DataProcessor::updateEyeTracking() -> DataProcessorStatus
 #if !UFEEL_ENABLE_EYE_TRACKING
     return DataProcessorStatus::UnsupportedFeature;
 #else
-    const auto frameStatus = updateFrame();
+    const auto frameStatus = captureFrame();
     if (frameStatus != DataProcessorStatus::Ok)
     {
         eyeTracking_ = {.status = EyeTrackingStatus::FrameUnavailable};
@@ -555,6 +665,260 @@ auto DataProcessor::getEyeTrackingFromFrame(
 #endif
 }
 
+auto DataProcessor::updateHandTracking() -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_HAND_TRACKING
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    const auto frameStatus = captureFrame();
+    if (frameStatus != DataProcessorStatus::Ok)
+    {
+        handTracking_ = {.status = HandTrackingStatus::FrameUnavailable};
+        return frameStatus;
+    }
+
+    handTracking_ = handTrackingDetector_->process(frame_);
+    return DataProcessorStatus::Ok;
+#endif
+}
+
+auto DataProcessor::updateHandTrackingFromFrame(
+    const cv::Mat& frame
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_HAND_TRACKING
+    static_cast<void>(frame);
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    const auto frameStatus = setFrame(frame);
+    if (frameStatus != DataProcessorStatus::Ok)
+    {
+        handTracking_ = {.status = HandTrackingStatus::FrameUnavailable};
+        return frameStatus;
+    }
+
+    handTracking_ = handTrackingDetector_->process(frame_);
+    return DataProcessorStatus::Ok;
+#endif
+}
+
+auto DataProcessor::getHandTracking() const -> const HandTrackingResult&
+{
+    return handTracking_;
+}
+
+auto DataProcessor::setHandTrackingMaxHands(
+    int count
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_HAND_TRACKING
+    static_cast<void>(count);
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    return handTrackingDetector_->setMaxHands(count) ? DataProcessorStatus::Ok
+                                                     : DataProcessorStatus::InvalidArgument;
+#endif
+}
+
+auto DataProcessor::setHandTrackingPointerArea(
+    const HandPointerArea& area
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_HAND_TRACKING
+    static_cast<void>(area);
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    return handTrackingDetector_->setPointerArea(area) ? DataProcessorStatus::Ok
+                                                       : DataProcessorStatus::InvalidArgument;
+#endif
+}
+
+auto DataProcessor::updateBodyTracking() -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_BODY_TRACKING
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    const auto frameStatus = captureFrame();
+    if (frameStatus != DataProcessorStatus::Ok)
+    {
+        bodyTracking_ = {.status = BodyTrackingStatus::FrameUnavailable};
+        return frameStatus;
+    }
+
+    bodyTracking_ = bodyTrackingDetector_->process(frame_);
+    return DataProcessorStatus::Ok;
+#endif
+}
+
+auto DataProcessor::updateBodyTrackingFromFrame(
+    const cv::Mat& frame
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_BODY_TRACKING
+    static_cast<void>(frame);
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    const auto frameStatus = setFrame(frame);
+    if (frameStatus != DataProcessorStatus::Ok)
+    {
+        bodyTracking_ = {.status = BodyTrackingStatus::FrameUnavailable};
+        return frameStatus;
+    }
+
+    bodyTracking_ = bodyTrackingDetector_->process(frame_);
+    return DataProcessorStatus::Ok;
+#endif
+}
+
+auto DataProcessor::getBodyTracking() const -> const BodyTrackingResult&
+{
+    return bodyTracking_;
+}
+
+auto DataProcessor::updateFaceRecognition() -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_FACE_RECOGNITION
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    return update(FaceRecognition);
+#endif
+}
+
+auto DataProcessor::updateFaceRecognitionFromFrame(
+    const cv::Mat& frame
+) -> DataProcessorStatus
+{
+#if !UFEEL_ENABLE_FACE_RECOGNITION
+    static_cast<void>(frame);
+    return DataProcessorStatus::UnsupportedFeature;
+#else
+    return updateFromFrame(FaceRecognition, frame);
+#endif
+}
+
+auto DataProcessor::getFaceRecognition() const -> const FaceRecognitionResult&
+{
+    return faceRecognition_;
+}
+
+void DataProcessor::recognizeFace()
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    faceRecognition_ = faceRecognitionDetector_->process(frame_);
+    if (const auto& face = faceRecognitionDetector_->recognizedFace())
+    {
+        followFace(face);
+        followedAt_ = std::chrono::steady_clock::now();
+    }
+#endif
+}
+
+void DataProcessor::stopFollowingLostFace()
+{
+    if (followedAt_ && std::chrono::steady_clock::now() - *followedAt_ > kFollowedFaceLife)
+    {
+        followFace(std::nullopt);
+        followedAt_.reset();
+    }
+}
+
+void DataProcessor::followFace(
+    [[maybe_unused]] const std::optional<cv::Rect2f>& face
+)
+{
+#if UFEEL_ENABLE_EMOTIONS
+    emotionDetector_->follow(face);
+#endif
+#if UFEEL_ENABLE_EYE_TRACKING
+    eyeTrackingDetector_->follow(face);
+#endif
+#if UFEEL_ENABLE_BODY_TRACKING
+    bodyTrackingDetector_->follow(face);
+#endif
+}
+
+void DataProcessor::beginRememberingFace()
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    faceRecognitionDetector_->beginRemembering();
+    faceRecognition_ = {.status = FaceRecognitionStatus::Remembering};
+#endif
+}
+
+void DataProcessor::cancelRememberingFace()
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    faceRecognitionDetector_->cancelRemembering();
+    faceRecognition_ = {};
+#endif
+}
+
+auto DataProcessor::getPeople() const -> std::vector<std::uint32_t>
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    return faceRecognitionDetector_->people();
+#else
+    return {};
+#endif
+}
+
+auto DataProcessor::forgetPerson(
+    [[maybe_unused]] std::uint32_t personId
+) -> bool
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    if (!faceRecognitionDetector_->forget(personId))
+    {
+        return false;
+    }
+    faceRecognition_ = {};
+    followFace(std::nullopt);
+    followedAt_.reset();
+    return true;
+#else
+    return false;
+#endif
+}
+
+void DataProcessor::forgetEveryone()
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    faceRecognitionDetector_->forgetEveryone();
+    faceRecognition_ = {};
+    followFace(std::nullopt);
+    followedAt_.reset();
+#endif
+}
+
+auto DataProcessor::savePeople(
+    [[maybe_unused]] const std::string& path
+) const -> bool
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    return faceRecognitionDetector_->savePeople(path);
+#else
+    return false;
+#endif
+}
+
+auto DataProcessor::loadPeople(
+    [[maybe_unused]] const std::string& path
+) -> bool
+{
+#if UFEEL_ENABLE_FACE_RECOGNITION
+    if (!faceRecognitionDetector_->loadPeople(path))
+    {
+        return false;
+    }
+    faceRecognition_ = {};
+    followFace(std::nullopt);
+    followedAt_.reset();
+    return true;
+#else
+    return false;
+#endif
+}
+
 auto DataProcessor::updateSpeechToText() -> DataProcessorStatus
 {
 #if !UFEEL_ENABLE_SPEECH_TO_TEXT
@@ -565,6 +929,7 @@ auto DataProcessor::updateSpeechToText() -> DataProcessorStatus
         return DataProcessorStatus::UnsupportedFeature;
     }
 
+    speechToTextDetector_->recoverCapture();
     const auto text = speechToTextDetector_->process();
     SpeechToTextStatus status = SpeechToTextStatus::Valid;
     if (!speechToTextEnabled_)
@@ -680,6 +1045,13 @@ void DataProcessor::cancelEyeTrackingCalibration()
 {
 #if UFEEL_ENABLE_EYE_TRACKING
     eyeTrackingDetector_->cancelCalibration();
+#endif
+}
+
+void DataProcessor::clearEyeTrackingCalibration()
+{
+#if UFEEL_ENABLE_EYE_TRACKING
+    eyeTrackingDetector_->clearCalibration();
 #endif
 }
 
@@ -848,6 +1220,14 @@ auto DataProcessor::updateHeartRate() -> DataProcessorStatus
 #if !UFEEL_ENABLE_HEART_RATE
     return DataProcessorStatus::UnsupportedFeature;
 #else
+    if (!heartRateSensorDetector_)
+    {
+        heartRateSensorDetector_ =
+            heartRateSources_.empty()
+                ? std::make_unique<HeartRateSensorDetector>()
+                : std::make_unique<HeartRateSensorDetector>(std::move(heartRateSources_));
+        heartRateSensorDetector_->setPairingCode(heartRatePairingCode_);
+    }
     heartRate_ = heartRateSensorDetector_->process();
     return DataProcessorStatus::Ok;
 #endif
@@ -863,7 +1243,7 @@ auto DataProcessor::getHeartRateVariability() const -> std::optional<double>
 #if !UFEEL_ENABLE_HEART_RATE
     return std::nullopt;
 #else
-    return heartRateSensorDetector_->variability();
+    return heartRateSensorDetector_ ? heartRateSensorDetector_->variability() : std::nullopt;
 #endif
 }
 
@@ -880,7 +1260,11 @@ auto DataProcessor::setHeartRatePairingCode(
         return DataProcessorStatus::InvalidArgument;
     }
 
-    heartRateSensorDetector_->setPairingCode(code);
+    heartRatePairingCode_ = code;
+    if (heartRateSensorDetector_)
+    {
+        heartRateSensorDetector_->setPairingCode(code);
+    }
     return DataProcessorStatus::Ok;
 #endif
 }
