@@ -1,4 +1,4 @@
-FROM ubuntu:22.04 AS ci
+FROM ubuntu:26.04 AS ci
 
 ENV DEBIAN_FRONTEND=noninteractive
 
