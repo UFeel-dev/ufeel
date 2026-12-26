@@ -41,8 +41,9 @@ After `ufeel_set_heart_rate_pairing_code(processor, "4821")`, only `4821:BPM` pa
 
 Any device with the standard Heart Rate Service (0x180D) works, such as chest straps, arm bands, and watches in heart-rate broadcast mode. On a watch, turn on its built-in heart-rate broadcast, or install a heart-rate broadcast app from its store and start it.
 
-1. Pair it once in the system Bluetooth settings. UFeel does not scan, so other Bluetooth devices (headsets) are not disturbed.
-2. Wear it. UFeel connects to it within 30 s, and reconnects when it comes back in range.
+1. On a watch, start the broadcast before pairing. Some apps only broadcast during a workout.
+2. Pair it once in the system Bluetooth settings. UFeel does not scan, so other Bluetooth devices (headsets) are not disturbed.
+3. Wear it. UFeel connects to it within 30 s, and reconnects when it comes back in range.
 
 These devices also send the RR intervals (time between beats). `ufeel_get_heart_rate_variability()` gives their RMSSD over the last minute, which drops under stress.
 
@@ -103,3 +104,5 @@ Always `NO_DATA` with the watch:
 - Check that UDP port `9999` is open and both devices are on the same network.
 - If your router blocks broadcast, set `TARGET` to your computer's IP in the watch app.
 - Test the receiver without the watch: `echo 72 | nc -u -w0 127.0.0.1 9999` (`echo 4821:72` with a pairing code)
+
+Always `NO_DATA` with a Bluetooth watch: start the broadcast, remove the watch from the system Bluetooth settings and pair it again.
