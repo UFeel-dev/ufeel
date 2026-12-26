@@ -10,7 +10,7 @@ A smartwatch works in one of three ways:
 - A heart-rate broadcast app installed from the watch's store, for watches without the built-in option (most Wear OS watches). Same section.
 - The [ufeel-watch](https://github.com/UFeel-dev/ufeel-watch) app over Wi-Fi, installed by sideloading. See [Smartwatch app](#smartwatch-app).
 
-Bluetooth also gives heart-rate variability.
+Some Bluetooth devices also give heart-rate variability.
 
 ## Smartwatch app
 
@@ -45,7 +45,7 @@ Any device with the standard Heart Rate Service (0x180D) works, such as chest st
 2. Pair it once in the system Bluetooth settings. UFeel does not scan, so other Bluetooth devices (headsets) are not disturbed.
 3. Wear it. UFeel connects to it within 30 s, and reconnects when it comes back in range.
 
-These devices also send the RR intervals (time between beats). `ufeel_get_heart_rate_variability()` gives their RMSSD over the last minute, which drops under stress.
+Some of these devices also send the RR intervals (time between beats). `ufeel_get_heart_rate_variability()` gives their RMSSD over the last minute, which drops under stress. Without RR intervals, as with some watch apps, it returns `UFEEL_STATUS_NO_HEARTRATE`.
 
 ## Dedicated sensor
 
