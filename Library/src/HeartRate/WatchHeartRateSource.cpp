@@ -47,9 +47,14 @@ auto parseBpm(
     std::string_view text
 ) -> std::optional<std::uint32_t>
 {
+    if (!text.empty() && text.back() == '\n')
+    {
+        text.remove_suffix(1);
+    }
+
     std::uint32_t bpm = 0;
     const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), bpm);
-    if (ec != std::errc{} || bpm < kMinBpm || bpm > kMaxBpm)
+    if (ec != std::errc{} || ptr != text.data() + text.size() || bpm < kMinBpm || bpm > kMaxBpm)
     {
         return std::nullopt;
     }

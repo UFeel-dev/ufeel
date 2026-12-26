@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <gtest/gtest.h>
+#include <string>
 #include <thread>
 
 #ifdef _WIN32
@@ -136,6 +137,27 @@ TEST(
     EXPECT_EQ(source.read().status, HeartRateStatus::NoData);
 
     ASSERT_TRUE(sendHeartRatePacket(port, "72", 2));
+    EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 72).bpm, 72U);
+}
+
+TEST(
+    WatchHeartRateSourceTest, RejectsTrailingCharactersAndAcceptsTrailingNewline
+)
+{
+    const WatchHeartRateSource source(0);
+    const std::uint16_t port = source.port();
+    ASSERT_NE(port, 0U);
+
+    for (const auto& packet : {"72.5x", "73 ", "74abc"})
+    {
+        ASSERT_TRUE(
+            sendHeartRatePacket(port, packet, std::char_traits<char>::length(packet))
+        );
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        EXPECT_EQ(source.read().status, HeartRateStatus::NoData) << packet;
+    }
+
+    ASSERT_TRUE(sendHeartRatePacket(port, "72\n", 3));
     EXPECT_EQ(waitForHeartRate(source, HeartRateStatus::Valid, 72).bpm, 72U);
 }
 
