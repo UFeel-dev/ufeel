@@ -1,7 +1,7 @@
 #include "EyeTracking/IrisDetection/FaceDetection.hpp"
 
 #include "EyeTracking/IrisDetection/DetectionPostProcess.hpp"
-#include "EyeTracking/IrisDetection/ModelLoader.hpp"
+#include "Inference/ModelLoader.hpp"
 
 #include <algorithm>
 #include <cmath>

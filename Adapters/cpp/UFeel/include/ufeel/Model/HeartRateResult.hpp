@@ -18,6 +18,7 @@ enum class HeartRateStatus : std::uint8_t
     RequestFailed = UFEEL_HEARTRATE_STATUS_REQUEST_FAILED,
     Valid = UFEEL_HEARTRATE_STATUS_VALID,
     NoData = UFEEL_HEARTRATE_STATUS_NO_DATA,
+    WrongPairingCode = UFEEL_HEARTRATE_STATUS_WRONG_PAIRING_CODE,
 };
 
 struct HeartRateResult

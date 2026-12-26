@@ -20,12 +20,12 @@ auto emotionsText(
     const ufeel::EmotionResult& emotions
 ) -> std::string
 {
-    if (!emotions.isValid())
+    auto text = ufeel::text::emotions(emotions);
+    if (emotions.isValid())
     {
-        return ufeel::text::emotions(emotions);
+        text = "Dominant: " + ufeel::text::dominantEmotion(emotions) + "\n" + text;
     }
-    return "Dominant: " + ufeel::text::dominantEmotion(emotions) + "\n" +
-           ufeel::text::emotions(emotions);
+    return emotions.affect ? text + "\n" + ufeel::text::affect(emotions) : text;
 }
 
 } // namespace

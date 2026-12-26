@@ -447,8 +447,8 @@ TEST_F(
 
     EXPECT_EQ(capture.microphones().size(), 1U);
     EXPECT_EQ(queries, 0);
-    EXPECT_EQ(watchers, 0);
-    EXPECT_FALSE(capture.microphonesChanged());
+    EXPECT_EQ(watchers, 1);
+    EXPECT_TRUE(capture.microphonesChanged());
 }
 
 TEST_F(

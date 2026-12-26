@@ -370,6 +370,7 @@ TEST(
     auto audioSource =
         std::make_unique<WavAudioSource>(readWav(resourcePath("turn_on_the_light.wav")));
     auto* audio = audioSource.get();
+    audio->hold();
     auto processor = createProcessor(frameSequence({}), std::move(audioSource), watchSources());
     processor.toggleSpeechToText(true);
 
@@ -387,6 +388,7 @@ TEST(
         DataProcessorStatus::Ok
     );
 
+    audio->release();
     ASSERT_TRUE(audio->waitUntilDrained());
     EXPECT_EQ(processor.updateSpeechToText(), DataProcessorStatus::Ok);
     EXPECT_EQ(processor.getSpeechToText().text, "turn on the light");
@@ -419,7 +421,10 @@ TEST(
 {
     auto processor = createProcessorWithoutSpeech(frameSequence({}));
 
-    EXPECT_EQ(processor.supportedDetections(), Emotions | EyeTracking | HeartRate);
+    EXPECT_EQ(
+        processor.supportedDetections(),
+        Emotions | EyeTracking | HeartRate | HandTracking | BodyTracking | FaceRecognition
+    );
     EXPECT_EQ(
         processor.setSpeechVocabulary({"turn on the light"}),
         DataProcessorStatus::UnsupportedFeature

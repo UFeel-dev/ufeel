@@ -11,7 +11,9 @@ TEST(
     DetectionTest, CombinesAndMasksFlags
 )
 {
-    const DetectionType image = DetectionType::Emotions | DetectionType::EyeTracking;
+    const DetectionType image = DetectionType::Emotions | DetectionType::EyeTracking |
+                                DetectionType::HandTracking | DetectionType::BodyTracking |
+                                DetectionType::FaceRecognition;
 
     EXPECT_EQ(image, ufeel::imageDetectionTypes);
     EXPECT_EQ(

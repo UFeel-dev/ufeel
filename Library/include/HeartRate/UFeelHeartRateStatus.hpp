@@ -10,6 +10,7 @@ enum class HeartRateStatus : std::uint8_t
     RequestFailed = 2,
     Valid = 3,
     NoData = 4,
+    WrongPairingCode = 5,
 };
 
 #endif // HEARTRATE_UFEELHEARTRATESTATUS_HPP

@@ -1,10 +1,13 @@
 #include "ufeel/Text/Text.hpp"
 
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/Flags.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
@@ -149,6 +152,18 @@ auto emotions(
     return join(lines, "\n");
 }
 
+auto affect(
+    const EmotionResult& result
+) -> std::string
+{
+    if (!result.affect)
+    {
+        return "Valence and arousal unavailable";
+    }
+    return "Valence: " + fixed(result.affect->valence, 2) +
+           "\nArousal: " + fixed(result.affect->arousal, 2);
+}
+
 auto dominantEmotion(
     const EmotionResult& result
 ) -> std::string
@@ -271,12 +286,194 @@ auto heartRate(
         return "Request failed";
     case HeartRateStatus::NoData:
         return "No data";
+    case HeartRateStatus::WrongPairingCode:
+        return "Wrong pairing code";
     case HeartRateStatus::UnsupportedFeature:
         return "Heart rate is not built in";
     case HeartRateStatus::InternalError:
         break;
     }
     return "Heart rate unavailable";
+}
+
+auto handGesture(
+    HandGesture gesture
+) -> std::string_view
+{
+    switch (gesture)
+    {
+    case HandGesture::Fist:
+        return "Fist";
+    case HandGesture::OpenPalm:
+        return "Open palm";
+    case HandGesture::PointingUp:
+        return "Pointing up";
+    case HandGesture::ThumbDown:
+        return "Thumb down";
+    case HandGesture::ThumbUp:
+        return "Thumb up";
+    case HandGesture::Victory:
+        return "Victory";
+    case HandGesture::ILoveYou:
+        return "I love you";
+    case HandGesture::None:
+        break;
+    }
+    return "No gesture";
+}
+
+auto handPlacement(
+    HandFeedback feedback
+) -> std::string_view
+{
+    if (hasAny(feedback, HandFeedback::TooClose))
+    {
+        return "Move back";
+    }
+    if (hasAny(feedback, HandFeedback::TooFar))
+    {
+        return "Come closer";
+    }
+    if (hasAny(feedback, HandFeedback::LeftEdge))
+    {
+        return "Move right";
+    }
+    if (hasAny(feedback, HandFeedback::RightEdge))
+    {
+        return "Move left";
+    }
+    if (hasAny(feedback, HandFeedback::TopEdge))
+    {
+        return "Move down";
+    }
+    if (hasAny(feedback, HandFeedback::BottomEdge))
+    {
+        return "Raise your hand";
+    }
+    return {};
+}
+
+auto handTracking(
+    const HandTrackingResult& result
+) -> std::string
+{
+    if (!result.isValid())
+    {
+        switch (result.status)
+        {
+        case HandTrackingStatus::HandUnavailable:
+            return "No hand";
+        case HandTrackingStatus::FrameUnavailable:
+            return "Camera frame unavailable";
+        case HandTrackingStatus::UnsupportedFeature:
+            return "Hand tracking is not built in";
+        case HandTrackingStatus::Valid:
+        case HandTrackingStatus::InternalError:
+        case HandTrackingStatus::InvalidProcessor:
+            break;
+        }
+        return "Hand tracking unavailable";
+    }
+
+    std::vector<std::string> lines;
+    for (const auto& hand : result.hands)
+    {
+        std::string line = hand.handedness == Handedness::Left ? "Left hand: " : "Right hand: ";
+        line += handGesture(hand.gesture);
+        if (hand.pinching)
+        {
+            line += ", pinching";
+        }
+        line += ", pointer (" + fixed(hand.pointerX, 2) + ", " + fixed(hand.pointerY, 2) + ")";
+        const std::string_view advice = handPlacement(hand.feedback);
+        if (!advice.empty())
+        {
+            line.append(", ").append(advice);
+        }
+        lines.push_back(std::move(line));
+    }
+    return join(lines, "\n");
+}
+
+auto bodyPlacement(
+    BodyFeedback feedback
+) -> std::string_view
+{
+    if (hasAny(feedback, BodyFeedback::TooClose | BodyFeedback::TopEdge | BodyFeedback::BottomEdge))
+    {
+        return "Step back";
+    }
+    if (hasAny(feedback, BodyFeedback::TooFar))
+    {
+        return "Come closer";
+    }
+    if (hasAny(feedback, BodyFeedback::LeftEdge))
+    {
+        return "Move right";
+    }
+    if (hasAny(feedback, BodyFeedback::RightEdge))
+    {
+        return "Move left";
+    }
+    return {};
+}
+
+auto bodyTracking(
+    const BodyTrackingResult& result
+) -> std::string
+{
+    switch (result.status)
+    {
+    case BodyTrackingStatus::Valid:
+        break;
+    case BodyTrackingStatus::BodyUnavailable:
+        return "No body";
+    case BodyTrackingStatus::FrameUnavailable:
+        return "Camera frame unavailable";
+    case BodyTrackingStatus::UnsupportedFeature:
+        return "Body tracking is not built in";
+    case BodyTrackingStatus::InternalError:
+    case BodyTrackingStatus::InvalidProcessor:
+        return "Body tracking unavailable";
+    }
+
+    const Body& body = result.body;
+    std::string line = "Left arm " + fixed(body.leftArm.angle, 0) + " deg, right arm " +
+                       fixed(body.rightArm.angle, 0) + " deg, lean " + fixed(body.lean, 0) + " deg";
+    const std::string_view advice = bodyPlacement(body.feedback);
+    if (!advice.empty())
+    {
+        line.append(", ").append(advice);
+    }
+    return line;
+}
+
+auto faceRecognition(
+    const FaceRecognitionResult& result
+) -> std::string
+{
+    switch (result.status)
+    {
+    case FaceRecognitionStatus::Valid:
+        return "Person " + std::to_string(result.personId) + ", similarity " +
+               fixed(result.similarity, 2);
+    case FaceRecognitionStatus::Remembering:
+        return "Remembering, " + fixed(result.rememberProgress * 100.0F, 0) + "%";
+    case FaceRecognitionStatus::Checking:
+        return "Checking the face";
+    case FaceRecognitionStatus::Unknown:
+        return "Nobody remembered";
+    case FaceRecognitionStatus::FaceUnavailable:
+        return "No face";
+    case FaceRecognitionStatus::FrameUnavailable:
+        return "Camera frame unavailable";
+    case FaceRecognitionStatus::UnsupportedFeature:
+        return "Face recognition is not built in";
+    case FaceRecognitionStatus::InternalError:
+    case FaceRecognitionStatus::InvalidProcessor:
+        break;
+    }
+    return "Face recognition unavailable";
 }
 
 auto eyeTrackingCalibrationFailure(
@@ -324,7 +521,7 @@ auto eyeTrackingCalibrationFailure(
 
     lines.push_back(
         "Horizontal span: " + fixed(diagnostics.horizontalSpan, 3) +
-        "; vertical span: " + fixed(diagnostics.verticalSpan, 3)
+        ", vertical span: " + fixed(diagnostics.verticalSpan, 3)
     );
 
     if (diagnostics.crossValidationTargetsEvaluated > 0)

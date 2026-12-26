@@ -1,6 +1,7 @@
 #ifndef EMOTIONS_EMOTIONMODELSPEC_HPP
 #define EMOTIONS_EMOTIONMODELSPEC_HPP
 
+#include "EmotionResult.hpp"
 #include "Inference/EmotionTracker.hpp"
 #include "Inference/FaceCrop.hpp"
 #include "Inference/FaceDetector.hpp"
@@ -32,6 +33,8 @@ struct EmotionModelSpec
     int inputSize = 0;
     std::string probabilitiesOutput;
     std::optional<EmotionFeatureOutput> features;
+    std::string affectOutput;
+    std::vector<Affect> affectWeights;
     FaceDetectorSettings faceDetector;
     FaceCropSettings faceCrop;
     std::vector<float> thresholds;

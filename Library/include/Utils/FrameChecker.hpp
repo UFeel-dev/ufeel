@@ -3,6 +3,7 @@
 
 #include "opencv2/core/mat.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -71,8 +72,10 @@ private:
     ) -> std::uint64_t
     {
         constexpr std::uint64_t multiplier = 0x9E3779B97F4A7C15ULL;
-        std::uint64_t hash = 0xCBF29CE484222325ULL;
-        const auto mix = [&hash](std::uint64_t value) -> void {
+        constexpr std::uint64_t seed = 0xCBF29CE484222325ULL;
+        constexpr std::size_t laneCount = 4;
+        std::array<std::uint64_t, laneCount> lanes = {seed, seed + 1, seed + 2, seed + 3};
+        const auto mix = [](std::uint64_t& hash, std::uint64_t value) -> void {
             hash = (hash ^ value) * multiplier;
             hash ^= hash >> 32U;
         };
@@ -82,18 +85,25 @@ private:
         {
             const auto* bytes = frame.ptr<std::uint8_t>(row);
             std::size_t offset = 0;
-            for (; offset + sizeof(std::uint64_t) <= rowBytes; offset += sizeof(std::uint64_t))
+            std::array<std::uint64_t, laneCount> words{};
+            for (; offset + sizeof(words) <= rowBytes; offset += sizeof(words))
             {
-                std::uint64_t word = 0;
-                std::memcpy(&word, bytes + offset, sizeof(word));
-                mix(word);
+                std::memcpy(words.data(), bytes + offset, sizeof(words));
+                for (std::size_t lane = 0; lane < laneCount; ++lane)
+                {
+                    mix(lanes.at(lane), words.at(lane));
+                }
             }
             for (; offset < rowBytes; ++offset)
             {
-                mix(bytes[offset]);
+                mix(lanes.front(), bytes[offset]);
             }
         }
-        return hash;
+        for (std::size_t lane = 1; lane < laneCount; ++lane)
+        {
+            mix(lanes.front(), lanes.at(lane));
+        }
+        return lanes.front();
     }
 
     T previousResult_{};

@@ -107,7 +107,7 @@ auto CameraFeed::draw(
     const auto width = static_cast<float>(texture_.width);
     const auto height = static_cast<float>(texture_.height);
     const float scale = std::min(bounds.width / width, bounds.height / height);
-    const Rectangle source{.x = 0.0F, .y = 0.0F, .width = width, .height = height};
+    const Rectangle source{.x = 0.0F, .y = 0.0F, .width = -width, .height = height};
     const Rectangle destination{
         .x = bounds.x + ((bounds.width - (width * scale)) / 2.0F),
         .y = bounds.y + ((bounds.height - (height * scale)) / 2.0F),

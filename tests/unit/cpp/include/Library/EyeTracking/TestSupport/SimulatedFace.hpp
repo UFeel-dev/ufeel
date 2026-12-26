@@ -97,6 +97,9 @@ public:
     double landmarkNoise = 0.35;
     double depthNoise = 1.0;
     double irisNoise = 0.2;
+    // ! measured on real video, the eye contour follows the iris, which barely moves vertically
+    double contourFollowsIris = 0.33;
+    double verticalIrisResponse = 0.28;
     double leftEyelidOpening = 1.0;
     double rightEyelidOpening = 1.0;
     bool faceVisible = true;
@@ -159,6 +162,7 @@ public:
         {
             simulateEye(rotation, leftEye);
         }
+        followIris();
         for (auto const& [index, point] : overrides)
         {
             face_.at(static_cast<std::size_t>(index)) = point;
@@ -281,6 +285,18 @@ private:
         return {projected.x, projected.y};
     }
 
+    void followIris()
+    {
+        for (bool const leftEye : {true, false})
+        {
+            auto const& shift = leftEye ? leftIrisShift_ : rightIrisShift_;
+            for (auto& point : leftEye ? leftContour_ : rightContour_)
+            {
+                point += static_cast<float>(contourFollowsIris) * shift;
+            }
+        }
+    }
+
     void simulateEye(
         const cv::Matx33d& rotation, bool leftEye
     )
@@ -294,6 +310,7 @@ private:
         cv::Vec3d const optical(
             std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch)
         );
+        cv::Vec3d const inHead = rotation.t() * (centerToPupil * optical);
         cv::Vec3d const pupil = eyeball + (centerToPupil * optical);
         cv::Vec3d across = optical.cross(cv::Vec3d(0.0, 1.0, 0.0));
         across *= 1.0 / cv::norm(across);
@@ -306,7 +323,21 @@ private:
         iris.at(3) = project2d(pupil - (IRIS_RADIUS * across), irisNoise);
         iris.at(4) = project2d(pupil - (IRIS_RADIUS * up), irisNoise);
 
-        cv::Vec3d const inHead = rotation.t() * (pupil - eyeball);
+        cv::Vec3d const corners =
+            (headPoints_.at(leftEye ? 263 : 33) + headPoints_.at(leftEye ? 362 : 133)) * 0.5;
+        cv::Point2d const down(-std::sin(pose.roll), std::cos(pose.roll));
+        cv::Point2d const fromCorners =
+            project2d(pupil, 0.0) - project2d(toCamera(rotation, corners), 0.0);
+        cv::Point2f const missing = down * ((1.0 - verticalIrisResponse) * fromCorners.dot(down));
+        for (auto& point : iris)
+        {
+            point -= missing;
+        }
+        double const depth = -std::hypot(inHead(1), inHead(2));
+        (leftEye ? leftIrisShift_ : rightIrisShift_) =
+            project2d(eyeball + (rotation * cv::Vec3d(inHead(0), 0.0, depth)), 0.0) -
+            project2d(eyeball + (rotation * cv::Vec3d(0.0, 0.0, -centerToPupil)), 0.0);
+
         double const lidShift = inHead(1);
         int const outer = leftEye ? 263 : 33;
         int const inner = leftEye ? 362 : 133;
@@ -315,10 +346,10 @@ private:
         int const upperSecond = leftEye ? 387 : 158;
         int const lowerSecond = leftEye ? 373 : 153;
         double const opening = leftEye ? leftEyelidOpening : rightEyelidOpening;
-        double const lowerLidHeight = 5.0 + (0.3 * lidShift);
-        double const upperLidHeight = lowerLidHeight - ((10.5 - (0.4 * lidShift)) * opening);
-        cv::Vec3d const upper(side * EYEBALL_X, upperLidHeight, 2.0);
-        cv::Vec3d const lower(side * EYEBALL_X, lowerLidHeight, 3.0);
+        double const lowerLidHeight = 5.0;
+        double const upperLidHeight = lowerLidHeight - ((10.5 - (0.37 * lidShift)) * opening);
+        cv::Vec3d const upper(side * EYEBALL_X, upperLidHeight, 6.0);
+        cv::Vec3d const lower(side * EYEBALL_X, lowerLidHeight, 7.0);
         face_.at(static_cast<std::size_t>(upperIndex)) =
             project(toCamera(rotation, upper), landmarkNoise, depthNoise);
         face_.at(static_cast<std::size_t>(lowerIndex)) =
@@ -344,7 +375,7 @@ private:
                 double const bulge = std::sin(fraction * std::numbers::pi);
                 point(1) = lowerLid ? point(1) + (bulge * (lower(1) - point(1)))
                                     : point(1) + (bulge * (upper(1) - point(1)));
-                point(2) -= bulge * 4.0;
+                point(2) -= bulge * 0.5;
             }
             contour.at(static_cast<std::size_t>(index)) =
                 project2d(toCamera(rotation, point), landmarkNoise);
@@ -357,6 +388,8 @@ private:
     std::array<cv::Point3f, LANDMARK_COUNT> face_{};
     std::array<cv::Point2f, 5> leftIris_{};
     std::array<cv::Point2f, 5> rightIris_{};
+    cv::Point2f leftIrisShift_;
+    cv::Point2f rightIrisShift_;
     std::vector<cv::Point2f> leftContour_;
     std::vector<cv::Point2f> rightContour_;
 };

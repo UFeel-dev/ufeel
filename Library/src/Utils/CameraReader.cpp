@@ -45,14 +45,32 @@ public:
             capture_.set(cv::CAP_PROP_FRAME_WIDTH, settings.width);
             capture_.set(cv::CAP_PROP_FRAME_HEIGHT, settings.height);
         }
+        decoded_ = false;
         return true;
     }
 
-    auto read(
+    auto grab() -> bool override
+    {
+        if (!decoded_)
+        {
+            // ! v4l2 grabs the same frame again until the first one is decoded
+            decoded_ = capture_.read(first_);
+            return decoded_;
+        }
+        first_.release();
+        return capture_.grab();
+    }
+
+    auto retrieve(
         cv::Mat& frame
     ) -> bool override
     {
-        return capture_.read(frame);
+        if (!first_.empty())
+        {
+            frame = first_;
+            return true;
+        }
+        return capture_.retrieve(frame);
     }
 
     void release() override
@@ -63,6 +81,8 @@ public:
 private:
 
     cv::VideoCapture capture_;
+    cv::Mat first_;
+    bool decoded_ = false;
 };
 
 } // namespace
@@ -85,16 +105,14 @@ CameraReader::~CameraReader()
     }
 }
 
-auto CameraReader::read(
-    cv::Mat& frame
-) -> FrameRead
+auto CameraReader::grab() -> FrameRead
 {
     if (!opened_ && !open())
     {
         return FrameRead::CameraUnavailable;
     }
 
-    if (device_->read(frame) && !frame.empty())
+    if (device_->grab())
     {
         failedReads_ = 0;
         return FrameRead::Frame;
@@ -108,6 +126,25 @@ auto CameraReader::read(
     logMessage(LogLevel::Warning, "Camera ", name(), " stopped sending frames, reopening it");
     close();
     return FrameRead::CameraUnavailable;
+}
+
+auto CameraReader::retrieve(
+    cv::Mat& frame
+) -> bool
+{
+    if (opened_ && device_->retrieve(frame) && !frame.empty())
+    {
+        failedDecodes_ = 0;
+        return true;
+    }
+
+    frame.release();
+    if (opened_ && ++failedDecodes_ >= kMaxFailedReads)
+    {
+        logMessage(LogLevel::Warning, "Camera ", name(), " sends unreadable frames, reopening it");
+        close();
+    }
+    return false;
 }
 
 auto CameraReader::open() -> bool
@@ -136,6 +173,7 @@ auto CameraReader::open() -> bool
     opened_ = true;
     lost_ = false;
     failedReads_ = 0;
+    failedDecodes_ = 0;
     return true;
 }
 
@@ -151,6 +189,7 @@ void CameraReader::select(
     settings_ = std::move(settings);
     lost_ = false;
     failedReads_ = 0;
+    failedDecodes_ = 0;
     lastOpenAttempt_.reset();
     static_cast<void>(open());
 }

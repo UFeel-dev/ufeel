@@ -93,7 +93,8 @@ auto Harness::drawEyeTrackingTab(
             .onSelect = [this](std::size_t index) -> void { setHeadWeight(index); },
         },
         ui::Paragraph{
-            .text = "How much head rotation adds to the gaze: 0 = eyes only, 1 = eyes and head.",
+            .text = "How much head rotation adds to the uncalibrated gaze: 0 = eyes only, 1 = eyes "
+                    "and head.",
             .color = ui::color::mutedText,
         },
     };

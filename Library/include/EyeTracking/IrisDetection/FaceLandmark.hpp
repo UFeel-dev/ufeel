@@ -1,8 +1,8 @@
 #ifndef EYETRACKING_IRISDETECTION_FACELANDMARK_HPP
 #define EYETRACKING_IRISDETECTION_FACELANDMARK_HPP
 
-#include "EyeTracking/IrisDetection/ModelLoader.hpp"
 #include "FaceDetection.hpp"
+#include "Inference/ModelLoader.hpp"
 #include "opencv2/core/types.hpp"
 
 #include <memory>
@@ -69,6 +69,11 @@ public:
 
     void resetTracking();
 
+    /*
+    Prefer the face at this place (normalized to the image) while several are visible
+    */
+    void follow(const std::optional<cv::Rect2f>& face);
+
 protected:
 
     FaceLandmark(const std::string& modelPath, std::unique_ptr<my::ModelLoader> landmarkModel);
@@ -77,10 +82,14 @@ private:
 
     [[nodiscard]] auto runLandmarks(const FaceRegion& region) -> bool;
     [[nodiscard]] auto regionFromLandmarks() const -> FaceRegion;
+    [[nodiscard]] auto followedRegion() const -> FaceRegion;
+    [[nodiscard]] auto runLandmarksTwice(const FaceRegion& region) -> bool;
 
     std::unique_ptr<my::ModelLoader> landmarkModel_;
     std::vector<cv::Point3f> landmarks_;
     std::optional<FaceRegion> trackedRegion_;
+    std::optional<cv::Rect2f> followed_;
+    bool followedChanged_ = false;
     float presence_ = 0.0F;
 };
 

@@ -9,6 +9,7 @@
 
 struct pa_context;
 struct pa_threaded_mainloop;
+struct pa_time_event;
 
 struct PulseSource
 {
@@ -46,9 +47,15 @@ private:
 
     pa_threaded_mainloop* mainloop_ = nullptr;
     pa_context* context_ = nullptr;
+    pa_time_event* retry_ = nullptr;
+    bool lost_ = false;
     std::atomic<bool> changed_{false};
     std::optional<std::string> defaultSource_;
 
+    void connect();
+    void disconnect();
+    void connectLater();
+    void onStateChanged();
     void subscribe();
     void requestDefaultSource();
     void setDefaultSource(std::string name);

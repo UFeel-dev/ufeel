@@ -1,7 +1,7 @@
 #ifndef EYETRACKING_EYETRACKINGCALIBRATIONMODEL_HPP
 #define EYETRACKING_EYETRACKINGCALIBRATIONMODEL_HPP
 
-#include "EyeTracking/EyeGazeDirection.hpp"
+#include "EyeTracking/EyeAnatomy.hpp"
 #include "opencv2/core/types.hpp"
 
 #include <array>
@@ -107,8 +107,8 @@ public:
     [[nodiscard]] auto eyeGain() const -> const std::array<double, 2>&;
     [[nodiscard]] auto save(const std::string& path) const -> bool;
     [[nodiscard]] auto load(const std::string& path) -> bool;
-    [[nodiscard]] auto gazeRange() const -> const std::optional<EyeGazeRange>&;
-    void setGazeRange(const std::optional<EyeGazeRange>& range);
+    [[nodiscard]] auto anatomy() const -> const EyeAnatomy&;
+    void setAnatomy(const EyeAnatomy& anatomy);
 
 private:
 
@@ -134,7 +134,7 @@ private:
     std::array<double, 2> planeSpread_{1.0, 1.0};
     std::array<Terms, 2> coefficients_{};
     double crossValidationError_ = 0.0;
-    std::optional<EyeGazeRange> gazeRange_;
+    EyeAnatomy anatomy_;
     bool valid_ = false;
 };
 

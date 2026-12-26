@@ -15,6 +15,7 @@ struct CameraState
 {
     bool canOpen = true;
     bool delivers = true;
+    bool decodes = true;
     int opens = 0;
     int releases = 0;
     CameraSettings opened;
@@ -40,11 +41,16 @@ public:
         return state_->canOpen;
     }
 
-    auto read(
+    auto grab() -> bool override
+    {
+        return state_->delivers;
+    }
+
+    auto retrieve(
         cv::Mat& frame
     ) -> bool override
     {
-        if (!state_->delivers)
+        if (!state_->decodes)
         {
             return false;
         }
@@ -81,7 +87,8 @@ TEST(
     auto reader = makeReader(state);
     cv::Mat frame;
 
-    EXPECT_EQ(reader->read(frame), FrameRead::Frame);
+    EXPECT_EQ(reader->grab(), FrameRead::Frame);
+    EXPECT_TRUE(reader->retrieve(frame));
     EXPECT_FALSE(frame.empty());
     EXPECT_EQ(state.opens, 1);
 }
@@ -92,14 +99,13 @@ TEST(
 {
     CameraState state{.canOpen = false};
     auto reader = makeReader(state, std::chrono::hours(1));
-    cv::Mat frame;
 
-    EXPECT_EQ(reader->read(frame), FrameRead::CameraUnavailable);
+    EXPECT_EQ(reader->grab(), FrameRead::CameraUnavailable);
     EXPECT_EQ(state.opens, 1);
 
     auto retrying = makeReader(state);
     state.canOpen = true;
-    EXPECT_EQ(retrying->read(frame), FrameRead::Frame);
+    EXPECT_EQ(retrying->grab(), FrameRead::Frame);
 }
 
 TEST(
@@ -108,19 +114,18 @@ TEST(
 {
     CameraState state;
     auto reader = makeReader(state);
-    cv::Mat frame;
-    ASSERT_EQ(reader->read(frame), FrameRead::Frame);
+    ASSERT_EQ(reader->grab(), FrameRead::Frame);
 
     state.delivers = false;
     for (int read = 1; read < CameraReader::kMaxFailedReads; ++read)
     {
-        EXPECT_EQ(reader->read(frame), FrameRead::NoFrame);
+        EXPECT_EQ(reader->grab(), FrameRead::NoFrame);
     }
-    EXPECT_EQ(reader->read(frame), FrameRead::CameraUnavailable);
+    EXPECT_EQ(reader->grab(), FrameRead::CameraUnavailable);
     EXPECT_EQ(state.releases, 1);
 
     state.delivers = true;
-    EXPECT_EQ(reader->read(frame), FrameRead::Frame);
+    EXPECT_EQ(reader->grab(), FrameRead::Frame);
     EXPECT_EQ(state.opens, 2);
 }
 
@@ -130,8 +135,7 @@ TEST(
 {
     CameraState state;
     auto reader = makeReader(state, std::chrono::hours(1));
-    cv::Mat frame;
-    ASSERT_EQ(reader->read(frame), FrameRead::Frame);
+    ASSERT_EQ(reader->grab(), FrameRead::Frame);
 
     reader->select(
         {.path = "/dev/video2", .width = 1280, .height = 720, .format = CameraFormat::Mjpg}
@@ -142,5 +146,27 @@ TEST(
     EXPECT_EQ(state.opened.path, "/dev/video2");
     EXPECT_EQ(state.opened.width, 1280);
     EXPECT_EQ(state.opened.format, CameraFormat::Mjpg);
-    EXPECT_EQ(reader->read(frame), FrameRead::Frame);
+    EXPECT_EQ(reader->grab(), FrameRead::Frame);
+}
+
+TEST(
+    CameraReaderTest, ReopensACameraThatSendsUnreadableFrames
+)
+{
+    CameraState state{.decodes = false};
+    auto reader = makeReader(state);
+    cv::Mat frame;
+    for (int read = 1; read < CameraReader::kMaxFailedReads; ++read)
+    {
+        ASSERT_EQ(reader->grab(), FrameRead::Frame);
+        EXPECT_FALSE(reader->retrieve(frame));
+    }
+    EXPECT_EQ(state.releases, 0);
+    EXPECT_FALSE(reader->retrieve(frame));
+    EXPECT_EQ(state.releases, 1);
+
+    state.decodes = true;
+    EXPECT_EQ(reader->grab(), FrameRead::Frame);
+    EXPECT_TRUE(reader->retrieve(frame));
+    EXPECT_EQ(state.opens, 2);
 }

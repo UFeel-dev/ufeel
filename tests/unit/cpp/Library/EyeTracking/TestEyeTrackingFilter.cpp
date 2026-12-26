@@ -75,20 +75,63 @@ TEST(
 }
 
 TEST(
-    EyeTrackingFilterTest, SmoothsLowQualityMeasurementsMore
+    EyeTrackingFilterTest, IgnoresASingleOutlier
+)
+{
+    EyeTrackingFilter filter;
+    auto now = EyeTrackingFilter::Clock::now();
+    for (int frame = 0; frame < 10; ++frame)
+    {
+        now += FRAME;
+        static_cast<void>(filter.update({0.3F, 0.5F}, 1.0, now));
+    }
+    EXPECT_FLOAT_EQ(filter.update({0.9F, 0.5F}, 1.0, now + FRAME).x, 0.3F);
+    EXPECT_FLOAT_EQ(filter.update({0.3F, 0.5F}, 1.0, now + (FRAME * 2)).x, 0.3F);
+
+    EXPECT_FLOAT_EQ(filter.update({0.9F, 0.5F}, 1.0, now + (FRAME * 3)).x, 0.3F);
+    EXPECT_FLOAT_EQ(filter.update({0.0F, 0.5F}, 1.0, now + (FRAME * 4)).x, 0.3F);
+}
+
+TEST(
+    EyeTrackingFilterTest, KeepsTheLastFixationAfterACameraHiccup
+)
+{
+    EyeTrackingFilter filter;
+    auto const now = EyeTrackingFilter::Clock::now();
+    static_cast<void>(filter.update({0.5F, 0.5F}, 1.0, now));
+    static_cast<void>(filter.update({0.9F, 0.5F}, 1.0, now + std::chrono::milliseconds(450)));
+    EXPECT_FLOAT_EQ(filter.update({0.1F, 0.5F}, 1.0, now + std::chrono::milliseconds(480)).x, 0.5F);
+}
+
+TEST(
+    EyeTrackingFilterTest, StaysCloseToASlowlyMovingGaze
+)
+{
+    EyeTrackingFilter filter;
+    auto now = EyeTrackingFilter::Clock::now();
+    for (int frame = 0; frame < 90; ++frame)
+    {
+        now += FRAME;
+        auto const x = 0.1F + (0.008F * static_cast<float>(frame));
+        EXPECT_NEAR(filter.update({x, 0.5F}, 1.0, now).x, x, 0.07F);
+    }
+}
+
+TEST(
+    EyeTrackingFilterTest, WeighsMeasurementsByQuality
 )
 {
     auto respond = [](double quality) -> float {
         EyeTrackingFilter filter;
         auto now = EyeTrackingFilter::Clock::now();
-        static_cast<void>(filter.update({0.5F, 0.5F}, quality, now));
+        static_cast<void>(filter.update({0.5F, 0.5F}, 1.0, now));
         return filter.update({0.52F, 0.5F}, quality, now + FRAME).x;
     };
     EXPECT_LT(respond(0.0), respond(1.0));
 }
 
 TEST(
-    EyeTrackingFilterTest, IgnoresInvalidMeasurementsAndClampsOutput
+    EyeTrackingFilterTest, IgnoresInvalidMeasurements
 )
 {
     EyeTrackingFilter filter;
@@ -101,7 +144,5 @@ TEST(
 
     filter.reset();
     static_cast<void>(filter.update({1.0F, 0.0F}, 1.0, now));
-    auto const clamped = filter.update({1.0F, 0.0F}, std::nan(""), now + FRAME);
-    EXPECT_LE(clamped.x, 1.0F);
-    EXPECT_GE(clamped.y, 0.0F);
+    EXPECT_EQ(filter.update({1.0F, 0.0F}, std::nan(""), now + FRAME), cv::Point2f(1.0F, 0.0F));
 }

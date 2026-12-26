@@ -152,3 +152,23 @@ TEST(
 
     EXPECT_FALSE(detector.detect(image).has_value());
 }
+
+TEST(
+    FaceDetectorTest, PrefersTheFollowedFaceOverTheLargest
+)
+{
+    cv::Mat faces;
+    faces.push_back(createFaceRow(0.0F, 0.0F, 40.0F, 40.0F, 10.0F, 10.0F, 30.0F, 10.0F));
+    faces.push_back(createFaceRow(70.0F, 0.0F, 20.0F, 20.0F, 74.0F, 8.0F, 84.0F, 8.0F));
+    auto [detector, stub] = detectorWithFaces(faces);
+    const cv::Mat image(100, 100, CV_8UC3);
+
+    const auto leftOf = [](const std::optional<FaceDetection>& face) -> float {
+        return face.value_or(FaceDetection{.box = {-1.0F, 0.0F, 0.0F, 0.0F}}).box.x;
+    };
+
+    EXPECT_EQ(detector.detectAll(image).size(), 2U);
+    EXPECT_FLOAT_EQ(leftOf(detector.detect(image)), 0.0F);
+    EXPECT_FLOAT_EQ(leftOf(detector.detect(image, cv::Rect2f(0.72F, 0.0F, 0.2F, 0.2F))), 70.0F);
+    EXPECT_FLOAT_EQ(leftOf(detector.detect(image, cv::Rect2f(0.5F, 0.8F, 0.1F, 0.1F))), 0.0F);
+}

@@ -20,5 +20,9 @@ namespace UFeel
         EmotionCalibrationFailed = 13,
         EmotionProfileFailed = 14,
         CameraUnavailable = 15,
+        NoHandTracking = 16,
+        NoBodyTracking = 17,
+        NoFaceRecognition = 18,
+        PeopleFileFailed = 19,
     }
 }

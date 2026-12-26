@@ -1,10 +1,7 @@
 #include "EyeTracking/EyeGazeDirection.hpp"
-#include "opencv2/core/types.hpp"
 
 #include <chrono>
 #include <gtest/gtest.h>
-#include <utility>
-#include <vector>
 
 namespace
 {
@@ -34,11 +31,14 @@ public:
     Clock::time_point now;
 };
 
-auto eyes(
+auto gaze(
     double x, double y
 ) -> EyeGazeSample
 {
-    return {.eyeX = x, .eyeY = y};
+    return {
+        .gazeX = x * EyeGazeDirection::GAZE_RANGE_X,
+        .gazeY = y * EyeGazeDirection::GAZE_RANGE_Y,
+    };
 }
 
 } // namespace
@@ -48,16 +48,16 @@ TEST(
 )
 {
     Feed feed;
-    auto output = feed(eyes(0.03, 0.02), 60);
+    auto output = feed(gaze(0.3, 0.2), 60);
     EXPECT_NEAR(output.x, 0.0F, 0.01F);
     EXPECT_EQ(output.horizontal, 0);
     EXPECT_EQ(output.vertical, 0);
 
-    output = feed(eyes(0.03 + EyeGazeDirection::DEFAULT_EYE_RANGE_X, 0.02), 40);
+    output = feed(gaze(1.3, 0.2), 40);
     EXPECT_NEAR(output.x, 1.0F, 0.05F);
     EXPECT_EQ(output.horizontal, 1);
 
-    output = feed(eyes(0.03, 0.02 - EyeGazeDirection::DEFAULT_EYE_RANGE_Y), 40);
+    output = feed(gaze(0.3, -0.8), 40);
     EXPECT_EQ(output.horizontal, 0);
     EXPECT_EQ(output.vertical, -1);
 }
@@ -67,13 +67,12 @@ TEST(
 )
 {
     Feed feed;
-    feed(eyes(0.0, 0.0), 120);
-    double const range = EyeGazeDirection::DEFAULT_EYE_RANGE_X;
+    feed(gaze(0.0, 0.0), 120);
 
-    EXPECT_EQ(feed(eyes(-0.8 * range, 0.0), 30).horizontal, -1);
-    EXPECT_EQ(feed(eyes(-0.4 * range, 0.0), 30).horizontal, -1);
-    EXPECT_EQ(feed(eyes(-0.1 * range, 0.0), 30).horizontal, 0);
-    EXPECT_EQ(feed(eyes(-0.4 * range, 0.0), 30).horizontal, 0);
+    EXPECT_EQ(feed(gaze(-0.8, 0.0), 30).horizontal, -1);
+    EXPECT_EQ(feed(gaze(-0.4, 0.0), 30).horizontal, -1);
+    EXPECT_EQ(feed(gaze(-0.1, 0.0), 30).horizontal, 0);
+    EXPECT_EQ(feed(gaze(-0.4, 0.0), 30).horizontal, 0);
 }
 
 TEST(
@@ -81,11 +80,43 @@ TEST(
 )
 {
     Feed feed;
-    feed(eyes(0.0, 0.0), 60);
+    feed(gaze(0.0, 0.0), 60);
 
-    auto const output = feed(eyes(EyeGazeDirection::DEFAULT_EYE_RANGE_X, 0.0));
+    auto const output = feed(gaze(1.0, 0.0));
     EXPECT_LT(output.x, 0.5F);
     EXPECT_EQ(output.horizontal, 0);
+}
+
+TEST(
+    EyeGazeDirectionTest, KeepsAHeldLookButRecoversFromAWrongStart
+)
+{
+    constexpr int second = 30;
+    Feed feed;
+    feed(gaze(0.0, 0.0), 10 * second);
+    EXPECT_GT(feed(gaze(0.7, 0.0), 30 * second).x, 0.65F);
+
+    feed.direction.resetNeutral();
+    feed(gaze(0.7, 0.0), 2 * second);
+    EXPECT_LT(feed(gaze(0.0, 0.0), second).x, -0.6F);
+    EXPECT_NEAR(feed(gaze(0.0, 0.0), 30 * second).x, 0.0F, 0.05F);
+}
+
+TEST(
+    EyeGazeDirectionTest, MapsTheCalibratedScreenPosition
+)
+{
+    EyeGazeDirection direction;
+    auto output = direction.updateFromScreen({0.75F, 0.5F});
+    EXPECT_FLOAT_EQ(output.x, 0.5F);
+    EXPECT_FLOAT_EQ(output.y, 0.0F);
+    EXPECT_EQ(output.horizontal, 0);
+
+    output = direction.updateFromScreen({1.0F, 0.0F});
+    EXPECT_FLOAT_EQ(output.x, 1.0F);
+    EXPECT_FLOAT_EQ(output.y, -1.0F);
+    EXPECT_EQ(output.horizontal, 1);
+    EXPECT_EQ(output.vertical, -1);
 }
 
 TEST(
@@ -104,57 +135,4 @@ TEST(
 
     feed.direction.setHeadWeight(5.0);
     EXPECT_DOUBLE_EQ(feed.direction.headWeight(), 1.0);
-}
-
-TEST(
-    EyeGazeDirectionTest, FitsRangeFromCalibrationTargets
-)
-{
-    constexpr double neutralX = 0.02;
-    constexpr double neutralY = -0.01;
-    constexpr double rangeX = 0.025;
-    constexpr double rangeY = 0.02;
-
-    std::vector<std::pair<cv::Point2f, std::vector<EyeGazeSample>>> targets;
-    for (float const y : {0.1F, 0.5F, 0.9F})
-    {
-        for (float const x : {0.1F, 0.5F, 0.9F})
-        {
-            EyeGazeSample const sample =
-                eyes(neutralX + ((x - 0.5) * 2.0 * rangeX), neutralY + ((y - 0.5) * 2.0 * rangeY));
-            targets.emplace_back(cv::Point2f{x, y}, std::vector<EyeGazeSample>(10, sample));
-        }
-    }
-
-    auto const range = EyeGazeDirection::fitRange(targets);
-    ASSERT_TRUE(range.has_value());
-    EXPECT_NEAR(range.value().neutralX, neutralX, 1.0e-6);
-    EXPECT_NEAR(range.value().neutralY, neutralY, 1.0e-6);
-    EXPECT_NEAR(range.value().rangeX, rangeX, 1.0e-6);
-    EXPECT_NEAR(range.value().rangeY, rangeY, 1.0e-6);
-
-    Feed feed;
-    feed.direction.applyRange(range);
-    auto const output = feed(eyes(neutralX + rangeX, neutralY), 40);
-    EXPECT_NEAR(output.x, 1.0F, 0.05F);
-    EXPECT_NEAR(output.y, 0.0F, 0.05F);
-}
-
-TEST(
-    EyeGazeDirectionTest, RejectsCalibrationWithoutPlausibleEyeMovement
-)
-{
-    std::vector<std::pair<cv::Point2f, std::vector<EyeGazeSample>>> targets;
-    for (float const x : {0.1F, 0.9F})
-    {
-        targets.emplace_back(cv::Point2f{x, x}, std::vector<EyeGazeSample>(10, eyes(0.0, 0.0)));
-    }
-    EXPECT_FALSE(EyeGazeDirection::fitRange(targets).has_value());
-
-    targets.clear();
-    for (float const x : {0.1F, 0.9F})
-    {
-        targets.emplace_back(cv::Point2f{x, x}, std::vector<EyeGazeSample>(2, eyes(x, x)));
-    }
-    EXPECT_FALSE(EyeGazeDirection::fitRange(targets).has_value());
 }

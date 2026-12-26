@@ -3,6 +3,7 @@
 
 #include "HeartRate/HeartRateSource.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <mutex>
@@ -13,13 +14,15 @@
 #include <thread>
 
 /** Reads "BPM" or "CODE:BPM" UDP packets. With a pairing code, only "CODE:BPM" packets with that
- * code are read, from the first sender until it is silent for kPairedSenderTimeout. */
+ * code are read, from the first sender until it is silent for kSilence. */
 class WatchHeartRateSource final : public HeartRateSource
 {
 public:
 
     static constexpr std::uint16_t kDefaultPort = 9999;
-    static constexpr std::chrono::seconds kPairedSenderTimeout{10};
+    // * the watch sends about every 5 s with its screen off, so one packet may be late or lost
+    static constexpr std::chrono::seconds kSilence{12};
+    static constexpr std::chrono::seconds kPortRetry{1};
 
     explicit WatchHeartRateSource(std::uint16_t port = kDefaultPort);
 
@@ -40,6 +43,8 @@ public:
 private:
 
     void run(const std::stop_token& stop);
+    void receive();
+    [[nodiscard]] auto openPort(std::uint16_t port) -> bool;
     [[nodiscard]] auto accept(std::string_view packet, std::uint32_t sender)
         -> std::optional<std::uint32_t>;
 
@@ -51,10 +56,13 @@ private:
     static constexpr NativeSocket kNoSocket = static_cast<NativeSocket>(-1);
 
     NativeSocket socket_{kNoSocket};
-    std::uint16_t port_{0};
-    LatestReading latest_;
+    std::uint16_t wantedPort_{0};
+    std::atomic<std::uint16_t> port_{0};
+    LatestReading latest_{kSilence};
+    LatestReading refused_{kSilence};
     std::mutex pairingMutex_;
     std::string pairingCode_;
+    bool refusalLogged_{false};
     std::optional<std::uint32_t> pairedSender_;
     LatestReading::Clock::time_point pairedSenderSeen_;
     std::jthread worker_;

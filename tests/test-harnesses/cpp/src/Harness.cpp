@@ -47,15 +47,21 @@ constexpr float scrollbarWidth = 6.0F;
 constexpr float markerRadius = 12.0F;
 constexpr float cameraInset = 8.0F;
 
-constexpr std::array<std::string_view, 5> tabLabels{
+constexpr std::size_t handTrackingTab = 5;
+constexpr std::array<std::string_view, 8> tabLabels{
     "Devices",
     "Emotions",
     "Eye tracking",
     "Speech",
     "Heart rate",
+    "Hand tracking",
+    "Body tracking",
+    "Face recognition",
 };
-constexpr std::array tabKeys{KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE};
-constexpr std::array tabKeypadKeys{KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5};
+constexpr std::array tabKeys{
+    KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR, KEY_FIVE, KEY_SIX, KEY_SEVEN, KEY_EIGHT};
+constexpr std::array tabKeypadKeys{
+    KEY_KP_1, KEY_KP_2, KEY_KP_3, KEY_KP_4, KEY_KP_5, KEY_KP_6, KEY_KP_7, KEY_KP_8};
 
 struct ProfileLoad
 {
@@ -172,7 +178,10 @@ void Harness::startSession()
         std::make_unique<ufeel::EmotionCalibration>(*session_, emotionOverlay_, &emotionProfiles_);
     snapshot_ = session_->latest();
 
-    session_->demand().pin(ufeel::allDetectionTypes & ~ufeel::DetectionType::SpeechToText);
+    session_->demand().pin(
+        ufeel::allDetectionTypes &
+        ~(ufeel::DetectionType::SpeechToText | ufeel::DetectionType::FaceRecognition)
+    );
     session_->start();
     if (videoPath_.empty())
     {
@@ -322,6 +331,8 @@ void Harness::pollPending()
                                                              requestedPairingCode_ + " is accepted";
     });
     poll(pendingHeadWeight_, []() -> void {});
+    poll(pendingMaxHands_, []() -> void {});
+    poll(pendingPeople_, []() -> void {});
     poll(pendingDriftReset_, [this]() -> void {
         idleStatus_ = "Eye-tracking drift correction reset";
     });
@@ -346,12 +357,10 @@ void Harness::draw()
     const auto height = static_cast<float>(GetScreenHeight());
     const bool interactive = !eyeTrackingOverlay_.isVisible();
 
-    const float infoWidth = std::max(ui::measure(libraryText()), ui::measure(timingsText()));
-    const float statusWidth = width - (4.0F * ui::padding) - infoWidth - ui::padding;
+    const float statusWidth = width - (4.0F * ui::padding);
     const float barHeight = std::max(
         minimumBarHeight,
-        std::max(ui::textHeight(status(), statusWidth), 2.0F * ui::lineHeight) +
-            (2.0F * ui::padding)
+        ui::textHeight(status(), statusWidth) + (2.0F * ui::lineHeight) + (2.0F * ui::padding)
     );
 
     const Rectangle header{
@@ -398,6 +407,10 @@ void Harness::draw()
     else
     {
         drawGazeMarker();
+        if (tab_ == handTrackingTab)
+        {
+            drawHandPointer();
+        }
     }
 }
 
@@ -421,9 +434,12 @@ auto Harness::calibrating() const -> bool
 
 auto Harness::libraryText() const -> std::string
 {
-    constexpr std::array<std::pair<ufeel::DetectionType, std::string_view>, 4> features{{
+    constexpr std::array<std::pair<ufeel::DetectionType, std::string_view>, 7> features{{
         {ufeel::DetectionType::Emotions, "emotions"},
         {ufeel::DetectionType::EyeTracking, "eye tracking"},
+        {ufeel::DetectionType::HandTracking, "hand tracking"},
+        {ufeel::DetectionType::BodyTracking, "body tracking"},
+        {ufeel::DetectionType::FaceRecognition, "face recognition"},
         {ufeel::DetectionType::SpeechToText, "speech"},
         {ufeel::DetectionType::HeartRate, "heart rate"},
     }};
@@ -444,6 +460,9 @@ auto Harness::timingsText() const -> std::string
 {
     return timing("emotions", snapshot_->emotionsTiming) + " | " +
            timing("eye tracking", snapshot_->eyeTrackingTiming) + " | " +
+           timing("hand tracking", snapshot_->handTrackingTiming) + " | " +
+           timing("body tracking", snapshot_->bodyTrackingTiming) + " | " +
+           timing("face recognition", snapshot_->faceRecognitionTiming) + " | " +
            timing("speech", snapshot_->speechToTextTiming) + " | " +
            timing("heart rate", snapshot_->heartRateTiming);
 }
@@ -478,13 +497,18 @@ void Harness::drawCamera(
     {
         const ufeel::FaceBox& face = *snapshot_->emotions.face;
         DrawRectangleLinesEx(
-            {.x = frame->x + (face.x * frame->width),
+            {.x = frame->x + ((1.0F - face.x - face.width) * frame->width),
              .y = frame->y + (face.y * frame->height),
              .width = face.width * frame->width,
              .height = face.height * frame->height},
             2.0F,
             ui::color::faceOutline
         );
+    }
+    if (frame)
+    {
+        drawBody(*frame);
+        drawHands(*frame);
     }
 }
 
@@ -522,8 +546,17 @@ void Harness::drawPanel(
     case 3:
         panelHeight_ = drawSpeechTab(position, bounds.width, interactive);
         break;
-    default:
+    case 4:
         panelHeight_ = drawHeartRateTab(position, bounds.width, interactive);
+        break;
+    case 5:
+        panelHeight_ = drawHandTrackingTab(position, bounds.width, interactive);
+        break;
+    case 6:
+        panelHeight_ = drawBodyTrackingTab(position, bounds.width);
+        break;
+    default:
+        panelHeight_ = drawFaceRecognitionTab(position, bounds.width, interactive);
         break;
     }
 }
@@ -534,34 +567,13 @@ void Harness::drawBottomBar(
 {
     ui::card(bounds);
 
-    const std::string library = libraryText();
-    const std::string timings = timingsText();
-    const float infoWidth = std::max(ui::measure(library), ui::measure(timings));
-    const float statusWidth = bounds.width - (3.0F * ui::padding) - infoWidth;
-
-    const std::string_view text = status();
+    const float left = bounds.x + ui::padding;
+    const float textWidth = bounds.width - (2.0F * ui::padding);
+    const float infoTop = bounds.y + bounds.height - ui::padding - (2.0F * ui::lineHeight);
+    ui::text(status(), {.x = left, .y = bounds.y + ui::padding}, textWidth);
+    ui::text(libraryText(), {.x = left, .y = infoTop}, textWidth, ui::color::mutedText);
     ui::text(
-        text,
-        {
-            .x = bounds.x + ui::padding,
-            .y = bounds.y + ((bounds.height - ui::textHeight(text, statusWidth)) / 2.0F),
-        },
-        statusWidth
-    );
-
-    const float infoTop = bounds.y + ((bounds.height - (2.0F * ui::lineHeight)) / 2.0F);
-    const float right = bounds.x + bounds.width - ui::padding;
-    ui::text(
-        library,
-        {.x = right - ui::measure(library), .y = infoTop},
-        infoWidth + 1.0F,
-        ui::color::mutedText
-    );
-    ui::text(
-        timings,
-        {.x = right - ui::measure(timings), .y = infoTop + ui::lineHeight},
-        infoWidth + 1.0F,
-        ui::color::mutedText
+        timingsText(), {.x = left, .y = infoTop + ui::lineHeight}, textWidth, ui::color::mutedText
     );
 }
 

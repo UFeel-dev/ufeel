@@ -36,6 +36,15 @@
 #ifndef UFEEL_ENABLE_HEART_RATE
 #define UFEEL_ENABLE_HEART_RATE 0
 #endif // UFEEL_ENABLE_HEART_RATE
+#ifndef UFEEL_ENABLE_HAND_TRACKING
+#define UFEEL_ENABLE_HAND_TRACKING 0
+#endif // UFEEL_ENABLE_HAND_TRACKING
+#ifndef UFEEL_ENABLE_BODY_TRACKING
+#define UFEEL_ENABLE_BODY_TRACKING 0
+#endif // UFEEL_ENABLE_BODY_TRACKING
+#ifndef UFEEL_ENABLE_FACE_RECOGNITION
+#define UFEEL_ENABLE_FACE_RECOGNITION 0
+#endif // UFEEL_ENABLE_FACE_RECOGNITION
 
 namespace
 {
@@ -46,12 +55,15 @@ constexpr std::array kExportedFunctions{
     "ufeel_cancel_emotion_calibration",
     "ufeel_cancel_eye_tracking_calibration",
     "ufeel_clear_emotion_calibration",
+    "ufeel_clear_eye_tracking_calibration",
     "ufeel_copy_frame",
     "ufeel_copy_frame_bgra",
     "ufeel_correct_eye_tracking_drift",
     "ufeel_create",
+    "ufeel_create_body_tracking_result",
     "ufeel_create_emotions_result",
     "ufeel_create_eye_tracking_result",
+    "ufeel_create_hand_tracking_result",
     "ufeel_create_heart_rate_result",
     "ufeel_create_microphones_result",
     "ufeel_create_speech_to_text_result",
@@ -59,13 +71,16 @@ constexpr std::array kExportedFunctions{
     "ufeel_destroy",
     "ufeel_finish_emotion_calibration",
     "ufeel_finish_eye_tracking_calibration",
+    "ufeel_free_body_tracking_result",
     "ufeel_free_emotions_result",
     "ufeel_free_eye_tracking_result",
     "ufeel_free_frame",
+    "ufeel_free_hand_tracking_result",
     "ufeel_free_heart_rate_result",
     "ufeel_free_microphones_result",
     "ufeel_free_speech_to_text_result",
     "ufeel_free_speech_utterance",
+    "ufeel_get_body_tracking_result",
     "ufeel_get_emotion_calibration_diagnostics",
     "ufeel_get_emotion_calibration_progress",
     "ufeel_get_emotions_result",
@@ -76,6 +91,7 @@ constexpr std::array kExportedFunctions{
     "ufeel_get_eye_tracking_result_from_frame",
     "ufeel_get_frame",
     "ufeel_get_frame_info",
+    "ufeel_get_hand_tracking_result",
     "ufeel_get_heart_rate_result",
     "ufeel_get_microphones_changed",
     "ufeel_get_microphones_result",
@@ -93,6 +109,8 @@ constexpr std::array kExportedFunctions{
     "ufeel_set_eye_tracking_calibration_target",
     "ufeel_set_eye_tracking_head_weight",
     "ufeel_set_frame",
+    "ufeel_set_hand_tracking_max_hands",
+    "ufeel_set_hand_tracking_pointer_area",
     "ufeel_set_microphone",
     "ufeel_set_speech_clear_delay",
     "ufeel_set_speech_endpointer",
@@ -100,6 +118,8 @@ constexpr std::array kExportedFunctions{
     "ufeel_set_speech_to_text_enabled",
     "ufeel_set_speech_vocabulary",
     "ufeel_update",
+    "ufeel_update_body_tracking",
+    "ufeel_update_body_tracking_from_frame",
     "ufeel_update_emotions",
     "ufeel_update_emotions_from_frame",
     "ufeel_update_eye_tracking",
@@ -107,6 +127,8 @@ constexpr std::array kExportedFunctions{
     "ufeel_update_frame",
     "ufeel_update_from_current_frame",
     "ufeel_update_from_frame",
+    "ufeel_update_hand_tracking",
+    "ufeel_update_hand_tracking_from_frame",
     "ufeel_update_heart_rate",
     "ufeel_update_speech_to_text",
 };
@@ -121,12 +143,15 @@ struct Feature
     bool enabled;
 };
 
-constexpr std::array<Feature, 4> kFeatures{
+constexpr std::array<Feature, 7> kFeatures{
     {
         {.name = "emotions", .flag = 1 << 0, .enabled = UFEEL_ENABLE_EMOTIONS != 0},
         {.name = "eye tracking", .flag = 1 << 1, .enabled = UFEEL_ENABLE_EYE_TRACKING != 0},
         {.name = "speech to text", .flag = 1 << 2, .enabled = UFEEL_ENABLE_SPEECH_TO_TEXT != 0},
         {.name = "heart rate", .flag = 1 << 3, .enabled = UFEEL_ENABLE_HEART_RATE != 0},
+        {.name = "hand tracking", .flag = 1 << 4, .enabled = UFEEL_ENABLE_HAND_TRACKING != 0},
+        {.name = "body tracking", .flag = 1 << 5, .enabled = UFEEL_ENABLE_BODY_TRACKING != 0},
+        {.name = "face recognition", .flag = 1 << 6, .enabled = UFEEL_ENABLE_FACE_RECOGNITION != 0},
     },
 };
 
@@ -334,10 +359,12 @@ TEST(
 }
 
 TEST(
-    FeatureLoadingTest, RejectsVideoFileSourcesWithoutEmotionsOrEyeTracking
+    FeatureLoadingTest, RejectsVideoFileSourcesWithoutAnImageFeature
 )
 {
-    if (UFEEL_ENABLE_EMOTIONS != 0 || UFEEL_ENABLE_EYE_TRACKING != 0)
+    if (UFEEL_ENABLE_EMOTIONS != 0 || UFEEL_ENABLE_EYE_TRACKING != 0 ||
+        UFEEL_ENABLE_HAND_TRACKING != 0 || UFEEL_ENABLE_BODY_TRACKING != 0 ||
+        UFEEL_ENABLE_FACE_RECOGNITION != 0)
     {
         GTEST_SKIP();
     }
@@ -363,7 +390,6 @@ TEST(
 
     EXPECT_EQ(processor, nullptr);
     EXPECT_STREQ(
-        createError(),
-        "Video file sources need emotions or eye tracking, which this build does not include"
+        createError(), "Video file sources need a camera feature, which this build does not include"
     );
 }

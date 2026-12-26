@@ -21,6 +21,14 @@ auto toString(
         return "NoSpeech";
     case Status::NoHeartRate:
         return "NoHeartRate";
+    case Status::NoHandTracking:
+        return "NoHandTracking";
+    case Status::NoBodyTracking:
+        return "NoBodyTracking";
+    case Status::NoFaceRecognition:
+        return "NoFaceRecognition";
+    case Status::PeopleFileFailed:
+        return "PeopleFileFailed";
     case Status::InvalidArgument:
         return "InvalidArgument";
     case Status::InvalidState:
@@ -64,6 +72,14 @@ auto describe(
         return "No speech transcription is available.";
     case Status::NoHeartRate:
         return "No heart-rate reading is available.";
+    case Status::NoHandTracking:
+        return "No hand is tracked.";
+    case Status::NoBodyTracking:
+        return "No body is tracked.";
+    case Status::NoFaceRecognition:
+        return "No remembered person is recognized.";
+    case Status::PeopleFileFailed:
+        return "The remembered people file operation failed.";
     case Status::InvalidArgument:
         return "One or more arguments are invalid.";
     case Status::InvalidState:

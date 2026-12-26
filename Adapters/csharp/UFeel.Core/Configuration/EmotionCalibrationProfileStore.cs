@@ -39,8 +39,7 @@ namespace UFeel
             if (processor is null)
                 throw new ArgumentNullException(nameof(processor));
 
-            ProfileStorage.CreateDirectoryFor(Path);
-            return processor.SaveEmotionCalibrationProfile(Path);
+            return ProfileStorage.CreateDirectoryFor(Path) && processor.SaveEmotionCalibrationProfile(Path);
         }
 
         public bool Remove() => ProfileStorage.RemoveFiles(Path);

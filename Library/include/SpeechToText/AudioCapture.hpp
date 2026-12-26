@@ -7,6 +7,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -28,6 +29,7 @@ public:
     static constexpr std::uint64_t framesPerBuffer = 1600;
     static constexpr std::size_t bufferCount = 32;
     static constexpr std::size_t maxChannelCount = 2;
+    static constexpr std::chrono::milliseconds silentTimeout{2000};
 
 #ifdef _WIN32
     explicit AudioCapture(
@@ -51,11 +53,13 @@ public:
 
     auto read(std::vector<int16_t>& buffer) -> bool override;
 
+    [[nodiscard]] auto isCapturing() const -> bool override;
     [[nodiscard]] auto sampleRate() const -> double override;
 
     /** Rescans the devices only while no stream is open. */
     [[nodiscard]] auto microphones() -> std::vector<Microphone> override;
     [[nodiscard]] auto microphonesChanged() -> bool override;
+    [[nodiscard]] auto prefersAnotherMicrophone() const -> bool override;
     auto selectMicrophone(const std::string& id) -> bool override;
 
 private:
@@ -80,7 +84,7 @@ private:
     {
         std::vector<Device> listed;
         std::optional<Device> fallback;
-        bool fromSoundServer = false;
+        std::string defaultId;
     };
 
     static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
@@ -90,6 +94,7 @@ private:
     std::function<bool()> changed_;
     Devices devices_;
     std::string selectedId_;
+    std::string openedId_;
 
     PaStream* stream_ = nullptr;
     bool initialized_ = false;
@@ -103,6 +108,7 @@ private:
     std::atomic<std::uint64_t> writeIndex_{0};
     std::atomic<std::uint64_t> readIndex_{0};
     std::atomic<std::uint64_t> wakeCounter_{0};
+    std::atomic<std::chrono::steady_clock::time_point> lastAudio_;
 
     std::size_t pendingSize_ = 0;
 

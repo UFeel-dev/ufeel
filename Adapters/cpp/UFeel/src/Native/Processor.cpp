@@ -2,14 +2,17 @@
 
 #include "ufeel.h"
 #include "ufeel/Configuration/PackageLayout.hpp"
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/Camera.hpp"
 #include "ufeel/Model/Detection.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/Frame.hpp"
 #include "ufeel/Model/FrameSource.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
@@ -17,6 +20,7 @@
 #include "ufeel/Native/Error.hpp"
 #include "ufeel/Native/Version.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -80,6 +84,10 @@ constexpr auto isKnown(
     case Status::NoEyeTracking:
     case Status::NoSpeech:
     case Status::NoHeartRate:
+    case Status::NoHandTracking:
+    case Status::NoBodyTracking:
+    case Status::NoFaceRecognition:
+    case Status::PeopleFileFailed:
     case Status::InvalidArgument:
     case Status::InvalidState:
     case Status::EyeTrackingCalibrationFailed:
@@ -165,6 +173,110 @@ constexpr auto isKnown(
     case HeartRateStatus::RequestFailed:
     case HeartRateStatus::Valid:
     case HeartRateStatus::NoData:
+    case HeartRateStatus::WrongPairingCode:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
+    HandTrackingStatus status
+) -> bool
+{
+    switch (status)
+    {
+    case HandTrackingStatus::InternalError:
+    case HandTrackingStatus::InvalidProcessor:
+    case HandTrackingStatus::UnsupportedFeature:
+    case HandTrackingStatus::FrameUnavailable:
+    case HandTrackingStatus::HandUnavailable:
+    case HandTrackingStatus::Valid:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
+    BodyTrackingStatus status
+) -> bool
+{
+    switch (status)
+    {
+    case BodyTrackingStatus::InternalError:
+    case BodyTrackingStatus::InvalidProcessor:
+    case BodyTrackingStatus::UnsupportedFeature:
+    case BodyTrackingStatus::FrameUnavailable:
+    case BodyTrackingStatus::BodyUnavailable:
+    case BodyTrackingStatus::Valid:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
+    AffectSource source
+) -> bool
+{
+    switch (source)
+    {
+    case AffectSource::None:
+    case AffectSource::Emotions:
+    case AffectSource::Model:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
+    FaceRecognitionStatus status
+) -> bool
+{
+    switch (status)
+    {
+    case FaceRecognitionStatus::InternalError:
+    case FaceRecognitionStatus::InvalidProcessor:
+    case FaceRecognitionStatus::UnsupportedFeature:
+    case FaceRecognitionStatus::FrameUnavailable:
+    case FaceRecognitionStatus::FaceUnavailable:
+    case FaceRecognitionStatus::Remembering:
+    case FaceRecognitionStatus::Valid:
+    case FaceRecognitionStatus::Unknown:
+    case FaceRecognitionStatus::Checking:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
+    HandGesture gesture
+) -> bool
+{
+    switch (gesture)
+    {
+    case HandGesture::None:
+    case HandGesture::Fist:
+    case HandGesture::OpenPalm:
+    case HandGesture::PointingUp:
+    case HandGesture::ThumbDown:
+    case HandGesture::ThumbUp:
+    case HandGesture::Victory:
+    case HandGesture::ILoveYou:
+        return true;
+    }
+    return false;
+}
+
+constexpr auto isKnown(
+    HandSwipe swipe
+) -> bool
+{
+    switch (swipe)
+    {
+    case HandSwipe::None:
+    case HandSwipe::Left:
+    case HandSwipe::Right:
+    case HandSwipe::Up:
+    case HandSwipe::Down:
         return true;
     }
     return false;
@@ -211,9 +323,9 @@ constexpr auto isKnown(
 }
 
 template <typename Enum>
-auto toKnown(
-    std::int32_t value, std::string_view operation, std::string_view field
-) -> Enum
+auto knownValue(
+    std::int32_t value
+) -> std::optional<Enum>
 {
     if (std::in_range<std::underlying_type_t<Enum>>(value))
     {
@@ -222,6 +334,26 @@ auto toKnown(
         {
             return candidate;
         }
+    }
+    return std::nullopt;
+}
+
+template <typename Enum>
+auto knownOr(
+    std::int32_t value, Enum fallback
+) -> Enum
+{
+    return knownValue<Enum>(value).value_or(fallback);
+}
+
+template <typename Enum>
+auto toKnown(
+    std::int32_t value, std::string_view operation, std::string_view field
+) -> Enum
+{
+    if (const auto known = knownValue<Enum>(value))
+    {
+        return *known;
     }
 
     throw malformed(
@@ -579,6 +711,15 @@ auto Processor::emotions() -> EmotionResult
             .height = result->face.height,
         };
     }
+    const auto source = toKnown<AffectSource>(result->affect.source, operation, "affect source");
+    if (source != AffectSource::None)
+    {
+        emotions.affect = Affect{
+            .valence = result->affect.valence,
+            .arousal = result->affect.arousal,
+            .source = source,
+        };
+    }
     return emotions;
 }
 
@@ -614,15 +755,17 @@ auto Processor::speechToText() -> SpeechToTextResult
     const auto result =
         createNativeResult<ufeel_create_speech_to_text_result, ufeel_free_speech_to_text_result>();
     require(ufeel_get_speech_to_text_result(handle(), result.get()), operation, Status::NoSpeech);
+    const auto status = toKnown<SpeechToTextStatus>(result->status, operation, "speech status");
+    if (status == SpeechToTextStatus::UnsupportedFeature)
+    {
+        return {.status = status, .text = {}};
+    }
     if (result->speech == nullptr)
     {
         throw malformed(operation, "no text buffer");
     }
 
-    return {
-        .status = toKnown<SpeechToTextStatus>(result->status, operation, "speech status"),
-        .text = result->speech,
-    };
+    return {.status = status, .text = result->speech};
 }
 
 auto Processor::heartRate() -> HeartRateResult
@@ -632,6 +775,12 @@ auto Processor::heartRate() -> HeartRateResult
     UFeelHeartRateResult native{};
     require(ufeel_get_heart_rate_result(handle(), &native), operation, Status::NoHeartRate);
 
+    const auto status = toKnown<HeartRateStatus>(native.status, operation, "heart-rate status");
+    if (status == HeartRateStatus::UnsupportedFeature)
+    {
+        return {.status = status, .bpm = 0, .variabilityMilliseconds = std::nullopt};
+    }
+
     float rmssd = 0.0F;
     const Status variability = checkStatus(
         ufeel_get_heart_rate_variability(handle(), &rmssd), "retrieve the heart-rate variability"
@@ -639,11 +788,235 @@ auto Processor::heartRate() -> HeartRateResult
     throwUnless(variability, "retrieve the heart-rate variability", Status::NoHeartRate);
 
     return {
-        .status = toKnown<HeartRateStatus>(native.status, operation, "heart-rate status"),
+        .status = status,
         .bpm = native.bpm,
         .variabilityMilliseconds =
             variability == Status::Ok ? std::optional<float>(rmssd) : std::nullopt,
     };
+}
+
+auto Processor::handTracking() -> HandTrackingResult
+{
+    constexpr std::string_view operation = "retrieve the hands";
+
+    UFeelHandTrackingResult native{};
+    const Status status = checkStatus(ufeel_get_hand_tracking_result(handle(), &native), operation);
+    if (status == Status::UnsupportedFeature)
+    {
+        return {.status = HandTrackingStatus::UnsupportedFeature, .hands = {}};
+    }
+    throwUnless(status, operation, Status::NoHandTracking);
+
+    HandTrackingResult result{
+        .status = toKnown<HandTrackingStatus>(native.status, operation, "hand-tracking status"),
+        .hands = {},
+    };
+    const auto count = std::clamp(native.count, 0, UFEEL_HAND_MAX_COUNT);
+    for (const auto& source : std::span(native.hands).first(static_cast<std::size_t>(count)))
+    {
+        Hand hand{
+            .id = source.id,
+            .handedness =
+                source.handedness == UFEEL_HANDEDNESS_LEFT ? Handedness::Left : Handedness::Right,
+            .handednessScore = source.handednessScore,
+            .presence = source.presence,
+            .box =
+                {.x = source.box.x,
+                 .y = source.box.y,
+                 .width = source.box.width,
+                 .height = source.box.height},
+            .pointerX = source.pointerX,
+            .pointerY = source.pointerY,
+            .velocityX = source.velocityX,
+            .velocityY = source.velocityY,
+            .gesture = knownOr(source.gesture, HandGesture::None),
+            .gestureScore = source.gestureScore,
+            .extendedFingers = static_cast<HandFingers>(source.extendedFingers & 0x1F),
+            .pinchStrength = source.pinchStrength,
+            .pinching = source.isPinching != 0,
+            .pinchCount = source.pinchCount,
+            .lastSwipe = knownOr(source.lastSwipe, HandSwipe::None),
+            .swipeCount = source.swipeCount,
+            .feedback = static_cast<HandFeedback>(source.feedback & 0x3F),
+            .trackedSeconds = source.trackedSeconds,
+        };
+        std::ranges::transform(
+            source.landmarks, hand.landmarks.begin(), [](const UFeelPoint3& point) -> HandPoint {
+                return {.x = point.x, .y = point.y, .z = point.z};
+            }
+        );
+        std::ranges::transform(
+            source.worldLandmarks,
+            hand.worldLandmarks.begin(),
+            [](const UFeelPoint3& point) -> HandPoint {
+                return {.x = point.x, .y = point.y, .z = point.z};
+            }
+        );
+        std::ranges::copy(source.fingerCurl, hand.fingerCurl.begin());
+        result.hands.push_back(hand);
+    }
+    return result;
+}
+
+auto Processor::bodyTracking() -> BodyTrackingResult
+{
+    constexpr std::string_view operation = "retrieve the body";
+
+    UFeelBodyTrackingResult native{};
+    const Status status = checkStatus(ufeel_get_body_tracking_result(handle(), &native), operation);
+    if (status == Status::UnsupportedFeature)
+    {
+        return {.status = BodyTrackingStatus::UnsupportedFeature, .body = {}};
+    }
+    throwUnless(status, operation, Status::NoBodyTracking);
+
+    BodyTrackingResult result{
+        .status = toKnown<BodyTrackingStatus>(native.status, operation, "body-tracking status"),
+        .body = {},
+    };
+    if (!result.isValid())
+    {
+        return result;
+    }
+
+    const auto point = [](const UFeelBodyPoint& source) -> BodyPoint {
+        return {.x = source.x, .y = source.y, .z = source.z, .visibility = source.visibility};
+    };
+    const auto arm = [](const UFeelBodyArm& source) -> BodyArm {
+        return {.angle = source.angle, .bend = source.bend, .visibility = source.visibility};
+    };
+    const auto& source = native.body;
+    result.body = {
+        .presence = source.presence,
+        .box =
+            {.x = source.box.x,
+             .y = source.box.y,
+             .width = source.box.width,
+             .height = source.box.height},
+        .positionX = source.positionX,
+        .positionY = source.positionY,
+        .lean = source.lean,
+        .leftArm = arm(source.leftArm),
+        .rightArm = arm(source.rightArm),
+        .feedback = static_cast<BodyFeedback>(source.feedback & 0x3F),
+        .trackedSeconds = source.trackedSeconds,
+    };
+    std::ranges::transform(source.landmarks, result.body.landmarks.begin(), point);
+    std::ranges::transform(source.worldLandmarks, result.body.worldLandmarks.begin(), point);
+    return result;
+}
+
+auto Processor::faceRecognition() -> FaceRecognitionResult
+{
+    constexpr std::string_view operation = "retrieve the recognized person";
+
+    UFeelFaceRecognitionResult native{};
+    const Status status =
+        checkStatus(ufeel_get_face_recognition_result(handle(), &native), operation);
+    if (status == Status::UnsupportedFeature)
+    {
+        return {.status = FaceRecognitionStatus::UnsupportedFeature};
+    }
+    throwUnless(status, operation, Status::NoFaceRecognition);
+
+    return {
+        .status =
+            toKnown<FaceRecognitionStatus>(native.status, operation, "face-recognition status"),
+        .personId = native.personId,
+        .similarity = native.similarity,
+        .rememberProgress = native.rememberProgress,
+        .face =
+            {.x = native.face.x,
+             .y = native.face.y,
+             .width = native.face.width,
+             .height = native.face.height},
+    };
+}
+
+void Processor::beginRememberingFace()
+{
+    require(ufeel_begin_remembering_face(handle()), "begin remembering a face");
+}
+
+void Processor::cancelRememberingFace()
+{
+    require(ufeel_cancel_remembering_face(handle()), "cancel remembering a face");
+}
+
+auto Processor::people() -> std::vector<std::uint32_t>
+{
+    constexpr std::string_view operation = "list the remembered people";
+
+    std::int32_t count = 0;
+    const Status status = checkStatus(ufeel_get_people(handle(), nullptr, 0, &count), operation);
+    if (status == Status::UnsupportedFeature)
+    {
+        return {};
+    }
+    throwUnless(status, operation);
+
+    std::vector<std::uint32_t> ids(static_cast<std::size_t>(count));
+    require(ufeel_get_people(handle(), ids.data(), count, &count), operation);
+    return ids;
+}
+
+auto Processor::forgetPerson(
+    std::uint32_t personId
+) -> bool
+{
+    return trueUnless(
+        ufeel_forget_person(handle(), personId), "forget a person", Status::InvalidArgument
+    );
+}
+
+void Processor::forgetEveryone()
+{
+    require(ufeel_forget_everyone(handle()), "forget everyone");
+}
+
+auto Processor::savePeople(
+    const std::filesystem::path& path
+) -> bool
+{
+    requirePath(path, "people path");
+    return trueUnless(
+        ufeel_save_people(handle(), toUtf8(path).c_str()),
+        "save the remembered people",
+        Status::PeopleFileFailed
+    );
+}
+
+auto Processor::loadPeople(
+    const std::filesystem::path& path
+) -> bool
+{
+    requirePath(path, "people path");
+    return trueUnless(
+        ufeel_load_people(handle(), toUtf8(path).c_str()),
+        "load the remembered people",
+        Status::PeopleFileFailed
+    );
+}
+
+void Processor::setHandTrackingMaxHands(
+    int count
+)
+{
+    require(
+        ufeel_set_hand_tracking_max_hands(handle(), count), "change the number of tracked hands"
+    );
+}
+
+void Processor::setHandTrackingPointerArea(
+    const FaceBox& area
+)
+{
+    require(
+        ufeel_set_hand_tracking_pointer_area(
+            handle(), {.x = area.x, .y = area.y, .width = area.width, .height = area.height}
+        ),
+        "change the hand pointer area"
+    );
 }
 
 void Processor::setSpeechToTextEnabled(
@@ -895,6 +1268,11 @@ auto Processor::finishEyeTrackingCalibration() -> bool
 void Processor::cancelEyeTrackingCalibration()
 {
     require(ufeel_cancel_eye_tracking_calibration(handle()), "cancel eye-tracking calibration");
+}
+
+void Processor::clearEyeTrackingCalibration()
+{
+    require(ufeel_clear_eye_tracking_calibration(handle()), "clear eye-tracking calibration");
 }
 
 auto Processor::eyeTrackingCalibrationProgress() -> EyeTrackingCalibrationProgress

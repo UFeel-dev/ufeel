@@ -26,12 +26,28 @@ struct EmotionFaceBox
     auto operator==(const EmotionFaceBox& other) const -> bool = default;
 };
 
+enum class AffectSource : std::uint8_t
+{
+    Emotions,
+    Model,
+};
+
+struct Affect
+{
+    float valence = 0.0F;
+    float arousal = 0.0F;
+    AffectSource source = AffectSource::Emotions;
+
+    auto operator==(const Affect& other) const -> bool = default;
+};
+
 struct EmotionResult
 {
     EmotionStatus status = EmotionStatus::FrameUnavailable;
     std::map<std::string, float> emotions;
     std::map<std::string, float> scores;
     std::optional<EmotionFaceBox> face;
+    std::optional<Affect> affect;
 
     [[nodiscard]] auto facePresent() const -> bool
     {

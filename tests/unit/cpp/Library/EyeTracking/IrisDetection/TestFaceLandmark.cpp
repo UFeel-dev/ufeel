@@ -1,6 +1,6 @@
 #include "EyeTracking/IrisDetection/DetectionPostProcess.hpp"
 #include "EyeTracking/IrisDetection/FaceLandmark.hpp"
-#include "EyeTracking/IrisDetection/ModelLoader.hpp"
+#include "Inference/ModelLoader.hpp"
 #include "opencv2/core.hpp"
 #include "opencv2/core/base.hpp"
 #include "opencv2/core/hal/interface.h"
@@ -527,4 +527,44 @@ TEST_F(
         EXPECT_NEAR(restored.front().x, expected.x, 1.5F) << index;
         EXPECT_NEAR(restored.front().y, expected.y, 1.5F) << index;
     }
+}
+
+TEST_F(
+    TestFaceLandmark, FollowsTheChosenFaceAmongTwo
+)
+{
+    auto const image =
+        cv::imread(std::string(RESOURCES_DIR_PATH) + "/astronaut.png", cv::IMREAD_COLOR);
+    ASSERT_FALSE(image.empty());
+    cv::Mat const pair = image.clone();
+    image(cv::Rect(120, 20, 210, 210)).copyTo(pair(cv::Rect(300, 300, 210, 210)));
+
+    for (cv::Point2f const center : {cv::Point2f(222, 117), {402, 397}, {222, 117}})
+    {
+        landmark_->follow(
+            cv::Rect2f((center.x - 50) / 512, (center.y - 65) / 512, 100.0F / 512, 130.0F / 512)
+        );
+        landmark_->loadImageToInput(pair, 0);
+        landmark_->runInference();
+
+        ASSERT_FALSE(landmark_->getFaceRoi().empty());
+        auto const nose = landmark_->getFaceLandmark3DAt(1);
+        EXPECT_NEAR(nose.x, center.x, 40);
+        EXPECT_NEAR(nose.y, center.y, 40);
+    }
+}
+
+TEST_F(
+    TestFaceLandmark, KeepsTheDetectedFaceWhenNobodyIsAtTheChosenPlace
+)
+{
+    ASSERT_TRUE(createImageWithFace()) << "No face detected in astronaut.png.";
+    auto const expected = landmark_->getFaceLandmarkAt(1);
+
+    landmark_->follow(cv::Rect2f(0.8F, 0.8F, 0.1F, 0.1F));
+    ASSERT_TRUE(createImageWithFace());
+
+    auto const found = landmark_->getFaceLandmarkAt(1);
+    EXPECT_NEAR(found.x, expected.x, 3);
+    EXPECT_NEAR(found.y, expected.y, 3);
 }

@@ -38,8 +38,7 @@ namespace UFeel
             if (processor is null)
                 throw new ArgumentNullException(nameof(processor));
 
-            ProfileStorage.CreateDirectoryFor(Path);
-            return processor.SaveEyeTrackingCalibrationProfile(Path);
+            return ProfileStorage.CreateDirectoryFor(Path) && processor.SaveEyeTrackingCalibrationProfile(Path);
         }
     }
 }

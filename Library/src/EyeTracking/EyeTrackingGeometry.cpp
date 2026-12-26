@@ -28,6 +28,7 @@ constexpr std::array<std::pair<int, int>, 10> SYMMETRIC_PAIRS{{
 constexpr std::size_t FIRST_LOWER_PAIR = 0;
 constexpr std::size_t LOWER_PAIR_COUNT = 6;
 constexpr std::array<int, 3> UPPER_MIDLINE{10, 151, 9};
+constexpr double FOCAL_LENGTH_RATIO = 0.8;
 constexpr double EYEBALL_DEPTH = 0.16;
 constexpr double EYEBALL_RADIUS = 0.36;
 constexpr double MINIMUM_AXIS_LENGTH = 1.0e-6;
@@ -61,6 +62,58 @@ constexpr double MAXIMUM_IRIS_OFFSET = 0.98;
 }
 
 } // namespace
+
+FaceView::FaceView(
+    cv::Size frame, cv::Point2f lookAt
+)
+    : middle_(frame.width / 2.0, frame.height / 2.0)
+    , focalLength_(FOCAL_LENGTH_RATIO * static_cast<double>(std::max(frame.width, frame.height)))
+{
+    ray_ = (cv::Point2d(lookAt) - middle_) * (1.0 / focalLength_);
+    cv::Vec3d const forward = cv::normalize(cv::Vec3d(ray_.x, ray_.y, 1.0));
+    cv::Vec3d const axis(-forward(1), forward(0), 0.0);
+    double const scale = 1.0 / (1.0 + forward(2));
+    rotation_ = {
+        1.0 - (scale * axis(1) * axis(1)),
+        scale * axis(0) * axis(1),
+        -axis(1),
+        scale * axis(0) * axis(1),
+        1.0 - (scale * axis(0) * axis(0)),
+        axis(0),
+        axis(1),
+        -axis(0),
+        forward(2),
+    };
+}
+
+auto FaceView::toView(
+    cv::Point2f point
+) const -> cv::Point2d
+{
+    cv::Vec3d const seen =
+        rotation_ *
+        cv::Vec3d((point.x - middle_.x) / focalLength_, (point.y - middle_.y) / focalLength_, 1.0);
+    return {focalLength_ * seen(0) / seen(2), focalLength_ * seen(1) / seen(2)};
+}
+
+auto FaceView::toView(
+    cv::Point3f point
+) const -> cv::Point3f
+{
+    auto const seen = toView(cv::Point2f(point.x, point.y));
+    double const nearness = 1.0 + (point.z / focalLength_);
+    return {static_cast<float>(seen.x * nearness), static_cast<float>(seen.y * nearness), point.z};
+}
+
+auto FaceView::ray() const -> cv::Point2d
+{
+    return ray_;
+}
+
+auto FaceView::focalLength() const -> double
+{
+    return focalLength_;
+}
 
 auto HeadPose::toHead(
     const cv::Vec3d& point
@@ -192,32 +245,23 @@ auto estimateHeadPose(
 }
 
 auto measureEyeball(
-    const HeadPose& head,
-    cv::Point3f outerCorner,
-    cv::Point3f innerCorner,
-    cv::Point2f contourCorner1,
-    cv::Point2f contourCorner2
+    const HeadPose& head, cv::Point3f outerCorner, cv::Point3f innerCorner
 ) -> std::optional<Eyeball>
 {
     auto const outer = vectorOf(outerCorner);
     auto const inner = vectorOf(innerCorner);
     double const width = cv::norm(outer - inner);
-    cv::Point2f const contourMiddle = (contourCorner1 + contourCorner2) * 0.5F;
     if (!isFinite(outer) || !isFinite(inner) || !std::isfinite(width) ||
-        width < MINIMUM_EYE_WIDTH || !(head.scale > 0.0) || !std::isfinite(contourMiddle.x) ||
-        !std::isfinite(contourMiddle.y))
+        width < MINIMUM_EYE_WIDTH || !(head.scale > 0.0))
     {
         return std::nullopt;
     }
-    cv::Vec3d middle = (outer + inner) * 0.5;
-    middle(0) = (middle(0) + contourMiddle.x) * 0.5;
-    middle(1) = (middle(1) + contourMiddle.y) * 0.5;
-    cv::Vec3d const center = middle + (head.back * (EYEBALL_DEPTH * width));
+    cv::Vec3d const center = ((outer + inner) * 0.5) + (head.back * (EYEBALL_DEPTH * width));
     return Eyeball{.center = head.toHead(center), .radius = EYEBALL_RADIUS * width / head.scale};
 }
 
 auto estimateEyeGaze(
-    const HeadPose& head, const Eyeball& eyeball, cv::Point2f iris
+    const HeadPose& head, const Eyeball& eyeball, cv::Point2d iris, double focalLength
 ) -> std::optional<EyeGaze>
 {
     cv::Vec3d const center = head.toImage(eyeball.center);
@@ -228,16 +272,16 @@ auto estimateEyeGaze(
         return std::nullopt;
     }
 
-    cv::Point2d offset(
-        static_cast<double>(iris.x) - center(0), static_cast<double>(iris.y) - center(1)
-    );
-    double const planar = cv::norm(offset);
-    if (planar > MAXIMUM_IRIS_OFFSET * radius)
+    cv::Vec3d const camera(0.0, 0.0, -focalLength);
+    cv::Vec3d const sight = cv::normalize(cv::Vec3d(iris.x, iris.y, focalLength));
+    cv::Vec3d offset = camera + (sight * sight.dot(center - camera)) - center;
+    double const distance = cv::norm(offset);
+    if (distance > MAXIMUM_IRIS_OFFSET * radius)
     {
-        offset *= MAXIMUM_IRIS_OFFSET * radius / planar;
+        offset *= MAXIMUM_IRIS_OFFSET * radius / distance;
     }
     double const depth = std::sqrt(std::max((radius * radius) - offset.dot(offset), 0.0));
-    cv::Vec3d const direction(offset.x / radius, offset.y / radius, -depth / radius);
+    cv::Vec3d const direction = (offset - (sight * depth)) * (1.0 / radius);
     double const inHead = std::acos(std::clamp(direction.dot(-head.back), -1.0, 1.0));
     return EyeGaze{.direction = direction, .inHeadAngle = inHead};
 }

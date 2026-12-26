@@ -53,11 +53,15 @@ namespace UFeel
         private EyeTrackingResult eyeTracking = UFeelSnapshot.Initial.EyeTracking;
         private SpeechToTextResult speechToText = UFeelSnapshot.Initial.SpeechToText;
         private HeartRateResult heartRate = UFeelSnapshot.Initial.HeartRate;
+        private HandTrackingResult handTracking = UFeelSnapshot.Initial.HandTracking;
+        private BodyTrackingResult bodyTracking = UFeelSnapshot.Initial.BodyTracking;
+        private FaceRecognitionResult faceRecognition = UFeelSnapshot.Initial.FaceRecognition;
         private DetectionType lastActive;
         private bool frameAvailable;
         private UFeelStatus frameStatus = UFeelStatus.InvalidFrame;
         private long frameCapturedAt;
         private long sequence;
+        private bool releaseOnExit;
         private long lastMicrophoneCheck;
 
         public UFeelSession(
@@ -122,7 +126,7 @@ namespace UFeel
                 submittedAt = Clock.Now;
             }
 
-            wake.Set();
+            Wake();
         }
 
         /// <summary>Runs on the session thread, between two processing steps.</summary>
@@ -139,7 +143,7 @@ namespace UFeel
             }
 
             commands.Enqueue(pending);
-            wake.Set();
+            Wake();
 
             // * dispose may have drained the queue between the check above and the enqueue
             if (stopping)
@@ -165,7 +169,7 @@ namespace UFeel
             return ExecuteAsync(p =>
             {
                 p.SetSpeechToTextEnabled(enabled);
-                if (speechEnabled == enabled)
+                if (!SupportedFeatures.Includes(DetectionType.SpeechToText) || speechEnabled == enabled)
                     return;
 
                 speechEnabled = enabled;
@@ -278,9 +282,20 @@ namespace UFeel
             stopping = true;
             wake.Set();
 
+            if (Thread.CurrentThread == thread)
+            {
+                releaseOnExit = true;
+                return;
+            }
+
             if (thread.IsAlive)
                 thread.Join();
 
+            Release();
+        }
+
+        private void Release()
+        {
             CancelPendingCommands();
 
             try
@@ -292,6 +307,17 @@ namespace UFeel
             {
                 processor.Dispose();
                 wake.Dispose();
+            }
+        }
+
+        private void Wake()
+        {
+            try
+            {
+                wake.Set();
+            }
+            catch (ObjectDisposedException)
+            {
             }
         }
 
@@ -314,11 +340,14 @@ namespace UFeel
                 }
 #pragma warning restore CA1031, EPC12
             }
+
+            if (releaseOnExit)
+                Release();
         }
 
         private void RunCommands()
         {
-            while (!stopping && commands.TryDequeue(out IPendingCommand pending))
+            while (!stopping && commands.TryDequeue(out IPendingCommand? pending))
                 pending.Run(processor);
         }
 
@@ -357,7 +386,7 @@ namespace UFeel
 
         private void CancelPendingCommands()
         {
-            while (commands.TryDequeue(out IPendingCommand pending))
+            while (commands.TryDequeue(out IPendingCommand? pending))
                 pending.Cancel();
         }
 
@@ -371,7 +400,7 @@ namespace UFeel
                 lastActive = active;
             }
 
-            bool needsFrames = active.Includes(DetectionTypes.Image) || frameObserver != null;
+            bool needsFrames = active.Includes(DetectionTypes.Image) || frameObserver is { NeedsFrames: true };
             if (!needsFrames)
                 capture.Reset();
 
@@ -430,6 +459,9 @@ namespace UFeel
             frameStatus = status;
             emotions = EmotionResult.Unavailable(EmotionStatus.FrameUnavailable);
             eyeTracking = EyeTrackingResult.Unavailable(EyeTrackingStatus.FrameUnavailable);
+            handTracking = HandTrackingResult.Unavailable(HandTrackingStatus.FrameUnavailable);
+            bodyTracking = BodyTrackingResult.Unavailable(BodyTrackingStatus.FrameUnavailable);
+            faceRecognition = FaceRecognitionResult.Unavailable(FaceRecognitionStatus.FrameUnavailable);
             ResetTimings(DetectionTypes.Image);
             smoother.Reset();
             return false;
@@ -521,6 +553,15 @@ namespace UFeel
 
             if (features.Includes(DetectionType.HeartRate))
                 heartRate = processor.GetHeartRate();
+
+            if (features.Includes(DetectionType.HandTracking))
+                handTracking = processor.GetHandTracking();
+
+            if (features.Includes(DetectionType.BodyTracking))
+                bodyTracking = processor.GetBodyTracking();
+
+            if (features.Includes(DetectionType.FaceRecognition))
+                faceRecognition = processor.GetFaceRecognition();
         }
 
         private void ResetInactive(DetectionType active)
@@ -539,6 +580,15 @@ namespace UFeel
 
             if (!active.Includes(DetectionType.HeartRate))
                 heartRate = UFeelSnapshot.Initial.HeartRate;
+
+            if (!active.Includes(DetectionType.HandTracking))
+                handTracking = UFeelSnapshot.Initial.HandTracking;
+
+            if (!active.Includes(DetectionType.BodyTracking))
+                bodyTracking = UFeelSnapshot.Initial.BodyTracking;
+
+            if (!active.Includes(DetectionType.FaceRecognition))
+                faceRecognition = UFeelSnapshot.Initial.FaceRecognition;
         }
 
         private void MarkUnsupported(DetectionType feature)
@@ -559,6 +609,15 @@ namespace UFeel
                     break;
                 case DetectionType.HeartRate:
                     heartRate = HeartRateResult.Unavailable(HeartRateStatus.UnsupportedFeature);
+                    break;
+                case DetectionType.HandTracking:
+                    handTracking = HandTrackingResult.Unavailable(HandTrackingStatus.UnsupportedFeature);
+                    break;
+                case DetectionType.BodyTracking:
+                    bodyTracking = BodyTrackingResult.Unavailable(BodyTrackingStatus.UnsupportedFeature);
+                    break;
+                case DetectionType.FaceRecognition:
+                    faceRecognition = FaceRecognitionResult.Unavailable(FaceRecognitionStatus.UnsupportedFeature);
                     break;
             }
         }
@@ -612,7 +671,13 @@ namespace UFeel
                 timings[DetectionTypes.IndexOf(DetectionType.Emotions)],
                 timings[DetectionTypes.IndexOf(DetectionType.EyeTracking)],
                 timings[DetectionTypes.IndexOf(DetectionType.SpeechToText)],
-                timings[DetectionTypes.IndexOf(DetectionType.HeartRate)]);
+                timings[DetectionTypes.IndexOf(DetectionType.HeartRate)],
+                handTracking,
+                timings[DetectionTypes.IndexOf(DetectionType.HandTracking)],
+                bodyTracking,
+                timings[DetectionTypes.IndexOf(DetectionType.BodyTracking)],
+                faceRecognition,
+                timings[DetectionTypes.IndexOf(DetectionType.FaceRecognition)]);
         }
 
         private interface IPendingCommand

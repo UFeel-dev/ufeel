@@ -34,7 +34,9 @@ readonly CSHARP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/csharp/UF
 readonly CPP_TEST_HARNESS_PROJECT="${ROOT_DIR}/tests/test-harnesses/cpp"
 readonly CSHARP_TESTS_PROJECT="${ROOT_DIR}/tests/unit/csharp/UFeel.Core.Tests"
 readonly GENERATOR="Ninja"
-readonly FEATURES=(emotions eye-tracking speech-to-text heart-rate)
+readonly FEATURES=(emotions eye-tracking speech-to-text heart-rate hand-tracking body-tracking face-recognition)
+readonly COVERAGE_LINE_TARGET=90
+readonly COVERAGE_BRANCH_TARGET=80
 
 configuration="Release"
 clean=false
@@ -48,6 +50,9 @@ declare -A feature_state=(
     [eye-tracking]=ON
     [speech-to-text]=ON
     [heart-rate]=ON
+    [hand-tracking]=ON
+    [body-tracking]=ON
+    [face-recognition]=ON
 )
 feature_selection=false
 
@@ -70,7 +75,7 @@ Commands:
   test-unit               Run C++ unit tests
   test-integration        Run C++ integration tests
   test-e2e                Run C++ end-to-end tests (hardware: camera, microphone, ports)
-  test-csharp             Build and package the library, then run the C# adapter tests against it.
+  test-csharp             Build and package the library, then run the C# adapter tests against it with coverage.
                           A package built at another path, such as in Docker, is used as is
   test-harness            Build and run the interactive test harness (C#, or --adapter cpp).
                           A package built at another path, such as in Docker, is used as is
@@ -79,7 +84,8 @@ Commands:
   coverage                Run the native tests of "test" and report their coverage
   format                  Format C++ files
   check-format            Report unformatted C++ files without changing them
-  lint                    Run clang-tidy and check-format (lint --fix applies both fixes)
+  lint                    Run clang-tidy on the sources and tests, then check-format
+                          (lint --no-tests skips the tests, lint --fix applies both fixes)
   fix                     Same as lint --fix
   include-fix             Run include-what-you-use fixes
   deps                    Run build-deps.sh: build the dependencies into .cache/deps (done automatically)
@@ -97,7 +103,8 @@ Options:
   -h, --help              Show this help
 
 Features:
-  emotions, eye-tracking, speech-to-text, heart-rate
+  emotions, eye-tracking, speech-to-text, heart-rate, hand-tracking, body-tracking,
+  face-recognition
 EOF
     printf '\nAdapters:\n  %s\n' "$(available_adapters | paste -sd ' ')"
 }
@@ -545,8 +552,30 @@ test_csharp()
 
     update_package
 
+    local directory="$BUILD_ROOT/coverage-csharp"
+    remove_generated "$directory"
     run_with_environment UFEEL_PACKAGE_DIR "$package_directory" \
-        dotnet test "$CSHARP_TESTS_PROJECT" --configuration "$configuration"
+        env PULSE_SERVER=unix:/nonexistent/ufeel-test-pulse \
+            DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent/ufeel-test-system-bus \
+        dotnet test "$CSHARP_TESTS_PROJECT" --configuration "$configuration" \
+            --collect "XPlat Code Coverage" \
+            --settings "$CSHARP_TESTS_PROJECT/coverage.runsettings" \
+            --results-directory "$directory"
+    report_csharp_coverage "$directory"
+}
+
+report_csharp_coverage()
+{
+    local directory="$1"
+    local -a reports=("$directory"/*/coverage.cobertura.xml)
+    [[ -f "${reports[0]}" ]] || error "the C# tests wrote no coverage report"
+    local rates
+    rates="$(sed -n 's/.*<coverage line-rate="\([0-9.]*\)" branch-rate="\([0-9.]*\)".*/\1 \2/p' "${reports[0]}")"
+    [[ -n "$rates" ]] || error "unreadable coverage report: ${reports[0]}"
+    local lines
+    local branches
+    read -r lines branches < <(awk '{ printf "%.2f %.2f\n", $1 * 100, $2 * 100 }' <<<"$rates")
+    write_coverage_summary "$directory" "$lines" "$branches"
 }
 
 cpp_test_harness()
@@ -653,13 +682,48 @@ run_native_tests_with_coverage()
         tests/unit/cpp/Adapters/cpp/run_cpp_adapter_unit_tests; do
         objects+=("-object=$(coverage_binary "$directory" "$test")")
     done
-    run "$cov" report "$(coverage_binary "$directory" tests/unit/cpp/Library/run_library_unit_tests)" \
-        "${objects[@]}" \
-        -object="$directory/$DETECTION_LIBRARY" \
-        -object="$directory/$WRAPPER_BUILD_DIR/$WRAPPER_LIBRARY" \
-        -instr-profile="$directory/coverage.profdata" \
+    local -a report=(
+        "$cov" report "$(coverage_binary "$directory" tests/unit/cpp/Library/run_library_unit_tests)"
+        "${objects[@]}"
+        -object="$directory/$DETECTION_LIBRARY"
+        -object="$directory/$WRAPPER_BUILD_DIR/$WRAPPER_LIBRARY"
+        -instr-profile="$directory/coverage.profdata"
         -ignore-filename-regex='([/\\](tests|_deps|\.cache|usr)[/\\]|googletest|3rdparty[/\\]|Microsoft Visual Studio|Windows Kits)'
+    )
+    run "${report[@]}"
+    "${report[@]}" -use-color=false >"$directory/coverage-report.txt"
+    report_coverage_targets "$directory"
     configuration="$old_configuration"
+}
+
+report_coverage_targets()
+{
+    local directory="$1"
+    local lines
+    local branches
+    read -r lines branches < <(
+        awk '$1 == "TOTAL" { printf "%.2f %.2f\n", $10, $13 }' "$directory/coverage-report.txt"
+    )
+    write_coverage_summary "$directory" "$lines" "$branches"
+}
+
+write_coverage_summary()
+{
+    local directory="$1"
+    awk -v lines="$2" -v branches="$3" \
+        -v lineTarget="$COVERAGE_LINE_TARGET" -v branchTarget="$COVERAGE_BRANCH_TARGET" \
+        -v summary="$directory/coverage-summary.txt" '
+        BEGIN {
+            printf "line %.2f %d\nbranch %.2f %d\n", lines, lineTarget, branches, branchTarget \
+                > summary
+            printf "\nCoverage: lines %.2f%% (target %d%%), branches %.2f%% (target %d%%)\n",
+                lines, lineTarget, branches, branchTarget
+            if (lines < lineTarget)
+                printf "warning: line coverage is below the %d%% target\n", lineTarget
+            if (branches < branchTarget)
+                printf "warning: branch coverage is below the %d%% target\n", branchTarget
+        }
+    '
 }
 
 test_feature_matrix()
@@ -740,14 +804,14 @@ check_format()
 
 static_analysis()
 {
-    local include_tests=false
+    local include_tests=true
     local apply_fixes=false
     local -a targets=()
     local target
 
     for target in "$@"; do
         case "$target" in
-            --tests) include_tests=true ;;
+            --no-tests) include_tests=false ;;
             --fix) apply_fixes=true ;;
             *) targets+=("$target") ;;
         esac
@@ -756,7 +820,11 @@ static_analysis()
     local directory
     if "$include_tests"; then
         directory="$BUILD_ROOT/tests"
-        is_configured "$directory" || configure_test_build "$directory"
+        if is_configured "$directory"; then
+            run cmake --build "$directory" --target build.ninja
+        else
+            configure_test_build "$directory"
+        fi
     else
         directory="$(build_dir Release)"
     fi
@@ -789,7 +857,7 @@ lint()
     for argument in "$@"; do
         case "$argument" in
             --fix) apply_fixes=true ;;
-            --tests) ;;
+            --no-tests) ;;
             *)
                 has_targets=true
                 [[ -f "$argument" ]] && format_targets+=("$argument")

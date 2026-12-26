@@ -29,7 +29,9 @@ public:
     auto operator=(CameraDevice&&) -> CameraDevice& = delete;
 
     [[nodiscard]] virtual auto open(const CameraSettings& settings) -> bool = 0;
-    [[nodiscard]] virtual auto read(cv::Mat& frame) -> bool = 0;
+    /** Waits for the next frame, which retrieve() decodes. */
+    [[nodiscard]] virtual auto grab() -> bool = 0;
+    [[nodiscard]] virtual auto retrieve(cv::Mat& frame) -> bool = 0;
     virtual void release() = 0;
 };
 
@@ -54,7 +56,8 @@ public:
     CameraReader(CameraReader&&) = delete;
     auto operator=(CameraReader&&) -> CameraReader& = delete;
 
-    [[nodiscard]] auto read(cv::Mat& frame) -> FrameRead;
+    [[nodiscard]] auto grab() -> FrameRead;
+    [[nodiscard]] auto retrieve(cv::Mat& frame) -> bool;
 
     void select(CameraSettings settings);
 
@@ -73,6 +76,7 @@ private:
     bool opened_ = false;
     bool lost_ = false;
     int failedReads_ = 0;
+    int failedDecodes_ = 0;
 };
 
 #endif // UTILS_CAMERAREADER_HPP

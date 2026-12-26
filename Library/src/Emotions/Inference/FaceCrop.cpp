@@ -80,10 +80,21 @@ auto FaceCrop::crop(
     const cv::Mat& image
 ) -> std::optional<CroppedFace>
 {
-    const auto detection = detector_.detect(image);
+    const auto detection = detector_.detect(image, followed_);
     if (!detection)
     {
         return std::nullopt;
+    }
+    if (followed_)
+    {
+        const auto width = static_cast<float>(image.cols);
+        const auto height = static_cast<float>(image.rows);
+        followed_ = cv::Rect2f(
+            detection->box.x / width,
+            detection->box.y / height,
+            detection->box.width / width,
+            detection->box.height / height
+        );
     }
     auto face = cropFace(image, *detection, size_, settings_);
     if (!face)
@@ -91,4 +102,11 @@ auto FaceCrop::crop(
         return std::nullopt;
     }
     return CroppedFace{.image = std::move(*face), .box = detection->box};
+}
+
+void FaceCrop::follow(
+    const std::optional<cv::Rect2f>& face
+)
+{
+    followed_ = face;
 }

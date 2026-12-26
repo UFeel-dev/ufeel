@@ -28,6 +28,39 @@
 #include <vector>
 
 TEST(
+    SessionTest, PublishesTrackedHands
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    ufeel::Session session(std::move(processor));
+    session.demand().pin(ufeel::DetectionType::HandTracking);
+
+    session.start();
+
+    ASSERT_TRUE(eventually([&session] -> bool {
+        return session.latest()->handTracking.isValid();
+    }));
+    EXPECT_EQ(session.latest()->handTracking.hands.front().id, 1);
+    EXPECT_NE(session.latest()->handTrackingTiming.capturedAt, ufeel::Clock::time_point{});
+}
+
+TEST(
+    SessionTest, PublishesTheTrackedBody
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    ufeel::Session session(std::move(processor));
+    session.demand().pin(ufeel::DetectionType::BodyTracking);
+
+    session.start();
+
+    ASSERT_TRUE(eventually([&session] -> bool {
+        return session.latest()->bodyTracking.isValid();
+    }));
+    EXPECT_NE(session.latest()->bodyTrackingTiming.capturedAt, ufeel::Clock::time_point{});
+}
+
+TEST(
     SessionTest, PublishesPinnedFeatureResults
 )
 {
@@ -149,6 +182,10 @@ TEST(
 
     ASSERT_TRUE(eventually([&session] -> bool { return session.latest()->emotions.isValid(); }));
     EXPECT_EQ(session.latest()->heartRate.status, ufeel::HeartRateStatus::UnsupportedFeature);
+
+    session.setSpeechToTextEnabled(true).get();
+    session.setSpeechToTextEnabled(false).get();
+    EXPECT_EQ(session.latest()->speechToText.status, ufeel::SpeechToTextStatus::UnsupportedFeature);
 }
 
 TEST(
@@ -359,4 +396,20 @@ TEST(
         return session.latest()->message == "Unknown error. Snapshot handler failed";
     }));
     EXPECT_EQ(session.execute([](ufeel::Processor&) -> int { return 1; }).get(), 1);
+}
+
+TEST(
+    SessionTest, ListsAndSelectsCamerasOnTheSessionThread
+)
+{
+    auto [backend, processor] = makeFakeProcessor();
+    ufeel::Session session(std::move(processor));
+    session.start();
+
+    EXPECT_EQ(session.cameras().get().size(), 2U);
+    EXPECT_TRUE(session.selectCamera({.id = "/dev/video2", .width = 640, .height = 480}).get());
+    EXPECT_EQ(backend->selectedCamera.path, "/dev/video2");
+    EXPECT_EQ(backend->selectedCamera.width, 640);
+    backend->selectCameraStatus = DataProcessorStatus::InvalidArgument;
+    EXPECT_FALSE(session.selectCamera({.id = "unplugged"}).get());
 }

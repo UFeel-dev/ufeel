@@ -8,7 +8,7 @@ Engine-agnostic C# binding for `libufeel_wrapper`. Limited to C# 9 / netstandard
 
 - **Unity:** copy this folder into a package. `UFeel.Core.asmdef` defines the assembly.
 - **Other .NET hosts:** compile the folder, reference `lib/UFeel.Core.dll`, or reference `UFeel.Core.csproj` from the ufeel repo.
-- `UFeelPackageLayout.FromRelease(adapterDirectory)` uses the package of the platform (`linux/`, `windows/` or `macos/`) in that folder. `FromRoot(packageDirectory)` takes one package. Both load the package library by its full path, so its dependencies are found next to it: create the layout before any other UFeel call. A package without the library, such as models moved apart from a Unity plugin, needs the library loadable by name.
+- `UFeelPackageLayout.FromRelease(adapterDirectory)` uses the package of the platform (`linux/` or `windows/`) in that folder. `FromRoot(packageDirectory)` takes one package. Both load the package library by its full path, so its dependencies are found next to it. Create the layout before any other UFeel call. A package without the library, such as models moved apart from a Unity plugin, needs the library loadable by name.
 
 ## Use
 
@@ -27,6 +27,7 @@ session.Start();
 
 session.Demand.Request(DetectionType.Emotions); // each frame you read it (or Demand.Pin once)
 EmotionType? dominant = session.Latest.Emotions.Dominant;
+Affect? affect = session.Latest.Emotions.Affect; // Valence and Arousal, -1..1
 bool cameraLost = session.Latest.FrameStatus == UFeelStatus.CameraUnavailable; // reopened every second
 TimeSpan latency = Clock.Since(session.Latest.EmotionsTiming.CapturedAt); // also ProcessingTime
 
@@ -49,6 +50,14 @@ await new EmotionCalibration(session, emotionPresenter, emotionProfiles).RunAsyn
 await session.ExecuteAsync(p => p.ClearEmotionCalibration()); // back to the general model
 bool profileRemoved = emotionProfiles.Remove(); // false when a profile file could not be deleted
 
+var people = new PeopleRecognition(session, PeopleStore.CreateDefault(), eyeTrackingProfiles, emotionProfiles);
+people.Load(processor); // before Start(), replaces the two Load() calls above
+people.SetEnabled(true); // off by default
+people.Update(canChangePerson: !isPlaying); // each frame, loads the calibrations of the recognized person
+uint person = await people.RememberAsync(); // ask them first, 0 when cancelled
+bool renamed = people.Rename(person, "Zoé"); // NameOf(person) reads it, null without a name
+bool forgotten = await people.ForgetAsync(person); // false when a file could not be changed
+
 session.Dispose();
 ```
 
@@ -60,10 +69,11 @@ session.Dispose();
 | `FrameSource` | Camera, video file (played at its frame rate) or frames the host submits. |
 | `UFeelSession` | Background thread running the processor. Publishes `Latest` (immutable, lock-free) and runs commands through `ExecuteAsync`. |
 | `FeatureDemand` | Selects the features that run: pinned, or requested within the last 2 s. |
-| `FeatureScheduler` | Per-feature intervals, one image feature per frame. |
+| `FeatureScheduler` | Per-feature intervals. Hand and body tracking run on every frame, and emotions, eye tracking and face recognition share it. `Mode` set to `PerformanceMode.Light` runs the costly ones about half as often, for games that need the processor. |
 | `EyeTrackingCalibration` | Guided eye-tracking calibration through an `IEyeTrackingCalibrationPresenter`. |
 | `EmotionCalibration` | Guided per-player emotion calibration through an `IEmotionCalibrationPresenter`. |
 | `EyeTrackingCalibrationProfileStore`, `EmotionCalibrationProfileStore` | Calibration profile files, shared by every host by default. |
+| `PeopleRecognition`, `PeopleStore` | Remembered people, each with their own calibrations. See [face recognition](https://github.com/UFeel-dev/ufeel/blob/main/docs/face-recognition.md). |
 | `RuleSet` | Condition to action rules, evaluated on the host's main thread. |
 | `UFeelText` | Display strings for results. |
 

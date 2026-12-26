@@ -38,6 +38,7 @@ TEST(
     );
     EXPECT_EQ(ufeel_finish_eye_tracking_calibration(nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(ufeel_cancel_eye_tracking_calibration(nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_EQ(ufeel_clear_eye_tracking_calibration(nullptr), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(ufeel_set_eye_tracking_head_weight(nullptr, 0.0F), UFEEL_STATUS_INVALID_PROCESSOR);
     EXPECT_EQ(
         ufeel_correct_eye_tracking_drift(nullptr, 0.5F, 0.5F), UFEEL_STATUS_INVALID_PROCESSOR

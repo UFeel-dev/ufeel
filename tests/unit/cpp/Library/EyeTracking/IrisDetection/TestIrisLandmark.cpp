@@ -1,6 +1,6 @@
 #include "EyeTracking/IrisDetection/DetectionPostProcess.hpp"
 #include "EyeTracking/IrisDetection/IrisLandmark.hpp"
-#include "EyeTracking/IrisDetection/ModelLoader.hpp"
+#include "Inference/ModelLoader.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
 #include "opencv2/imgcodecs.hpp"

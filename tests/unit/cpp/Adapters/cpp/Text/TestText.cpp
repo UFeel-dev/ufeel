@@ -1,14 +1,20 @@
+#include "ufeel/Model/BodyTrackingResult.hpp"
 #include "ufeel/Model/EmotionCalibration.hpp"
 #include "ufeel/Model/EmotionResult.hpp"
 #include "ufeel/Model/EyeTrackingCalibration.hpp"
 #include "ufeel/Model/EyeTrackingResult.hpp"
+#include "ufeel/Model/FaceRecognitionResult.hpp"
 #include "ufeel/Model/Flags.hpp"
+#include "ufeel/Model/HandTrackingResult.hpp"
 #include "ufeel/Model/HeartRateResult.hpp"
 #include "ufeel/Model/Microphone.hpp"
 #include "ufeel/Model/SpeechToTextResult.hpp"
 #include "ufeel/Text/Text.hpp"
 
 #include <gtest/gtest.h>
+#include <set>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace
@@ -41,6 +47,17 @@ TEST(
 
     EXPECT_EQ(ufeel::text::emotions(result), "happy: 0.750\nangry: 0.100\nsad: 0.100");
     EXPECT_EQ(ufeel::text::dominantEmotion(result), "Happy");
+}
+
+TEST(
+    TextTest, ListsValenceAndArousal
+)
+{
+    EXPECT_EQ(ufeel::text::affect({}), "Valence and arousal unavailable");
+    EXPECT_EQ(
+        ufeel::text::affect({.affect = ufeel::Affect{.valence = -0.4F, .arousal = 0.75F}}),
+        "Valence: -0.40\nArousal: 0.75"
+    );
 }
 
 TEST(
@@ -157,6 +174,112 @@ TEST(
 }
 
 TEST(
+    TextTest, DescribesTheBody
+)
+{
+    using ufeel::BodyFeedback;
+    using ufeel::BodyTrackingStatus;
+
+    ufeel::Body body{.lean = -2.0F, .leftArm = {.angle = 90.0F}, .rightArm = {.angle = 45.0F}};
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::Valid, .body = body}),
+        "Left arm 90 deg, right arm 45 deg, lean -2 deg"
+    );
+    body.feedback = BodyFeedback::TooFar | BodyFeedback::LeftEdge;
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::Valid, .body = body}),
+        "Left arm 90 deg, right arm 45 deg, lean -2 deg, Come closer"
+    );
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::BodyUnavailable, .body = {}}),
+        "No body"
+    );
+    EXPECT_EQ(ufeel::text::bodyTracking({}), "Camera frame unavailable");
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::UnsupportedFeature, .body = {}}),
+        "Body tracking is not built in"
+    );
+    EXPECT_EQ(
+        ufeel::text::bodyTracking({.status = BodyTrackingStatus::InternalError, .body = {}}),
+        "Body tracking unavailable"
+    );
+    EXPECT_EQ(ufeel::text::bodyPlacement(BodyFeedback::BottomEdge), "Step back");
+    EXPECT_EQ(ufeel::text::bodyPlacement(BodyFeedback::LeftEdge), "Move right");
+    EXPECT_EQ(ufeel::text::bodyPlacement(BodyFeedback::RightEdge), "Move left");
+    EXPECT_TRUE(ufeel::text::bodyPlacement(BodyFeedback::None).empty());
+}
+
+TEST(
+    TextTest, DescribesTheRecognizedPerson
+)
+{
+    using ufeel::FaceRecognitionStatus;
+    using ufeel::text::faceRecognition;
+
+    EXPECT_EQ(
+        faceRecognition(
+            {.status = FaceRecognitionStatus::Valid, .personId = 2, .similarity = 0.756F}
+        ),
+        "Person 2, similarity 0.76"
+    );
+    EXPECT_EQ(
+        faceRecognition({.status = FaceRecognitionStatus::Remembering, .rememberProgress = 0.4F}),
+        "Remembering, 40%"
+    );
+    EXPECT_EQ(faceRecognition({.status = FaceRecognitionStatus::Checking}), "Checking the face");
+    EXPECT_EQ(faceRecognition({.status = FaceRecognitionStatus::Unknown}), "Nobody remembered");
+    EXPECT_EQ(faceRecognition({.status = FaceRecognitionStatus::FaceUnavailable}), "No face");
+    EXPECT_EQ(faceRecognition({}), "Camera frame unavailable");
+    EXPECT_EQ(
+        faceRecognition({.status = FaceRecognitionStatus::UnsupportedFeature}),
+        "Face recognition is not built in"
+    );
+    EXPECT_EQ(
+        faceRecognition({.status = FaceRecognitionStatus::InternalError}),
+        "Face recognition unavailable"
+    );
+}
+
+TEST(
+    TextTest, DescribesHands
+)
+{
+    using ufeel::HandFeedback;
+    using ufeel::HandTrackingStatus;
+
+    ufeel::Hand left{.handedness = ufeel::Handedness::Left, .pointerX = 0.25F, .pointerY = 0.5F};
+    left.gesture = ufeel::HandGesture::OpenPalm;
+    ufeel::Hand right{.handedness = ufeel::Handedness::Right, .pinching = true};
+    right.feedback = HandFeedback::TooFar | HandFeedback::LeftEdge;
+
+    EXPECT_EQ(
+        ufeel::text::handTracking({.status = HandTrackingStatus::Valid, .hands = {left, right}}),
+        "Left hand: Open palm, pointer (0.25, 0.50)\nRight hand: No gesture, pinching, pointer "
+        "(0.50, 0.50), Come closer"
+    );
+    EXPECT_EQ(
+        ufeel::text::handTracking({.status = HandTrackingStatus::HandUnavailable, .hands = {}}),
+        "No hand"
+    );
+    EXPECT_EQ(ufeel::text::handTracking({}), "Camera frame unavailable");
+    EXPECT_EQ(
+        ufeel::text::handTracking({.status = HandTrackingStatus::UnsupportedFeature, .hands = {}}),
+        "Hand tracking is not built in"
+    );
+    EXPECT_EQ(
+        ufeel::text::handTracking({.status = HandTrackingStatus::InternalError, .hands = {}}),
+        "Hand tracking unavailable"
+    );
+    EXPECT_EQ(ufeel::text::handPlacement(HandFeedback::TooClose), "Move back");
+    EXPECT_EQ(ufeel::text::handPlacement(HandFeedback::RightEdge), "Move left");
+    EXPECT_EQ(ufeel::text::handPlacement(HandFeedback::TopEdge), "Move down");
+    EXPECT_EQ(ufeel::text::handPlacement(HandFeedback::BottomEdge), "Raise your hand");
+    EXPECT_TRUE(ufeel::text::handPlacement(HandFeedback::None).empty());
+    EXPECT_EQ(ufeel::text::handGesture(ufeel::HandGesture::Fist), "Fist");
+    EXPECT_EQ(ufeel::text::handGesture(ufeel::HandGesture::ILoveYou), "I love you");
+}
+
+TEST(
     TextTest, DescribesHeartRates
 )
 {
@@ -195,7 +318,7 @@ TEST(
         "Targets with enough raw samples: 7\n"
         "Targets with enough retained samples: 6\n"
         "Retained samples per target: 3-12\n"
-        "Horizontal span: 0.500; vertical span: 0.250\n"
+        "Horizontal span: 0.500, vertical span: 0.250\n"
         "The mean-error threshold was exceeded."
     );
     EXPECT_EQ(
@@ -244,5 +367,125 @@ TEST(
     EXPECT_EQ(
         ufeel::text::emotionCalibrationHint(ufeel::Emotion::Sad),
         "Sad was hard to tell apart: recalibrate with a clearer expression"
+    );
+}
+
+TEST(
+    TextTest, DescribesEveryUnavailableStatus
+)
+{
+    using ufeel::EmotionStatus;
+    using ufeel::EyeTrackingStatus;
+    using ufeel::HeartRateStatus;
+    using ufeel::SpeechToTextStatus;
+
+    EXPECT_EQ(
+        ufeel::text::emotions({.status = EmotionStatus::FrameUnavailable, .scores = {}}),
+        "Camera frame unavailable"
+    );
+    EXPECT_EQ(
+        ufeel::text::emotions({.status = EmotionStatus::UnsupportedFeature, .scores = {}}),
+        "Emotion detection is not built in"
+    );
+    EXPECT_EQ(
+        ufeel::text::emotions({.status = EmotionStatus::InvalidProcessor, .scores = {}}),
+        "Emotion data unavailable"
+    );
+    EXPECT_EQ(ufeel::text::emotions({.status = EmotionStatus::Valid, .scores = {}}), "No data");
+
+    EXPECT_EQ(
+        ufeel::text::directions({.status = EyeTrackingStatus::FaceUnavailable}), "Face not detected"
+    );
+    EXPECT_EQ(
+        ufeel::text::directions({.status = EyeTrackingStatus::Disabled}), "Eye tracking is disabled"
+    );
+    for (const auto status :
+         {EyeTrackingStatus::NotCalibrated,
+          EyeTrackingStatus::Calibrating,
+          EyeTrackingStatus::Valid,
+          EyeTrackingStatus::InvalidProcessor,
+          EyeTrackingStatus::InternalError})
+    {
+        EXPECT_EQ(ufeel::text::directions({.status = status}), "Eye tracking unavailable");
+    }
+
+    EXPECT_EQ(
+        ufeel::text::speechToText({.status = SpeechToTextStatus::InternalError}),
+        "Speech result unavailable"
+    );
+    EXPECT_EQ(
+        ufeel::text::heartRate({.status = HeartRateStatus::JsonParseError}), "JSON parse error"
+    );
+    EXPECT_EQ(
+        ufeel::text::heartRate({.status = HeartRateStatus::JsonParseOutOfRange}),
+        "JSON parse - out of range"
+    );
+    EXPECT_EQ(
+        ufeel::text::heartRate({.status = HeartRateStatus::InternalError}), "Heart rate unavailable"
+    );
+}
+
+TEST(
+    TextTest, ExplainsEveryCalibrationFailureDistinctly
+)
+{
+    const std::string_view eyeFallback = ufeel::text::eyeTrackingCalibrationFailure(
+        ufeel::EyeTrackingCalibrationFailureReason::None
+    );
+    std::set<std::string_view> eyeReasons;
+    for (auto reason = static_cast<int>(ufeel::EyeTrackingCalibrationFailureReason::NotCalibrating);
+         reason <=
+         static_cast<int>(ufeel::EyeTrackingCalibrationFailureReason::InvalidCrossValidationResult);
+         ++reason)
+    {
+        eyeReasons.insert(
+            ufeel::text::eyeTrackingCalibrationFailure(
+                static_cast<ufeel::EyeTrackingCalibrationFailureReason>(reason)
+            )
+        );
+    }
+    EXPECT_EQ(eyeReasons.size(), 10U);
+    EXPECT_FALSE(eyeReasons.contains(eyeFallback));
+
+    const std::string_view emotionFallback =
+        ufeel::text::emotionCalibrationFailure(ufeel::EmotionCalibrationFailureReason::None);
+    std::set<std::string_view> emotionReasons;
+    for (auto reason = static_cast<int>(ufeel::EmotionCalibrationFailureReason::NotCalibrating);
+         reason <= static_cast<int>(ufeel::EmotionCalibrationFailureReason::IndistinctExpressions);
+         ++reason)
+    {
+        emotionReasons.insert(
+            ufeel::text::emotionCalibrationFailure(
+                static_cast<ufeel::EmotionCalibrationFailureReason>(reason)
+            )
+        );
+    }
+    EXPECT_EQ(emotionReasons.size(), 6U);
+    EXPECT_FALSE(emotionReasons.contains(emotionFallback));
+}
+
+TEST(
+    TextTest, ListsBothExceededCrossValidationThresholds
+)
+{
+    const auto text = ufeel::text::eyeTrackingCalibrationFailure(
+        ufeel::EyeTrackingCalibrationDiagnostics{
+            .failureReason =
+                ufeel::EyeTrackingCalibrationFailureReason::CrossValidationMaxErrorExceeded,
+            .meanErrorExceeded = true,
+            .maximumErrorExceeded = true,
+        }
+    );
+
+    EXPECT_NE(text.find("The mean-error threshold was exceeded."), std::string::npos);
+    EXPECT_NE(text.find("The maximum-error threshold was exceeded."), std::string::npos);
+}
+
+TEST(
+    TextTest, FallsBackForAnUnknownEmotion
+)
+{
+    EXPECT_EQ(
+        ufeel::text::emotionCalibrationTip(static_cast<ufeel::Emotion>(99)), "Act the emotion"
     );
 }

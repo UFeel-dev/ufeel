@@ -25,6 +25,10 @@ TEST(
     EXPECT_FALSE(ufeel::isCompatibleNativeVersion("2.0.9", "2.1.0"));
     EXPECT_FALSE(ufeel::isCompatibleNativeVersion("", "2.0.0"));
     EXPECT_FALSE(ufeel::isCompatibleNativeVersion("two.zero", "2.0.0"));
+    EXPECT_FALSE(ufeel::isCompatibleNativeVersion("2", "2.0.0"));
+    EXPECT_FALSE(ufeel::isCompatibleNativeVersion("2.", "2.0.0"));
+    EXPECT_FALSE(ufeel::isCompatibleNativeVersion("99999999999.0.0", "2.0.0"));
+    EXPECT_FALSE(ufeel::isCompatibleNativeVersion("2.0.0", ""));
 }
 
 TEST(

@@ -12,5 +12,8 @@ namespace UFeel
         EyeTracking = 1 << 1,
         SpeechToText = 1 << 2,
         HeartRate = 1 << 3,
+        HandTracking = 1 << 4,
+        BodyTracking = 1 << 5,
+        FaceRecognition = 1 << 6,
     }
 }

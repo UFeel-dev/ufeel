@@ -63,6 +63,10 @@ typedef enum
     UFEEL_STATUS_EMOTION_CALIBRATION_FAILED = 13,
     UFEEL_STATUS_EMOTION_PROFILE_FAILED = 14,
     UFEEL_STATUS_CAMERA_UNAVAILABLE = 15,
+    UFEEL_STATUS_NO_HAND_TRACKING = 16,
+    UFEEL_STATUS_NO_BODY_TRACKING = 17,
+    UFEEL_STATUS_NO_FACE_RECOGNITION = 18,
+    UFEEL_STATUS_PEOPLE_FILE_FAILED = 19,
 } UFeelStatus;
 
 /** Feature flags for the detectionType parameters and ufeel_get_supported_features(). */
@@ -71,7 +75,10 @@ typedef enum
     UFEEL_DETECTION_EMOTIONS = 1 << 0,
     UFEEL_DETECTION_EYE_TRACKING = 1 << 1,
     UFEEL_DETECTION_SPEECH_TO_TEXT = 1 << 2,
-    UFEEL_DETECTION_HEART_RATE = 1 << 3
+    UFEEL_DETECTION_HEART_RATE = 1 << 3,
+    UFEEL_DETECTION_HAND_TRACKING = 1 << 4,
+    UFEEL_DETECTION_BODY_TRACKING = 1 << 5,
+    UFEEL_DETECTION_FACE_RECOGNITION = 1 << 6
 } UFeelDetectionType;
 
 typedef enum
@@ -154,6 +161,24 @@ typedef enum
     UFEEL_EMOTIONS_STATUS_NO_EMOTION = 8
 } UFeelEmotionsStatus;
 
+/** Where the valence and arousal come from. EMOTIONS derives them from `scores`, so they add no
+ * information to them. MODEL reads them from the face, with a model that outputs them. */
+typedef enum
+{
+    UFEEL_AFFECT_SOURCE_NONE = 0,
+    UFEEL_AFFECT_SOURCE_EMOTIONS = 1,
+    UFEEL_AFFECT_SOURCE_MODEL = 2
+} UFeelAffectSource;
+
+/** How pleasant (valence) and how activated (arousal) the face looks, smoothed, from -1 to 1 with 0
+ * as the neutral midpoint. Only valid when `source`, a UFeelAffectSource value, is not NONE. */
+typedef struct
+{
+    int32_t source;
+    float valence;
+    float arousal;
+} UFeelAffect;
+
 /** `status` is a UFeelEmotionsStatus value. `emotions` holds the smoothed emotions that passed
  * their threshold. `scores` holds every class's probability for the processed frame, after the
  * personal calibration when one is active. `face` is set when `hasFace` is non-zero. */
@@ -166,6 +191,7 @@ typedef struct
     UFeelPair* scores;
     int32_t hasFace;
     UFeelRect face;
+    UFeelAffect affect;
 } UFeelEmotionsResult;
 
 /** One target per acted emotion. */
@@ -373,7 +399,8 @@ typedef enum
     UFEEL_HEARTRATE_STATUS_NO_DATA = 8,
     UFEEL_HEARTRATE_STATUS_REQUEST_FAILED = 9,
     UFEEL_HEARTRATE_STATUS_JSON_PARSE_ERROR = 10,
-    UFEEL_HEARTRATE_STATUS_JSON_PARSE_OUT_OF_RANGE = 11
+    UFEEL_HEARTRATE_STATUS_JSON_PARSE_OUT_OF_RANGE = 11,
+    UFEEL_HEARTRATE_STATUS_WRONG_PAIRING_CODE = 12
 } UFeelHeartRateStatus;
 
 typedef struct
@@ -381,6 +408,231 @@ typedef struct
     int32_t status;
     uint32_t bpm;
 } UFeelHeartRateResult;
+
+//? HANDS
+
+#define UFEEL_HAND_LANDMARK_COUNT 21
+#define UFEEL_HAND_FINGER_COUNT 5
+#define UFEEL_HAND_MAX_COUNT 2
+
+/** HAND_UNAVAILABLE means the frame was processed and holds no hand. */
+typedef enum
+{
+    UFEEL_HAND_TRACKING_STATUS_INTERNAL_ERROR = 0,
+    UFEEL_HAND_TRACKING_STATUS_INVALID_PROCESSOR = 1,
+    UFEEL_HAND_TRACKING_STATUS_UNSUPPORTED_FEATURE = 2,
+    UFEEL_HAND_TRACKING_STATUS_FRAME_UNAVAILABLE = 4,
+    UFEEL_HAND_TRACKING_STATUS_HAND_UNAVAILABLE = 5,
+    UFEEL_HAND_TRACKING_STATUS_VALID = 7
+} UFeelHandTrackingStatus;
+
+/** The player's own left or right hand. */
+typedef enum
+{
+    UFEEL_HANDEDNESS_LEFT = 0,
+    UFEEL_HANDEDNESS_RIGHT = 1
+} UFeelHandedness;
+
+/** Gestures of the MediaPipe gesture recognizer. A gesture replaces the previous one once it was
+ * seen for 0.1 s. */
+typedef enum
+{
+    UFEEL_HAND_GESTURE_NONE = 0,
+    UFEEL_HAND_GESTURE_FIST = 1,
+    UFEEL_HAND_GESTURE_OPEN_PALM = 2,
+    UFEEL_HAND_GESTURE_POINTING_UP = 3,
+    UFEEL_HAND_GESTURE_THUMB_DOWN = 4,
+    UFEEL_HAND_GESTURE_THUMB_UP = 5,
+    UFEEL_HAND_GESTURE_VICTORY = 6,
+    UFEEL_HAND_GESTURE_I_LOVE_YOU = 7
+} UFeelHandGesture;
+
+/** Direction of a quick hand move, as the player sees it: LEFT is toward the player's left. */
+typedef enum
+{
+    UFEEL_HAND_SWIPE_NONE = 0,
+    UFEEL_HAND_SWIPE_LEFT = 1,
+    UFEEL_HAND_SWIPE_RIGHT = 2,
+    UFEEL_HAND_SWIPE_UP = 3,
+    UFEEL_HAND_SWIPE_DOWN = 4
+} UFeelHandSwipe;
+
+/** Bit flags for extendedFingers. fingerCurl uses the same order, thumb first. */
+typedef enum
+{
+    UFEEL_FINGER_THUMB = 1 << 0,
+    UFEEL_FINGER_INDEX = 1 << 1,
+    UFEEL_FINGER_MIDDLE = 1 << 2,
+    UFEEL_FINGER_RING = 1 << 3,
+    UFEEL_FINGER_PINKY = 1 << 4
+} UFeelFinger;
+
+/** Bit flags telling how the player should move the hand to keep it tracked. The edges are those
+ * of the mirrored camera view: LEFT_EDGE is the player's left. */
+typedef enum
+{
+    UFEEL_HAND_FEEDBACK_NONE = 0,
+    UFEEL_HAND_FEEDBACK_TOO_CLOSE = 1 << 0,
+    UFEEL_HAND_FEEDBACK_TOO_FAR = 1 << 1,
+    UFEEL_HAND_FEEDBACK_LEFT_EDGE = 1 << 2,
+    UFEEL_HAND_FEEDBACK_RIGHT_EDGE = 1 << 3,
+    UFEEL_HAND_FEEDBACK_TOP_EDGE = 1 << 4,
+    UFEEL_HAND_FEEDBACK_BOTTOM_EDGE = 1 << 5
+} UFeelHandFeedback;
+
+typedef struct
+{
+    float x;
+    float y;
+    float z;
+} UFeelPoint3;
+
+/** One tracked hand. id stays the same while the hand is tracked, and through gaps under 0.4 s.
+ * landmarks are the 21 MediaPipe hand points (wrist first) normalized to the frame as the camera
+ * sees it, z on the scale of x and negative toward the camera. worldLandmarks are in metres around
+ * the hand centre. pointerX and pointerY (0..1) place the palm centre on the screen, mirrored so
+ * that it follows the hand, from the area set with ufeel_set_hand_tracking_pointer_area().
+ * velocityX and velocityY are in pointer units per second. fingerCurl is 0 for a straight finger,
+ * 1 for a fully bent one. pinchStrength goes from 0 (thumb and index apart) to 1 (touching), and
+ * isPinching follows it with hysteresis. pinchCount and swipeCount grow by one on each pinch and
+ * swipe, so a caller that reads less often than frames arrive misses none. */
+typedef struct
+{
+    int32_t id;
+    int32_t handedness;
+    float handednessScore;
+    float presence;
+    UFeelRect box;
+    UFeelPoint3 landmarks[UFEEL_HAND_LANDMARK_COUNT];
+    UFeelPoint3 worldLandmarks[UFEEL_HAND_LANDMARK_COUNT];
+    float pointerX;
+    float pointerY;
+    float velocityX;
+    float velocityY;
+    int32_t gesture;
+    float gestureScore;
+    int32_t extendedFingers;
+    float fingerCurl[UFEEL_HAND_FINGER_COUNT];
+    float pinchStrength;
+    int32_t isPinching;
+    uint32_t pinchCount;
+    int32_t lastSwipe;
+    uint32_t swipeCount;
+    int32_t feedback;
+    float trackedSeconds;
+} UFeelHand;
+
+/** status is a UFeelHandTrackingStatus value. hands holds count hands, oldest first. */
+typedef struct
+{
+    int32_t status;
+    int32_t count;
+    UFeelHand hands[UFEEL_HAND_MAX_COUNT];
+} UFeelHandTrackingResult;
+
+//? BODY
+
+#define UFEEL_BODY_LANDMARK_COUNT 33
+
+/** BODY_UNAVAILABLE means the frame was processed and holds no body with a visible shoulder. */
+typedef enum
+{
+    UFEEL_BODY_TRACKING_STATUS_INTERNAL_ERROR = 0,
+    UFEEL_BODY_TRACKING_STATUS_INVALID_PROCESSOR = 1,
+    UFEEL_BODY_TRACKING_STATUS_UNSUPPORTED_FEATURE = 2,
+    UFEEL_BODY_TRACKING_STATUS_FRAME_UNAVAILABLE = 4,
+    UFEEL_BODY_TRACKING_STATUS_BODY_UNAVAILABLE = 5,
+    UFEEL_BODY_TRACKING_STATUS_VALID = 7
+} UFeelBodyTrackingStatus;
+
+/** Bit flags telling how the player should move to keep the shoulders and arms tracked. The edges
+ * are those of the mirrored camera view: LEFT_EDGE is the player's left. */
+typedef enum
+{
+    UFEEL_BODY_FEEDBACK_NONE = 0,
+    UFEEL_BODY_FEEDBACK_TOO_CLOSE = 1 << 0,
+    UFEEL_BODY_FEEDBACK_TOO_FAR = 1 << 1,
+    UFEEL_BODY_FEEDBACK_LEFT_EDGE = 1 << 2,
+    UFEEL_BODY_FEEDBACK_RIGHT_EDGE = 1 << 3,
+    UFEEL_BODY_FEEDBACK_TOP_EDGE = 1 << 4,
+    UFEEL_BODY_FEEDBACK_BOTTOM_EDGE = 1 << 5
+} UFeelBodyFeedback;
+
+/** visibility (0..1) tells whether the point is inside the frame and not hidden. */
+typedef struct
+{
+    float x;
+    float y;
+    float z;
+    float visibility;
+} UFeelBodyPoint;
+
+/** One arm of the player. angle is in degrees from the shoulder in the picture, 0 hanging down, 90
+ * straight out to its own side and 180 straight up. Past 180 or under 0 the arm crosses to the
+ * other side of the body. bend is 0 for a straight elbow. visibility is that of the hand, or of
+ * the elbow when only the elbow gives the angle. */
+typedef struct
+{
+    float angle;
+    float bend;
+    float visibility;
+} UFeelBodyArm;
+
+/** The tracked body, the largest one of the frame. landmarks are the 33 MediaPipe pose points
+ * (nose first) normalized to the frame as the camera sees it. worldLandmarks are in metres around
+ * the hips. positionX and positionY (0..1) place the middle of the shoulders on the mirrored
+ * picture. lean is the tilt of the shoulders in degrees, positive toward the player's right. */
+typedef struct
+{
+    float presence;
+    UFeelRect box;
+    UFeelBodyPoint landmarks[UFEEL_BODY_LANDMARK_COUNT];
+    UFeelBodyPoint worldLandmarks[UFEEL_BODY_LANDMARK_COUNT];
+    float positionX;
+    float positionY;
+    float lean;
+    UFeelBodyArm leftArm;
+    UFeelBodyArm rightArm;
+    int32_t feedback;
+    float trackedSeconds;
+} UFeelBody;
+
+/** status is a UFeelBodyTrackingStatus value. body is zeroed unless it is VALID. */
+typedef struct
+{
+    int32_t status;
+    UFeelBody body;
+} UFeelBodyTrackingResult;
+
+//? FACE RECOGNITION
+
+/** VALID means a remembered person is recognized. UNKNOWN means the face belongs to nobody
+ * remembered. CHECKING means it is too early to tell. REMEMBERING means the face is being recorded
+ * after ufeel_begin_remembering_face(). */
+typedef enum
+{
+    UFEEL_FACE_RECOGNITION_STATUS_INTERNAL_ERROR = 0,
+    UFEEL_FACE_RECOGNITION_STATUS_INVALID_PROCESSOR = 1,
+    UFEEL_FACE_RECOGNITION_STATUS_UNSUPPORTED_FEATURE = 2,
+    UFEEL_FACE_RECOGNITION_STATUS_FRAME_UNAVAILABLE = 4,
+    UFEEL_FACE_RECOGNITION_STATUS_FACE_UNAVAILABLE = 5,
+    UFEEL_FACE_RECOGNITION_STATUS_REMEMBERING = 6,
+    UFEEL_FACE_RECOGNITION_STATUS_VALID = 7,
+    UFEEL_FACE_RECOGNITION_STATUS_UNKNOWN = 8,
+    UFEEL_FACE_RECOGNITION_STATUS_CHECKING = 9
+} UFeelFaceRecognitionStatus;
+
+/** status is a UFeelFaceRecognitionStatus value. personId is 0 unless it is VALID. similarity is
+ * the cosine similarity of the last recognized face, 0 without one. rememberProgress goes from 0 to
+ * 1 while REMEMBERING. face is zeroed without a face. */
+typedef struct
+{
+    int32_t status;
+    uint32_t personId;
+    float similarity;
+    float rememberProgress;
+    UFeelRect face;
+} UFeelFaceRecognitionResult;
 
 /** Returns the library version, "MAJOR.MINOR.PATCH" with an optional "-PRERELEASE" suffix. The
  * string is static. */
@@ -557,6 +809,9 @@ UFEEL_API int32_t ufeel_finish_eye_tracking_calibration(UFeelProcessor* processo
 /** Aborts eye tracking calibration without activating the unfinished model. */
 UFEEL_API int32_t ufeel_cancel_eye_tracking_calibration(UFeelProcessor* processor);
 
+/** Removes the active calibration, so there is no screen position until the next one. */
+UFEEL_API int32_t ufeel_clear_eye_tracking_calibration(UFeelProcessor* processor);
+
 /** Sets how much head rotation adds to the gaze direction: 0 = eyes only (default), 1 = eyes and
  * head. */
 UFEEL_API int32_t ufeel_set_eye_tracking_head_weight(UFeelProcessor* processor, float weight);
@@ -685,7 +940,7 @@ UFEEL_API void ufeel_free_microphones_result(UFeelMicrophonesResult* microphones
 UFEEL_API int32_t ufeel_update_heart_rate(UFeelProcessor* processor);
 
 /** Accepts watch heart-rate packets only when they carry this code, and only from the first watch
- * that sends it until it is silent for 10 seconds. NULL or "" accepts every packet. Returns
+ * that sends it until it is silent for 12 seconds. NULL or "" accepts every packet. Returns
  * UFEEL_STATUS_INVALID_ARGUMENT for a code longer than 16 bytes or holding ':'. */
 UFEEL_API int32_t
 ufeel_set_heart_rate_pairing_code(UFeelProcessor* processor, const char* utf8Code);
@@ -705,6 +960,98 @@ UFEEL_API UFeelHeartRateResult* ufeel_create_heart_rate_result(void);
 
 /** Releases heart-rate result returned by ufeel_get_heart_rate_result(). Accepts NULL. */
 UFEEL_API void ufeel_free_heart_rate_result(UFeelHeartRateResult* heartrate);
+
+/** Updates hand tracking from the next camera frame. Returns UFEEL_STATUS_NO_HAND_TRACKING when
+ * the frame holds no hand. */
+UFEEL_API int32_t ufeel_update_hand_tracking(UFeelProcessor* processor);
+
+/** Updates hand tracking synchronously from frame. Returns a UFeelStatus code. */
+UFEEL_API int32_t
+ufeel_update_hand_tracking_from_frame(UFeelProcessor* processor, const UFeelFrame* frame);
+
+/** Copies the latest hands into result. Returns UFEEL_STATUS_NO_HAND_TRACKING without a hand. */
+UFEEL_API int32_t
+ufeel_get_hand_tracking_result(UFeelProcessor* processor, UFeelHandTrackingResult* result);
+
+/** Tracks at most count hands, 1 or 2 (the default). */
+UFEEL_API int32_t ufeel_set_hand_tracking_max_hands(UFeelProcessor* processor, int32_t count);
+
+/** Sets the part of the mirrored camera view, normalized with the origin at the top-left corner,
+ * that covers the whole screen for the pointer. The default leaves a margin so that the arm can
+ * rest: x 0.15, y 0.1, width 0.7, height 0.6. The area must lie inside 0..1. */
+UFEEL_API int32_t ufeel_set_hand_tracking_pointer_area(UFeelProcessor* processor, UFeelRect area);
+
+/** Create hand tracking results. */
+UFEEL_API UFeelHandTrackingResult* ufeel_create_hand_tracking_result(void);
+
+/** Releases a hand tracking result. Accepts NULL. */
+UFEEL_API void ufeel_free_hand_tracking_result(UFeelHandTrackingResult* result);
+
+/** Updates body tracking from the next camera frame. Returns UFEEL_STATUS_NO_BODY_TRACKING when
+ * the frame holds no body. */
+UFEEL_API int32_t ufeel_update_body_tracking(UFeelProcessor* processor);
+
+/** Updates body tracking synchronously from frame. Returns a UFeelStatus code. */
+UFEEL_API int32_t
+ufeel_update_body_tracking_from_frame(UFeelProcessor* processor, const UFeelFrame* frame);
+
+/** Copies the latest body into result. Returns UFEEL_STATUS_NO_BODY_TRACKING without a body. */
+UFEEL_API int32_t
+ufeel_get_body_tracking_result(UFeelProcessor* processor, UFeelBodyTrackingResult* result);
+
+/** Create body tracking results. */
+UFEEL_API UFeelBodyTrackingResult* ufeel_create_body_tracking_result(void);
+
+/** Releases a body tracking result. Accepts NULL. */
+UFEEL_API void ufeel_free_body_tracking_result(UFeelBodyTrackingResult* result);
+
+/** Updates face recognition from the next camera frame. Returns UFEEL_STATUS_NO_FACE_RECOGNITION
+ * unless a remembered person is recognized. While one is, emotions, eye tracking and body tracking
+ * prefer that person over the others in view. A recognition takes several updates. */
+UFEEL_API int32_t ufeel_update_face_recognition(UFeelProcessor* processor);
+
+/** Updates face recognition synchronously from frame. Returns a UFeelStatus code. */
+UFEEL_API int32_t
+ufeel_update_face_recognition_from_frame(UFeelProcessor* processor, const UFeelFrame* frame);
+
+/** Copies the latest recognition into result. Returns UFEEL_STATUS_NO_FACE_RECOGNITION unless a
+ * remembered person is recognized. */
+UFEEL_API int32_t
+ufeel_get_face_recognition_result(UFeelProcessor* processor, UFeelFaceRecognitionResult* result);
+
+/** Create face recognition results. */
+UFEEL_API UFeelFaceRecognitionResult* ufeel_create_face_recognition_result(void);
+
+/** Releases a face recognition result. Accepts NULL. */
+UFEEL_API void ufeel_free_face_recognition_result(UFeelFaceRecognitionResult* result);
+
+/** Records the closest face over the next updates, until the status is VALID with the id of the
+ * person. A face that is already remembered keeps its id. Ask the person first, this is biometric
+ * data. */
+UFEEL_API int32_t ufeel_begin_remembering_face(UFeelProcessor* processor);
+
+UFEEL_API int32_t ufeel_cancel_remembering_face(UFeelProcessor* processor);
+
+/** Copies the ids of the remembered people, up to capacity, and sets count to their total number.
+ * ids can be NULL when capacity is 0. The id of a forgotten person is not used again while
+ * other people are remembered. */
+UFEEL_API int32_t
+ufeel_get_people(UFeelProcessor* processor, uint32_t* ids, int32_t capacity, int32_t* count);
+
+/** Returns UFEEL_STATUS_INVALID_ARGUMENT for an unknown id. The people file is unchanged until
+ * ufeel_save_people(). */
+UFEEL_API int32_t ufeel_forget_person(UFeelProcessor* processor, uint32_t personId);
+
+/** The people file is unchanged until ufeel_save_people(). */
+UFEEL_API int32_t ufeel_forget_everyone(UFeelProcessor* processor);
+
+/** Writes the remembered faces as numbers, without pictures, in a file only the current user can
+ * read. */
+UFEEL_API int32_t ufeel_save_people(UFeelProcessor* processor, const char* utf8Path);
+
+/** Replaces the remembered people. Returns UFEEL_STATUS_PEOPLE_FILE_FAILED for a file that is
+ * missing, damaged or recorded with another recognition model. */
+UFEEL_API int32_t ufeel_load_people(UFeelProcessor* processor, const char* utf8Path);
 
 #ifdef __cplusplus
 }

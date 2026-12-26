@@ -53,12 +53,12 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Include any relevant version, operating system, browser, device, or configuration information.
+      description: Include any relevant version, operating system, camera, microphone and heart-rate device.
       placeholder: |
         Version:
         OS:
-        Browser/device:
-        Other relevant information:
+        Host (Unity, Godot, C#, C++):
+        Devices:
     validations:
       required: false
 

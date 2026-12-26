@@ -14,6 +14,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -89,6 +90,22 @@ auto toUFeelEmotionsStatus(
     return UFEEL_EMOTIONS_STATUS_INTERNAL_ERROR;
 }
 
+auto toUFeelAffect(
+    const std::optional<Affect>& affect
+) -> UFeelAffect
+{
+    if (!affect)
+    {
+        return {};
+    }
+    return {
+        .source = affect->source == AffectSource::Model ? UFEEL_AFFECT_SOURCE_MODEL
+                                                        : UFEEL_AFFECT_SOURCE_EMOTIONS,
+        .valence = affect->valence,
+        .arousal = affect->arousal,
+    };
+}
+
 auto convertEmotionsResultToUFeelPair(
     const std::map<std::string, float>& emotions, WrapperAllocator& allocator
 ) -> UFeelPair*
@@ -158,6 +175,7 @@ auto fillEmotionsResult(
         };
     }
 
+    target.affect = toUFeelAffect(source.affect);
     target.status = toUFeelEmotionsStatus(source.status);
     return true;
 }
@@ -240,6 +258,12 @@ auto ufeel_get_emotions_result(
             if (processor == nullptr)
             {
                 return UFEEL_STATUS_INVALID_PROCESSOR;
+            }
+
+            if (!processor->processor->isSupported(Emotions))
+            {
+                result->status = UFEEL_EMOTIONS_STATUS_UNSUPPORTED_FEATURE;
+                return UFEEL_STATUS_NO_EMOTIONS;
             }
 
             const auto& emotionResult = processor->processor->getEmotions();

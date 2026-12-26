@@ -2,11 +2,15 @@ add_executable(
     run_feature_loading_tests
 
     Wrapper/TestFeatureLoading.cpp
+    $<$<PLATFORM_ID:Linux>:../../unit/cpp/support/NoSystemServices.cpp>
 )
 
 add_dependencies(run_feature_loading_tests ufeel_wrapper)
 
-target_include_directories(run_feature_loading_tests PRIVATE "${WRAPPER_DIR}/include")
+target_include_directories(run_feature_loading_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../unit/cpp/include"
+    "${WRAPPER_DIR}/include"
+)
 
 target_compile_definitions(run_feature_loading_tests PRIVATE
     UFEEL_TEST_WRAPPER_PATH="$<TARGET_FILE:ufeel_wrapper>"
@@ -16,6 +20,9 @@ target_compile_definitions(run_feature_loading_tests PRIVATE
     UFEEL_ENABLE_EYE_TRACKING=$<BOOL:${UFEEL_ENABLE_EYE_TRACKING}>
     UFEEL_ENABLE_SPEECH_TO_TEXT=$<BOOL:${UFEEL_ENABLE_SPEECH_TO_TEXT}>
     UFEEL_ENABLE_HEART_RATE=$<BOOL:${UFEEL_ENABLE_HEART_RATE}>
+    UFEEL_ENABLE_HAND_TRACKING=$<BOOL:${UFEEL_ENABLE_HAND_TRACKING}>
+    UFEEL_ENABLE_BODY_TRACKING=$<BOOL:${UFEEL_ENABLE_BODY_TRACKING}>
+    UFEEL_ENABLE_FACE_RECOGNITION=$<BOOL:${UFEEL_ENABLE_FACE_RECOGNITION}>
 )
 
 target_link_libraries(run_feature_loading_tests PRIVATE GTest::gtest_main ${CMAKE_DL_LIBS})
@@ -30,12 +37,14 @@ gtest_discover_tests(
 )
 
 if(UFEEL_ENABLE_EMOTIONS AND UFEEL_ENABLE_EYE_TRACKING AND
-   UFEEL_ENABLE_SPEECH_TO_TEXT AND UFEEL_ENABLE_HEART_RATE)
+   UFEEL_ENABLE_SPEECH_TO_TEXT AND UFEEL_ENABLE_HEART_RATE AND UFEEL_ENABLE_HAND_TRACKING AND
+   UFEEL_ENABLE_BODY_TRACKING AND UFEEL_ENABLE_FACE_RECOGNITION)
 
 add_executable(
     run_library_integration_tests
 
     Library/TestDataProcessor.cpp
+    $<$<PLATFORM_ID:Linux>:../../unit/cpp/support/NoSystemServices.cpp>
 )
 
 target_include_directories(run_library_integration_tests PRIVATE
@@ -58,13 +67,14 @@ target_link_libraries(
     PRIVATE
         GTest::gtest_main
         ufeel_detection_library
-        ${EYE_TRACKING_LINK_LIBRARIES}
+        ${TFLITE_LINK_LIBRARIES}
 )
 
 add_executable(
     run_wrapper_integration_tests
 
     Wrapper/TestProcessor.cpp
+    $<$<PLATFORM_ID:Linux>:../../unit/cpp/support/NoSystemServices.cpp>
 )
 
 target_include_directories(run_wrapper_integration_tests PRIVATE

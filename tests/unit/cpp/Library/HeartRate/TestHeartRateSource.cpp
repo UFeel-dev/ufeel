@@ -59,3 +59,18 @@ TEST(
     EXPECT_EQ(result.bpm, 0U);
     EXPECT_EQ(result.status, HeartRateStatus::JsonParseError);
 }
+
+TEST(
+    LatestReadingTest, FollowsItsOwnDelay
+)
+{
+    const auto now = LatestReading::Clock::now();
+    LatestReading reading(std::chrono::seconds(12));
+    reading.set({.bpm = 72, .status = HeartRateStatus::Valid}, now);
+
+    EXPECT_EQ(reading.get(now + std::chrono::seconds(12)).bpm, 72U);
+    EXPECT_EQ(reading.get(now + std::chrono::seconds(13)).status, HeartRateStatus::NoData);
+
+    reading.clear();
+    EXPECT_EQ(reading.get(now).status, HeartRateStatus::NoData);
+}

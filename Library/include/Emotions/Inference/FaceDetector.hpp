@@ -6,14 +6,18 @@
 #include "opencv2/core/types.hpp"
 #include "opencv2/objdetect/face.hpp"
 
+#include <array>
 #include <optional>
 #include <string>
+#include <vector>
 
 struct FaceDetection
 {
     cv::Rect2f box;
     cv::Point2f leftEye;
     cv::Point2f rightEye;
+    /** Right eye, left eye, nose tip, right and left mouth corners of the person. */
+    std::array<cv::Point2f, 5> landmarks{};
 };
 
 class FaceDetector
@@ -34,7 +38,11 @@ public:
     fromDetector(cv::Ptr<cv::FaceDetectorYN> detector, int maxSide = kDefaultMaxSide)
         -> FaceDetector;
 
-    [[nodiscard]] auto detect(const cv::Mat& image) -> std::optional<FaceDetection>;
+    /** The largest face, or the one at the followed place (normalized) when there is one. */
+    [[nodiscard]] auto
+    detect(const cv::Mat& image, const std::optional<cv::Rect2f>& followed = std::nullopt)
+        -> std::optional<FaceDetection>;
+    [[nodiscard]] auto detectAll(const cv::Mat& image) -> std::vector<FaceDetection>;
 
 private:
 

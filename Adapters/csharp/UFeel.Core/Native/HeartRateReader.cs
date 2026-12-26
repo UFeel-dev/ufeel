@@ -25,6 +25,9 @@ namespace UFeel.Native
             if (!Enum.IsDefined(typeof(HeartRateStatus), result.Status))
                 throw new InvalidOperationException($"Unknown native heart-rate status ({result.Status}).");
 
+            if ((HeartRateStatus)result.Status == HeartRateStatus.UnsupportedFeature)
+                return new HeartRateResult(HeartRateStatus.UnsupportedFeature, 0, null);
+
             UFeelStatus variability = (UFeelStatus)NativeMethods.ufeel_get_heart_rate_variability(processor, out float rmssd);
             UFeelException.ThrowUnless(variability, UFeelStatus.NoHeartRate, "retrieve the heart-rate variability");
 

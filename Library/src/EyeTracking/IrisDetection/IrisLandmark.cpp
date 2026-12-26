@@ -2,7 +2,7 @@
 
 #include "EyeTracking/IrisDetection/FaceDetection.hpp"
 #include "EyeTracking/IrisDetection/FaceLandmark.hpp"
-#include "EyeTracking/IrisDetection/ModelLoader.hpp"
+#include "Inference/ModelLoader.hpp"
 #include "opencv2/core.hpp"
 #include "opencv2/core/base.hpp"
 #include "opencv2/core/mat.hpp"

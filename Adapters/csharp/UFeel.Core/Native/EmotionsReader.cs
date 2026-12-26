@@ -37,7 +37,15 @@ namespace UFeel.Native
                 ? new FaceBox(result.Face.X, result.Face.Y, result.Face.Width, result.Face.Height)
                 : null;
 
-            return new EmotionResult((EmotionStatus)result.Status, scores, probabilities, face);
+            if (!Enum.IsDefined(typeof(AffectSource), result.Affect.Source))
+                throw new InvalidOperationException($"Unknown native affect source ({result.Affect.Source}).");
+
+            AffectSource source = (AffectSource)result.Affect.Source;
+            Affect? affect = source != AffectSource.None
+                ? new Affect(result.Affect.Valence, result.Affect.Arousal, source)
+                : null;
+
+            return new EmotionResult((EmotionStatus)result.Status, scores, probabilities, face, affect);
         }
 
         private static Dictionary<string, float> ReadPairs(IntPtr pairs, int count)

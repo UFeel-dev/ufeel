@@ -1,4 +1,5 @@
 #include "Emotions/EmotionModelSpec.hpp"
+#include "Emotions/EmotionResult.hpp"
 #include "Library/Emotions/EmotionTestPaths.hpp"
 
 #include <chrono>
@@ -150,6 +151,65 @@ TEST(
         )))),
         std::runtime_error
     );
+}
+
+TEST(
+    EmotionModelSpecTest, ReadsTheAffectOutputAndWeights
+)
+{
+    const TemporaryDirectory directory;
+    const auto load = [&directory](const std::string& affect) -> EmotionModelSpec {
+        return loadEmotionModelSpec(
+            directory.write(specJson("emotion-onnx/1", R"({"sad": 0.4, "happy": 0.6})", affect))
+        );
+    };
+
+    const auto none = load({});
+    EXPECT_TRUE(none.affectOutput.empty());
+    EXPECT_TRUE(none.affectWeights.empty());
+
+    const auto output = load(
+        R"("affect": {"name": "affect", "shape": [1, 2], "order": ["valence", "arousal"], "range": [-1, 1]},)"
+    );
+    EXPECT_EQ(output.affectOutput, "affect");
+    EXPECT_TRUE(output.affectWeights.empty());
+
+    const auto weights =
+        load(R"("affect": {"weights": {"sad": [-0.5, -0.3], "happy": [0.8, 0.1]}},)");
+    EXPECT_TRUE(weights.affectOutput.empty());
+    EXPECT_EQ(
+        weights.affectWeights,
+        (std::vector<Affect>{
+            {.valence = 0.8F, .arousal = 0.1F},
+            {.valence = -0.5F, .arousal = -0.3F},
+        })
+    );
+}
+
+TEST(
+    EmotionModelSpecTest, RejectsAnInvalidAffect
+)
+{
+    const TemporaryDirectory directory;
+
+    for (const std::string affect : {
+             R"({})",
+             R"({"name": "", "shape": [1, 2], "order": ["valence", "arousal"], "range": [-1, 1]})",
+             R"({"name": "a", "shape": [1, 3], "order": ["valence", "arousal"], "range": [-1, 1]})",
+             R"({"name": "a", "shape": [1, 2], "order": ["arousal", "valence"], "range": [-1, 1]})",
+             R"({"name": "a", "shape": [1, 2], "order": ["valence", "arousal"], "range": [0, 1]})",
+             R"({"weights": {"happy": [0.8, 0.1]}})",
+             R"({"weights": {"happy": [0.8], "sad": [-0.5, -0.3]}})",
+             R"({"weights": {"happy": [1.8, 0.1], "sad": [-0.5, -0.3]}})",
+         })
+    {
+        EXPECT_THROW(
+            static_cast<void>(loadEmotionModelSpec(directory.write(specJson(
+                "emotion-onnx/1", R"({"sad": 0.4, "happy": 0.6})", R"("affect": )" + affect + ","
+            )))),
+            std::runtime_error
+        ) << affect;
+    }
 }
 
 TEST(

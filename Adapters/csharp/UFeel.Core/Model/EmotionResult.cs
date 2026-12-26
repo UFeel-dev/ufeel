@@ -17,12 +17,14 @@ namespace UFeel
             EmotionStatus status,
             IReadOnlyDictionary<string, float> scores,
             IReadOnlyDictionary<string, float>? probabilities = null,
-            FaceBox? face = null)
+            FaceBox? face = null,
+            Affect? affect = null)
         {
             Status = status;
             this.scores = scores;
             this.probabilities = probabilities;
             Face = face;
+            Affect = affect;
             Dominant = FindDominant(scores);
         }
 
@@ -36,6 +38,9 @@ namespace UFeel
 
         /// <summary>Gets the detected face, null without one.</summary>
         public FaceBox? Face { get; }
+
+        /// <summary>Gets the valence and arousal, null without a face or when the model gives none.</summary>
+        public Affect? Affect { get; }
 
         /// <summary>Gets the dominant emotion, null without a valid face.</summary>
         public EmotionType? Dominant { get; }

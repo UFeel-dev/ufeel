@@ -51,7 +51,10 @@ public:
 
     static constexpr std::chrono::seconds kStaleAfter{5};
 
+    explicit LatestReading(std::chrono::seconds staleAfter = kStaleAfter);
+
     void set(HeartRateResult result, Clock::time_point now = Clock::now());
+    void clear();
 
     [[nodiscard]]
     auto get(Clock::time_point now = Clock::now()) const -> HeartRateResult;
@@ -59,6 +62,7 @@ public:
 private:
 
     mutable std::mutex mutex_;
+    std::chrono::seconds staleAfter_;
     HeartRateResult result_{};
     Clock::time_point time_;
     bool hasData_{false};

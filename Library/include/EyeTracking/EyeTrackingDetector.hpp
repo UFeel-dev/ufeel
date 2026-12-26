@@ -1,6 +1,7 @@
 #ifndef EYETRACKING_EYETRACKINGDETECTOR_HPP
 #define EYETRACKING_EYETRACKINGDETECTOR_HPP
 
+#include "EyeTracking/EyeAnatomy.hpp"
 #include "EyeTracking/EyeBlinkTracker.hpp"
 #include "EyeTracking/EyeGazeDirection.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
@@ -43,6 +44,11 @@ public:
     virtual void loadImageToInput(const cv::Mat& frame) = 0;
     virtual void runInference() = 0;
     virtual void resetTracking() {}
+    virtual void follow(
+        const std::optional<cv::Rect2f>& /*face*/
+    )
+    {
+    }
     [[nodiscard]] virtual auto getFaceRoi() const -> cv::Rect = 0;
     [[nodiscard]] virtual auto getAllEyeLandmarks(bool leftEye, bool iris) const
         -> std::vector<cv::Point2f> = 0;
@@ -118,6 +124,8 @@ public:
     auto operator=(EyeTrackingDetector&&) -> EyeTrackingDetector& = delete;
 
     auto process(const cv::Mat& frame, Clock::time_point now = Clock::now()) -> EyeTrackingResult;
+    /** Prefers the face at this place (normalized) while several are visible. */
+    void follow(const std::optional<cv::Rect2f>& face);
     [[nodiscard]] auto preview(const cv::Mat& frame, Clock::time_point now = Clock::now())
         -> EyeTrackingResult;
     void toggleEyeTrackingDetection(bool state);
@@ -128,6 +136,7 @@ public:
         -> bool;
     [[nodiscard]] auto finishCalibration() -> bool;
     void cancelCalibration();
+    void clearCalibration();
     [[nodiscard]] auto calibrationProgress() const -> EyeTrackingCalibrationProgress;
     [[nodiscard]] auto calibrationDiagnostics() const -> const EyeTrackingCalibrationDiagnostics&;
     [[nodiscard]] auto correctDrift(float x, float y, Clock::time_point now = Clock::now()) -> bool;
@@ -137,10 +146,18 @@ public:
 
 private:
 
-    struct EyeObservation
+    struct FrameObservation
     {
+        EyeTrackingStatus status = EyeTrackingStatus::FaceUnavailable;
         std::optional<std::pair<double, double>> aspectRatios;
-        std::optional<EyeGazeSample> gaze;
+        std::optional<FaceObservation> face;
+        float detailQuality = 0.0F;
+    };
+
+    struct CalibrationPoint
+    {
+        cv::Point2f target;
+        std::vector<FaceObservation> observations;
     };
 
     struct RecentEstimate
@@ -151,8 +168,9 @@ private:
 
     struct TrackingState
     {
-        std::vector<EyeTrackingCalibrationTarget> calibrationTargets;
-        std::vector<std::vector<EyeGazeSample>> calibrationGazeSamples;
+        std::vector<CalibrationPoint> calibrationPoints;
+        EyeAnatomyTracker anatomyTracker;
+        std::optional<Clock::time_point> lastFaceTime;
         EyeTrackingFilter gazeFilter;
         std::deque<RecentEstimate> recentEstimates;
         EyeBlinkTracker blinkTracker;
@@ -166,20 +184,21 @@ private:
 
     [[nodiscard]] auto processFrame(const cv::Mat& frame, Clock::time_point now)
         -> EyeTrackingResult;
-    [[nodiscard]] auto extractFeatures(
-        const cv::Mat& frame, EyeObservation& observation, EyeTrackingStatus& status, float& quality
-    ) -> std::optional<EyeTrackingFeatures>;
+    [[nodiscard]] auto observe(const cv::Mat& frame) -> FrameObservation;
+    void forgetPlayerAfterAbsence(Clock::time_point now);
     [[nodiscard]] auto statusWithoutPosition() const -> EyeTrackingStatus;
     void recordEstimate(cv::Point2f estimate, Clock::time_point now);
     void resetTracking();
     void resetEstimates();
+    void forgetFrame();
 
     bool processEnable_ = true;
     bool calibrationActive_ = false;
     std::optional<std::size_t> calibrationTargetIndex_;
     std::optional<Clock::time_point> calibrationTargetSetAt_;
-    std::vector<EyeTrackingCalibrationTarget> calibrationTargets_;
-    std::vector<std::vector<EyeGazeSample>> calibrationGazeSamples_;
+    std::vector<CalibrationPoint> calibrationPoints_;
+    EyeAnatomyTracker anatomyTracker_;
+    std::optional<Clock::time_point> lastFaceTime_;
     EyeTrackingCalibrationModel calibrationModel_;
     EyeTrackingFilter gazeFilter_;
     EyeTrackingDriftCorrection driftCorrection_;

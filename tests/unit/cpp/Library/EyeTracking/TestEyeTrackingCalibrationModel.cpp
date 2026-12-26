@@ -1,5 +1,6 @@
-#include "EyeTracking/EyeGazeDirection.hpp"
+#include "EyeTracking/EyeAnatomy.hpp"
 #include "EyeTracking/EyeTrackingCalibrationModel.hpp"
+#include "EyeTracking/EyeTrackingGeometry.hpp"
 #include "opencv2/core/types.hpp"
 
 #include <array>
@@ -155,9 +156,35 @@ protected:
     }
 };
 
+auto anatomy() -> EyeAnatomy
+{
+    return {
+        .eyeballs =
+            {Eyeball{.center = {0.5, 0.4, -0.1}, .radius = 0.16},
+             Eyeball{.center = {-0.5, 0.4, -0.1}, .radius = 0.17}},
+        .restingYaw = {0.07, -0.05},
+        .restingPitch = -0.8,
+    };
+}
+
+auto fitWithAnatomy() -> std::optional<EyeTrackingCalibrationModel>
+{
+    auto model = EyeTrackingCalibrationModel::fit(makeGridTargets());
+    if (model)
+    {
+        model->setAnatomy(anatomy());
+    }
+    return model;
+}
+
 auto validProfileBody() -> std::string
 {
     return "0.1 1 1\n0 0 1 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1 0 0 0\n";
+}
+
+auto validAnatomy() -> std::string
+{
+    return "0.5 0.4 -0.1 0.16\n-0.5 0.4 -0.1 0.16\n0.07 -0.05 0.01\n";
 }
 
 } // namespace
@@ -391,6 +418,8 @@ TEST_F(
         expectNear(model.value().predict(featuresFor(point)), point, 0.02F);
     }
 
+    EXPECT_FALSE(model.value().save(profilePath().string()));
+    model.value().setAnatomy(anatomy());
     ASSERT_TRUE(model.value().save(profilePath().string()));
     EyeTrackingCalibrationModel loaded;
     ASSERT_TRUE(loaded.load(profilePath().string()));
@@ -452,7 +481,7 @@ TEST_F(
     EyeTrackingCalibrationModelTest, LoadsValidTemporaryOrBackupProfiles
 )
 {
-    auto model = EyeTrackingCalibrationModel::fit(makeGridTargets());
+    auto model = fitWithAnatomy();
     ASSERT_TRUE(model.has_value());
     ASSERT_TRUE(model.value().save(profilePath().string()));
 
@@ -478,7 +507,7 @@ TEST_F(
     EyeTrackingCalibrationModelTest, RejectsUnwritableAndMalformedProfiles
 )
 {
-    auto model = EyeTrackingCalibrationModel::fit(makeGridTargets());
+    auto model = fitWithAnatomy();
     ASSERT_TRUE(model.has_value());
 
     EXPECT_FALSE(model.value().save((profilePath() / "profile.dat").string()));
@@ -493,20 +522,20 @@ TEST_F(
     EyeTrackingCalibrationModelTest, RejectsMalformedProfileFields
 )
 {
-    const std::string header = "UFEEL_GAZE_PROFILE 7 0.1\n";
+    const std::string header = "UFEEL_GAZE_PROFILE 8 0.1\n";
     const std::vector<std::string> malformedProfiles{
         "truncated header",
-        std::string("INVALID_SIGNATURE 7 0.1\n") + validProfileBody() + "0",
-        std::string("UFEEL_GAZE_PROFILE 6 60 0.1\n") + validProfileBody() + "0",
-        std::string("UFEEL_GAZE_PROFILE 7 -0.1\n") + validProfileBody() + "0",
-        std::string("UFEEL_GAZE_PROFILE 7 0.5\n") + validProfileBody() + "0",
-        header + "0 1 1\n0 0 1 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1 0 0 0\n0",
-        header + "0.1 0 1\n0 0 1 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1 0 0 0\n0",
-        header + "0.1 1 1\n0 0 0 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1 0 0 0\n0",
-        header + "0.1 1 1\n0 0 1 1\n0.5 1e7 0 0 0 0\n0.5 0 0.1 0 0 0\n0",
-        header + "0.1 1 1\n0 0 1 1\n0.5 nan 0 0 0 0\n0.5 0 0.1 0 0 0\n0",
+        std::string("INVALID_SIGNATURE 8 0.1\n") + validProfileBody() + validAnatomy(),
+        std::string("UFEEL_GAZE_PROFILE 7 0.1\n") + validProfileBody() + validAnatomy(),
+        std::string("UFEEL_GAZE_PROFILE 8 -0.1\n") + validProfileBody() + validAnatomy(),
+        std::string("UFEEL_GAZE_PROFILE 8 0.5\n") + validProfileBody() + validAnatomy(),
+        header + "0 1 1\n0 0 1 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1 0 0 0\n" + validAnatomy(),
+        header + "0.1 0 1\n0 0 1 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1 0 0 0\n" + validAnatomy(),
+        header + "0.1 1 1\n0 0 0 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1 0 0 0\n" + validAnatomy(),
+        header + "0.1 1 1\n0 0 1 1\n0.5 1e7 0 0 0 0\n0.5 0 0.1 0 0 0\n" + validAnatomy(),
+        header + "0.1 1 1\n0 0 1 1\n0.5 nan 0 0 0 0\n0.5 0 0.1 0 0 0\n" + validAnatomy(),
         header + "0.1 1 1\n0 0 1 1\n0.5 0.1 0 0 0 0\n0.5 0 0.1\n",
-        header + validProfileBody() + "0 extra",
+        header + validProfileBody() + validAnatomy() + "extra",
     };
 
     for (const auto& contents : malformedProfiles)
@@ -517,40 +546,38 @@ TEST_F(
         EXPECT_FALSE(loaded.isValid());
     }
 
-    writeProfile(header + validProfileBody() + "0");
+    writeProfile(header + validProfileBody() + validAnatomy());
     EyeTrackingCalibrationModel loaded;
     ASSERT_TRUE(loaded.load(profilePath().string()));
-    EXPECT_FALSE(loaded.gazeRange().has_value());
     expectNear(loaded.predict(featuresFor({0.5F, 0.5F})), {0.5F, 0.53F}, 0.001F);
 }
 
 TEST_F(
-    EyeTrackingCalibrationModelTest, PersistsGazeRange
+    EyeTrackingCalibrationModelTest, PersistsTheEyeAnatomy
 )
 {
-    auto model = EyeTrackingCalibrationModel::fit(makeGridTargets());
+    auto model = fitWithAnatomy();
     ASSERT_TRUE(model.has_value());
-    model.value().setGazeRange(
-        EyeGazeRange{.neutralX = 0.01, .neutralY = -0.02, .rangeX = 0.1, .rangeY = 0.06}
-    );
     ASSERT_TRUE(model.value().save(profilePath().string()));
 
     EyeTrackingCalibrationModel loaded;
     ASSERT_TRUE(loaded.load(profilePath().string()));
-    ASSERT_TRUE(loaded.gazeRange().has_value());
-    EXPECT_DOUBLE_EQ(loaded.gazeRange().value().neutralY, -0.02);
-    EXPECT_DOUBLE_EQ(loaded.gazeRange().value().rangeX, 0.1);
+    EXPECT_DOUBLE_EQ(loaded.anatomy().eyeballs.at(1).center(0), -0.5);
+    EXPECT_DOUBLE_EQ(loaded.anatomy().eyeballs.at(1).radius, 0.17);
+    EXPECT_DOUBLE_EQ(loaded.anatomy().restingYaw.at(1), -0.05);
 
-    model.value().setGazeRange(std::nullopt);
-    ASSERT_TRUE(model.value().save(profilePath().string()));
-    ASSERT_TRUE(loaded.load(profilePath().string()));
-    EXPECT_FALSE(loaded.gazeRange().has_value());
+    EXPECT_DOUBLE_EQ(loaded.anatomy().restingPitch, -0.8);
 
-    for (const auto* gazeLine : {"", "2", "1 0 0 0", "1 0 0 0 -0.1", "1 0 0 nan 0.1"})
+    for (const auto* lines :
+         {"",
+          "0.5 0.4 -0.1 0.16\n",
+          "0.5 0.4 -0.1 0\n-0.5 0.4 -0.1 0.16\n0.07 -0.05 0.01\n",
+          "0.5 0.4 1e9 0.16\n-0.5 0.4 -0.1 0.16\n0.07 -0.05 0.01\n",
+          "0.5 0.4 -0.1 0.16\n-0.5 0.4 -0.1 0.16\n0.07\n"})
     {
-        writeProfile(std::string("UFEEL_GAZE_PROFILE 7 0.1\n") + validProfileBody() + gazeLine);
+        writeProfile(std::string("UFEEL_GAZE_PROFILE 8 0.1\n") + validProfileBody() + lines);
         EyeTrackingCalibrationModel malformed;
-        EXPECT_FALSE(malformed.load(profilePath().string())) << gazeLine;
+        EXPECT_FALSE(malformed.load(profilePath().string())) << lines;
     }
 }
 
@@ -558,7 +585,7 @@ TEST_F(
     EyeTrackingCalibrationModelTest, SaveRejectsFilesystemErrors
 )
 {
-    auto model = EyeTrackingCalibrationModel::fit(makeGridTargets());
+    auto model = fitWithAnatomy();
     ASSERT_TRUE(model.has_value());
 
     const auto temporaryPath = std::filesystem::path(profilePath().string() + ".tmp");
@@ -588,7 +615,7 @@ TEST_F(
     EXPECT_FALSE(model.load(""));
     EXPECT_FALSE(model.load(profilePath().string()));
 
-    auto fitted = EyeTrackingCalibrationModel::fit(makeGridTargets());
+    auto fitted = fitWithAnatomy();
     ASSERT_TRUE(fitted.has_value());
 
     features.eyeX = std::numeric_limits<double>::infinity();

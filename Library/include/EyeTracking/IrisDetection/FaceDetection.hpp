@@ -2,7 +2,7 @@
 #define EYETRACKING_IRISDETECTION_FACEDETECTION_HPP
 
 #include "DetectionPostProcess.hpp"
-#include "ModelLoader.hpp"
+#include "Inference/ModelLoader.hpp"
 #include "opencv2/core/mat.hpp"
 #include "opencv2/core/types.hpp"
 

@@ -32,6 +32,11 @@ public:
 
     virtual auto read(std::vector<int16_t>& buffer) -> bool = 0;
 
+    [[nodiscard]] virtual auto isCapturing() const -> bool
+    {
+        return true;
+    }
+
     /** Mono samples per second delivered by read(), valid after a successful start(). */
     [[nodiscard]] virtual auto sampleRate() const -> double
     {
@@ -45,6 +50,12 @@ public:
 
     /** True once after a microphone was added or removed, or the system default changed. */
     [[nodiscard]] virtual auto microphonesChanged() -> bool
+    {
+        return false;
+    }
+
+    /** True when start() would now open another microphone than the open one. */
+    [[nodiscard]] virtual auto prefersAnotherMicrophone() const -> bool
     {
         return false;
     }

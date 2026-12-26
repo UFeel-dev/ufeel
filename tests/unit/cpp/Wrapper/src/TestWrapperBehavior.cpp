@@ -32,6 +32,7 @@ public:
     bool failFrameData = false;
     bool failEmotionPairs = false;
     bool failMicrophones = false;
+    bool failCameras = false;
     bool failSpeechWords = false;
     int32_t failStringAt = -1;
     int32_t stringAllocations = 0;
@@ -66,7 +67,7 @@ public:
         std::size_t count
     ) noexcept -> UFeelCamera* override
     {
-        return new (std::nothrow) UFeelCamera[count]{};
+        return failCameras ? nullptr : new (std::nothrow) UFeelCamera[count]{};
     }
 
     [[nodiscard]] auto allocateSpeechWords(
@@ -369,6 +370,7 @@ TEST(
     );
     EXPECT_EQ(ufeel_finish_eye_tracking_calibration(&test.processor), UFEEL_STATUS_INTERNAL_ERROR);
     EXPECT_EQ(ufeel_cancel_eye_tracking_calibration(&test.processor), UFEEL_STATUS_INTERNAL_ERROR);
+    EXPECT_EQ(ufeel_clear_eye_tracking_calibration(&test.processor), UFEEL_STATUS_INTERNAL_ERROR);
     EXPECT_EQ(
         ufeel_set_eye_tracking_head_weight(&test.processor, 0.0F), UFEEL_STATUS_INTERNAL_ERROR
     );
@@ -518,6 +520,7 @@ TEST(
              ufeel_set_eye_tracking_calibration_target(processor, 0.5F, 0.5F),
              ufeel_finish_eye_tracking_calibration(processor),
              ufeel_cancel_eye_tracking_calibration(processor),
+             ufeel_clear_eye_tracking_calibration(processor),
              ufeel_get_eye_tracking_calibration_progress(processor, &eyeTrackingProgress),
              ufeel_get_eye_tracking_calibration_diagnostics(processor, &eyeTrackingDiagnostics),
              ufeel_save_eye_tracking_calibration_profile(processor, "profile"),
@@ -847,6 +850,7 @@ TEST(
     test.backend->eyeTrackingCalibrationFinished = true;
     EXPECT_EQ(ufeel_finish_eye_tracking_calibration(&test.processor), UFEEL_STATUS_OK);
     EXPECT_EQ(ufeel_cancel_eye_tracking_calibration(&test.processor), UFEEL_STATUS_OK);
+    EXPECT_EQ(ufeel_clear_eye_tracking_calibration(&test.processor), UFEEL_STATUS_OK);
 
     UFeelEyeTrackingCalibrationProgress progress{};
     EXPECT_EQ(
@@ -1163,6 +1167,49 @@ TEST(
 }
 
 TEST(
+    WrapperBehaviorTest, ReportsCameraListAllocationFailures
+)
+{
+    TestProcessor test;
+    std::unique_ptr<UFeelCamerasResult, decltype(&ufeel_free_cameras_result)> cameras(
+        ufeel_create_cameras_result(), &ufeel_free_cameras_result
+    );
+
+    test.allocator.failCameras = true;
+    EXPECT_EQ(
+        ufeel_get_cameras_result(&test.processor, cameras.get()), UFEEL_STATUS_INTERNAL_ERROR
+    );
+    EXPECT_EQ(cameras->count, 0);
+
+    test.allocator.failCameras = false;
+    test.allocator.failStringAt = 1;
+    EXPECT_EQ(
+        ufeel_get_cameras_result(&test.processor, cameras.get()), UFEEL_STATUS_INTERNAL_ERROR
+    );
+    EXPECT_EQ(cameras->count, 0);
+    EXPECT_EQ(cameras->cameras, nullptr);
+}
+
+TEST(
+    WrapperBehaviorTest, ListsNoCamerasAndSelectsYuyv
+)
+{
+    TestProcessor test;
+    test.backend->cameraList.clear();
+    UFeelCamerasResult cameras{};
+
+    EXPECT_EQ(ufeel_get_cameras_result(&test.processor, &cameras), UFEEL_STATUS_OK);
+    EXPECT_EQ(cameras.count, 0);
+    EXPECT_EQ(ufeel_get_cameras_result(&test.processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(
+        ufeel_select_camera(&test.processor, "", 0, 0, UFEEL_CAMERA_FORMAT_YUYV), UFEEL_STATUS_OK
+    );
+    EXPECT_EQ(test.backend->selectedCamera.format, CameraFormat::Yuyv);
+    EXPECT_EQ(ufeel_select_camera(nullptr, "", 0, 0, 0), UFEEL_STATUS_INVALID_PROCESSOR);
+    EXPECT_NO_THROW(ufeel_free_cameras_result(nullptr));
+}
+
+TEST(
     WrapperBehaviorTest, ReportsTheHeartRateVariability
 )
 {
@@ -1176,4 +1223,27 @@ TEST(
     EXPECT_EQ(
         ufeel_get_heart_rate_variability(&test.processor, nullptr), UFEEL_STATUS_INVALID_ARGUMENT
     );
+}
+
+TEST(
+    WrapperBehaviorTest, ReportsTheFeaturesMissingFromTheBuild
+)
+{
+    TestProcessor test;
+    test.backend->unsupportedFeatures = Emotions | EyeTracking | Speech | HeartRate;
+    UFeelEmotionsResult emotions{};
+    UFeelEyeTrackingResult eyeTracking{};
+    UFeelSpeechToTextResult speech{};
+    UFeelHeartRateResult heartRate{};
+
+    EXPECT_EQ(ufeel_get_emotions_result(&test.processor, &emotions), UFEEL_STATUS_NO_EMOTIONS);
+    EXPECT_EQ(emotions.status, UFEEL_EMOTIONS_STATUS_UNSUPPORTED_FEATURE);
+    EXPECT_EQ(
+        ufeel_get_eye_tracking_result(&test.processor, &eyeTracking), UFEEL_STATUS_NO_EYE_TRACKING
+    );
+    EXPECT_EQ(eyeTracking.status, UFEEL_EYE_TRACKING_STATUS_UNSUPPORTED_FEATURE);
+    EXPECT_EQ(ufeel_get_speech_to_text_result(&test.processor, &speech), UFEEL_STATUS_NO_SPEECH);
+    EXPECT_EQ(speech.status, UFEEL_SPEECH_STATUS_UNSUPPORTED_FEATURE);
+    EXPECT_EQ(ufeel_get_heart_rate_result(&test.processor, &heartRate), UFEEL_STATUS_NO_HEARTRATE);
+    EXPECT_EQ(heartRate.status, UFEEL_HEARTRATE_STATUS_UNSUPPORTED_FEATURE);
 }
