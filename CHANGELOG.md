@@ -18,6 +18,7 @@
 ### Internal
 
 - **Dependencies**: newer PortAudio.
+- **Docker**: `docker/linux/run.sh` downloads the Linux image instead of needing a local build. The container runs as the owner of the repository, so `build/`, `package/` and `.cache/` no longer belong to root.
 
 ## [2.4.0] - 2026-12-27
 
