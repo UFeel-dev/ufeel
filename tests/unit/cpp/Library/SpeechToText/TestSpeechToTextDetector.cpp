@@ -924,7 +924,7 @@ TEST_F(
     using speech_to_text_test::PortAudioFake;
 
     const PulseSources both{
-        .sources = {{.name = "mic"}, {.name = "headset"}}, .defaultSource = "mic"};
+        .defaultSource = "mic", .sources = {{.name = "mic"}, {.name = "headset"}}};
     PulseSources sources = both;
     PortAudioFake::setHostApiType(paPulseAudio);
     PortAudioFake::setDevices({{.name = "Default Source"}, {.name = "mic"}, {.name = "headset"}});
@@ -961,7 +961,7 @@ TEST_F(
 {
     using speech_to_text_test::PortAudioFake;
 
-    PulseSources sources{.sources = {{.name = "mic"}, {.name = "headset"}}, .defaultSource = "mic"};
+    PulseSources sources{.defaultSource = "mic", .sources = {{.name = "mic"}, {.name = "headset"}}};
     PortAudioFake::setHostApiType(paPulseAudio);
     PortAudioFake::setDevices({{.name = "Default Source"}, {.name = "mic"}, {.name = "headset"}});
     SpeechToTextDetector detector(
