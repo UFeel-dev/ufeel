@@ -45,7 +45,7 @@ jobs:
         uses: ./.github/actions/build-cache
         with:
           compiler: ${{ steps.toolchain.outputs.compiler }}
-          ccache-key: ccache
+          ccache-key: ccache-release
 
       - name: Build and package
         uses: ./.github/actions/ci-run
