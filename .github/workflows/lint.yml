@@ -53,26 +53,18 @@ jobs:
       - name: Set up the toolchain
         id: toolchain
         uses: ./.github/actions/toolchain
-        with:
-          write-cache: "true"
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
-
-      - name: Compute clang-tidy cache key
-        id: ctcache
-        env:
-          IMAGE: ${{ steps.toolchain.outputs.image }}
-        run: |
-          version="$(docker run --rm "$IMAGE" clang-tidy --version | sha256sum | cut -c1-16)"
-          echo "key=ctcache-$version" >> "$GITHUB_OUTPUT"
+        with:
+          compiler: ${{ steps.toolchain.outputs.compiler }}
 
       - name: Restore clang-tidy cache
         uses: actions/cache@v6
         with:
           path: build/cache/ctcache
-          key: ${{ steps.ctcache.outputs.key }}-${{ github.sha }}
-          restore-keys: ${{ steps.ctcache.outputs.key }}-
+          key: ctcache-${{ steps.toolchain.outputs.compiler }}-${{ github.sha }}
+          restore-keys: ctcache-${{ steps.toolchain.outputs.compiler }}-
 
       - name: Run clang-tidy and clang-format
         uses: ./.github/actions/ci-run

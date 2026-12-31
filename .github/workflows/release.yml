@@ -77,9 +77,12 @@ jobs:
         uses: ./.github/actions/toolchain
         with:
           target: ci-dotnet
+          build-image: "true"
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
+        with:
+          compiler: ${{ steps.toolchain.outputs.compiler }}
 
       - name: Build and package
         uses: ./.github/actions/ci-run
@@ -151,6 +154,8 @@ jobs:
 
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
+        with:
+          compiler: ${{ steps.toolchain.outputs.compiler }}
 
       - name: Build and package
         uses: ./.github/actions/ci-run

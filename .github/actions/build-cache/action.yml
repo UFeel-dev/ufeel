@@ -2,6 +2,9 @@ name: Build cache
 description: Restores and saves .cache/deps, where ./build.sh builds the dependencies once, and the Linux ccache.
 
 inputs:
+  compiler:
+    description: Compiler hash from the toolchain action.
+    required: true
   ccache-key:
     description: Prefix of the ccache key. Empty skips ccache, which only the Linux image has.
     required: false
@@ -13,9 +16,11 @@ runs:
     - name: Compute dependencies cache key
       id: key
       shell: bash
+      env:
+        COMPILER: ${{ inputs.compiler }}
       run: |
         hash="$(git submodule status | sha256sum | cut -c1-16)"
-        echo "key=deps-${{ runner.os }}-$hash-${{ hashFiles('build-deps.sh', runner.os == 'Windows' && '.github/actions/toolchain/action.yml' || 'docker/linux/Dockerfile') }}" >> "$GITHUB_OUTPUT"
+        echo "key=deps-${{ runner.os }}-$hash-$COMPILER-${{ hashFiles('build-deps.sh', runner.os == 'Windows' && '.github/actions/toolchain/action.yml' || 'docker/linux/Dockerfile') }}" >> "$GITHUB_OUTPUT"
 
     - name: Restore dependencies cache
       uses: actions/cache@v6
