@@ -105,6 +105,9 @@ foreach(DIR IN LISTS UFEEL_REQUIRED_DIRS)
     endif()
 endforeach()
 
+unset(OpenCV_DIR CACHE)
+unset(CURL_DIR CACHE)
+
 find_package(OpenCV 4.8.1 EXACT CONFIG REQUIRED
     COMPONENTS core imgproc imgcodecs videoio dnn objdetect
     PATHS "${UFEEL_DEPS_PREFIX}" NO_DEFAULT_PATH
