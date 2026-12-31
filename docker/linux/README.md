@@ -16,11 +16,11 @@ UFEEL_USB_DEVICES=1 ./docker/linux/run.sh                     # USB devices
 UFEEL_DOCKER_IMAGE=my-image ./docker/linux/run.sh             # another image
 ```
 
-Commands run as the owner of the repository. For a root shell, use `docker exec -it -u 0 <container> bash` from another terminal.
+Commands run as the owner of the repository. To open a root shell in a running container, use `docker exec -it -u 0 <container> bash`.
 
 ## Images
 
-`run.sh` uses the image published for your version of the [Dockerfile](Dockerfile), and builds it when there is none, such as after you change the Dockerfile.
+The images are [published](../../.github/workflows/docker-images.yml) from `main`. `run.sh` downloads the one that matches your [Dockerfile](Dockerfile), or builds it if you changed the Dockerfile.
 
 | Target | Contents |
 | --- | --- |
@@ -29,13 +29,11 @@ Commands run as the owner of the repository. For a root shell, use `docker exec 
 | `dev` (used by `run.sh`) | `ci-dotnet`, Xvfb/X11/Wayland libraries and X11/OpenGL headers for the test harnesses, coverage tools, clangd, lldb and include-what-you-use |
 
 ```bash
-./docker/linux/image.sh get dev      # download the image, or build it when it is not published
-./docker/linux/image.sh build dev    # build it
+./docker/linux/image.sh get dev      # use the local image, else download it, else build it
+./docker/linux/image.sh build dev    # always build it
 ```
 
-Each version of the Dockerfile has its own image. List them with `docker images ghcr.io/ufeel-dev/ufeel-linux` and remove the old ones with `docker rmi`.
+Old images stay on the disk after the Dockerfile changes. List them with `docker images ghcr.io/ufeel-dev/ufeel-linux` and remove them with `docker rmi`.
 
 > [!NOTE]
 > If pulling an image fails, your DNS may be the cause. Try another DNS server, such as Cloudflare's `1.1.1.1`.
-
-The [Docker images](../../.github/workflows/docker-images.yml) workflow publishes the images when the Dockerfile changes on `main`. Run it by hand from the Actions tab to update the packages inside them.
