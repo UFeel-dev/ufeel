@@ -6,7 +6,7 @@ if(NOT UFEEL_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)(-[0-9A-Za-z.-]+)?$")
     message(FATAL_ERROR "VERSION must be MAJOR.MINOR.PATCH[-PRERELEASE], got '${UFEEL_VERSION}'")
 endif()
 
-project(ufeel_detection_library VERSION "${CMAKE_MATCH_1}" LANGUAGES CXX)
+project(ufeel_detection_library VERSION "${CMAKE_MATCH_1}" LANGUAGES C CXX)
 
 if(WIN32)
     set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
