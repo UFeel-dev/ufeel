@@ -20,7 +20,7 @@
 - **Dependencies**: newer PortAudio.
 - **Docker**: `docker/linux/run.sh` downloads the Linux image instead of needing a local build. The container runs as the owner of the repository, so `build/`, `package/` and `.cache/` no longer belong to root.
 - **CI**: publishes the Linux images to GHCR and uses them. An update of Clang no longer makes every job rebuild the dependencies.
-- **Build**: an existing build folder follows an update of the dependencies instead of keeping the old OpenCV.
+- **Build**: an existing build folder follows an update of the dependencies instead of keeping the old OpenCV, and packaging stops when PortAudio is missing.
 
 ## [2.4.0] - 2026-12-27
 
