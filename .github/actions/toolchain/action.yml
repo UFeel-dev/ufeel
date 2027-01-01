@@ -1,13 +1,13 @@
 name: Toolchain
-description: Sets up the build toolchain of the runner platform. Linux builds a target of docker/linux/Dockerfile and loads it, Windows installs LLVM, Ninja and .NET on the runner.
+description: Sets up the build toolchain of the runner platform. Linux pulls the published image of a docker/linux/Dockerfile target, or builds it when there is none. Windows installs LLVM, Ninja and .NET on the runner.
 
 inputs:
   target:
     description: Target of docker/linux/Dockerfile.
     required: false
     default: ci
-  write-cache:
-    description: Export the Linux layer cache in addition to reading it.
+  build-image:
+    description: Always build the Linux image instead of pulling the published one.
     required: false
     default: "false"
 
@@ -15,24 +15,23 @@ outputs:
   image:
     description: Tag of the Linux image, empty on Windows.
     value: ${{ steps.image.outputs.image }}
+  compiler:
+    description: Hash of the Clang version, for cache keys.
+    value: ${{ steps.compiler.outputs.version }}
 
 runs:
   using: composite
   steps:
-    - name: Set up Docker Buildx
+    - name: Get the Linux image
+      id: image
       if: runner.os == 'Linux'
-      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-    - name: Build the Linux image
-      if: runner.os == 'Linux'
-      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-      with:
-        context: ./docker/linux
-        target: ${{ inputs.target }}
-        load: true
-        tags: ufeeldocker:linux-${{ inputs.target }}
-        cache-from: type=gha,scope=ufeeldocker-${{ inputs.target }}
-        cache-to: ${{ inputs.write-cache == 'true' && format('type=gha,scope=ufeeldocker-{0},mode=max', inputs.target) || '' }}
+      shell: bash
+      env:
+        COMMAND: ${{ inputs.build-image == 'true' && 'build' || 'get' }}
+        TARGET: ${{ inputs.target }}
+      run: |
+        image="$(docker/linux/image.sh "$COMMAND" "$TARGET")"
+        echo "image=$image" >> "$GITHUB_OUTPUT"
 
     - name: Install LLVM and Ninja
       if: runner.os == 'Windows'
@@ -65,12 +64,15 @@ runs:
       with:
         dotnet-version: 10.0.x
 
-    - name: Name the image
-      id: image
+    - name: Read the compiler version
+      id: compiler
       shell: bash
       env:
-        TARGET: ${{ inputs.target }}
+        IMAGE: ${{ steps.image.outputs.image }}
       run: |
         if [[ "$RUNNER_OS" == Linux ]]; then
-          echo "image=ufeeldocker:linux-$TARGET" >> "$GITHUB_OUTPUT"
+          version="$(docker run --rm "$IMAGE" clang-22 --version)"
+        else
+          version="$(clang-cl --version)"
         fi
+        echo "version=$(sha256sum <<<"$version" | cut -c1-16)" >> "$GITHUB_OUTPUT"

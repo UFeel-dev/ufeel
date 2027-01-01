@@ -40,7 +40,8 @@ jobs:
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
         with:
-          ccache-key: ccache-matrix
+          compiler: ${{ steps.toolchain.outputs.compiler }}
+          ccache-key: ccache-release
 
       - name: Build and test every feature configuration
         uses: ./.github/actions/ci-run
@@ -67,6 +68,7 @@ jobs:
       - name: Restore the build cache
         uses: ./.github/actions/build-cache
         with:
+          compiler: ${{ steps.toolchain.outputs.compiler }}
           ccache-key: ccache-sanitizers
 
       - name: Run the tests with AddressSanitizer and UBSan

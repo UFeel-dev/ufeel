@@ -77,13 +77,7 @@ Needs about 8 GB of free disk.
 
 2. [Clone the repository](#clone).
 
-3. Build the Docker image, once:
-
-   ```bash
-   docker build --pull -t ufeeldocker:linux docker/linux
-   ```
-
-4. Open a shell in the container (the repository is mounted at `/mnt`), then build and test:
+3. Open a shell in the container (the repository is mounted at `/mnt`), then build and test. The first run downloads the image, about 900 MB:
 
    ```bash
    ./docker/linux/run.sh
@@ -92,13 +86,13 @@ Needs about 8 GB of free disk.
    ./build.sh test   # in the container: every test that needs no camera or microphone
    ```
 
-5. Try every feature live with the camera and microphone, still in the container:
+4. Try every feature live with the camera and microphone, still in the container:
 
    ```bash
    ./build.sh test-harness
    ```
 
-The container runs as root, so remove `build/` and `package/` with `./build.sh clean`, and `.cache/` with `rm -rf .cache`, from inside it. Display, audio and GPU options are in the [Docker documentation](docker/linux/README.md).
+Display, audio and GPU options are in the [Docker documentation](docker/linux/README.md).
 
 Outside the container, `./build.sh test-harness` and `./build.sh test-csharp` use the package built in Docker as is, without rebuilding it. The host then needs the .NET SDK 10.0, plus CMake, Ninja and Clang 22 for `--adapter cpp`, and the libraries to [run the package](#requirements). Rebuild the package in the container after changing the sources.
 

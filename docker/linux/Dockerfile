@@ -56,6 +56,8 @@ RUN mkdir -p /opt/ctcache && \
         > /usr/local/bin/clang-tidy-cache && \
     chmod +x /usr/local/bin/clang-tidy-cache
 
+LABEL org.opencontainers.image.source=https://github.com/UFeel-dev/ufeel
+
 WORKDIR /mnt
 
 FROM ci AS iwyu

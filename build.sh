@@ -435,7 +435,6 @@ configure_project()
     run cmake -S "$ROOT_DIR" -B "$directory" -G "$GENERATOR" \
         "-DCMAKE_C_COMPILER=$C_COMPILER" \
         "-DCMAKE_CXX_COMPILER=$CXX_COMPILER" \
-        -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
         "-DUFEEL_DEPS_PREFIX=$prefix" \
         "${launcher[@]}" "$@"
 }

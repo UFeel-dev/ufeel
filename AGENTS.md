@@ -22,7 +22,7 @@ UFeel is a native C++ library with a C ABI. It covers emotion recognition, eye t
 
 - Tests: [Testing](docs/testing.md)
 - Format: `./build.sh format` ([.clang-format](.clang-format)), lint: `./build.sh lint` ([.clang-tidy](.clang-tidy))
-- CI: [lint](.github/workflows/lint.yml), [build and unit tests](.github/workflows/build.yml), [nightly](.github/workflows/feature-matrix.yml), [release](.github/workflows/release.yml) (shared steps in [.github/actions](.github/actions))
+- CI: [lint](.github/workflows/lint.yml), [build and unit tests](.github/workflows/build.yml), [nightly](.github/workflows/feature-matrix.yml), [release](.github/workflows/release.yml), [Docker images](.github/workflows/docker-images.yml) (shared steps in [.github/actions](.github/actions))
 
 ## Contributing
 
