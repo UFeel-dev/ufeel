@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
@@ -99,6 +100,15 @@ public:
         return "http://127.0.0.1:" + std::to_string(port_);
     }
 
+    void setResponse(
+        int statusCode, std::string body
+    )
+    {
+        const std::scoped_lock lock(mutex_);
+        statusCode_ = statusCode;
+        body_ = std::move(body);
+    }
+
 private:
 
     void serve()
@@ -127,13 +137,7 @@ private:
                 ::recv(client, request.data(), static_cast<TestBufferLength>(request.size()), 0)
             );
 
-            const std::string response = "HTTP/1.1 " + std::to_string(statusCode_) +
-                                         " Test\r\n"
-                                         "Content-Type: application/json\r\n"
-                                         "Content-Length: " +
-                                         std::to_string(body_.size()) + "\r\n" + headers_ +
-                                         "Connection: close\r\n\r\n" + body_;
-
+            const std::string response = makeResponse();
             std::size_t sent = 0;
             while (sent < response.size())
             {
@@ -154,6 +158,17 @@ private:
         }
     }
 
+    [[nodiscard]] auto makeResponse() const -> std::string
+    {
+        const std::scoped_lock lock(mutex_);
+        return "HTTP/1.1 " + std::to_string(statusCode_) +
+               " Test\r\n"
+               "Content-Type: application/json\r\n"
+               "Content-Length: " +
+               std::to_string(body_.size()) + "\r\n" + headers_ + "Connection: close\r\n\r\n" +
+               body_;
+    }
+
     void closeSocket()
     {
         if (socket_ != kNoTestSocket)
@@ -163,6 +178,7 @@ private:
         }
     }
 
+    mutable std::mutex mutex_;
     int statusCode_{};
     std::string body_;
     std::string headers_;

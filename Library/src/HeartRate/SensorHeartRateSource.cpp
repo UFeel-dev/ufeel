@@ -2,6 +2,7 @@
 
 #include "HeartRate/HeartRateSource.hpp"
 #include "HeartRate/UFeelHeartRateStatus.hpp"
+#include "Utils/Log.hpp"
 #include "cpr/api.h"
 #include "cpr/cprtypes.h"
 #include "cpr/proxies.h"
@@ -15,6 +16,7 @@
 #include <cstdint>
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -23,6 +25,26 @@ namespace
 
 constexpr auto kPollInterval = std::chrono::milliseconds(200);
 constexpr auto kRequestTimeout = std::chrono::milliseconds(500);
+
+constexpr auto failureReason(
+    HeartRateStatus status
+) noexcept -> std::string_view
+{
+    switch (status)
+    {
+    case HeartRateStatus::RequestFailed:
+        return "failed request";
+    case HeartRateStatus::JsonParseError:
+        return "invalid JSON";
+    case HeartRateStatus::JsonParseOutOfRange:
+        return "missing or out-of-range bpm";
+    case HeartRateStatus::Valid:
+    case HeartRateStatus::NoData:
+    case HeartRateStatus::WrongPairingCode:
+        break;
+    }
+    return "unknown error";
+}
 
 } // namespace
 
@@ -45,7 +67,28 @@ void SensorHeartRateSource::run(
 {
     while (!stop.stop_requested())
     {
-        latest_.set(poll());
+        const HeartRateResult result = poll();
+        latest_.set(result);
+
+        if (result.status == HeartRateStatus::Valid)
+        {
+            if (!activeFailureReason_.empty())
+            {
+                logMessage(LogLevel::Info, "Heart-rate sensor ", url_, " recovered");
+                activeFailureReason_ = {};
+            }
+            hasEverSucceeded_ = true;
+        }
+        else if (hasEverSucceeded_)
+        {
+            const std::string_view reason = failureReason(result.status);
+            if (reason != activeFailureReason_)
+            {
+                logMessage(LogLevel::Warning, "Heart-rate sensor ", url_, " failed: ", reason);
+                activeFailureReason_ = reason;
+            }
+        }
+
         std::this_thread::sleep_for(kPollInterval);
     }
 }

@@ -5,6 +5,7 @@
 
 #include <stop_token>
 #include <string>
+#include <string_view>
 #include <thread>
 
 class SensorHeartRateSource final : public HeartRateSource
@@ -27,6 +28,8 @@ private:
 
     std::string url_;
     LatestReading latest_;
+    bool hasEverSucceeded_ = false;
+    std::string_view activeFailureReason_;
     std::jthread worker_;
 };
 
